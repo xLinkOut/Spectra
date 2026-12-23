@@ -327,6 +327,10 @@ Money moved between your own accounts is not spending. Spectra suggests matching
 including card top-ups and the monthly credit card debit. When only one side is imported, set it
 yourself in the **Transfer** column of **Transactions**; the other side is linked if it arrives later.
 
+**Accounts** also shows a balance: the opening balance plus every saved movement. Enter the balance
+shown by the bank and its date to check it. A difference usually means a missing statement; once
+you are sure none is missing, **Adjust opening balance** absorbs it.
+
 ## Project Structure
 
 The process entrypoints and API ownership are documented in

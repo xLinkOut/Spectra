@@ -5,16 +5,19 @@ from __future__ import annotations
 import re
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Any
 
 from spectra.accounts import ACCOUNT_TYPES, DEFAULT_ACCOUNT_TYPE
+from spectra.money import as_decimal, decimal_text
 
 _ACCOUNT_COLUMN_DEFS = {
     "account_type": f"TEXT NOT NULL DEFAULT '{DEFAULT_ACCOUNT_TYPE}'",
     "last_digits": "TEXT NOT NULL DEFAULT ''",
     "is_joint": "INTEGER NOT NULL DEFAULT 0",
     "is_archived": "INTEGER NOT NULL DEFAULT 0",
+    "opening_balance_decimal": "TEXT NOT NULL DEFAULT '0'",
 }
 _TABLES = """
 CREATE TABLE IF NOT EXISTS account_aliases (
@@ -28,6 +31,16 @@ CREATE TABLE IF NOT EXISTS account_import_formats (
     PRIMARY KEY (signature, account_id)
 );
 """
+
+
+def _money(value: Any, currency: str) -> str:
+    try:
+        amount = as_decimal(value)
+    except ValueError as exc:
+        raise ValueError("Enter a valid amount.") from exc
+    if not amount.is_finite() or abs(amount) >= Decimal("1e12"):
+        raise ValueError("Enter a valid amount.")
+    return decimal_text(amount, currency)
 
 
 class AccountStore:
@@ -48,7 +61,7 @@ class AccountStore:
         rows = self._conn.execute(
             """SELECT a.account_id, a.display_name, a.currency, a.balance, a.balance_decimal,
                       a.balance_as_of, a.balance_source, a.account_type, a.last_digits,
-                      a.is_joint, a.is_archived,
+                      a.is_joint, a.is_archived, a.opening_balance_decimal,
                       COUNT(t.tx_id), MIN(t.date), MAX(t.date)
                FROM accounts a LEFT JOIN tx_history t ON t.account_id = a.account_id
                GROUP BY a.account_id
@@ -61,7 +74,8 @@ class AccountStore:
                 "balance_decimal": row[4], "balance_as_of": row[5], "balance_source": row[6],
                 "account_type": row[7], "account_type_label": ACCOUNT_TYPES.get(row[7], row[7]),
                 "last_digits": row[8], "is_joint": bool(row[9]), "is_archived": bool(row[10]),
-                "transaction_count": int(row[11]), "first_date": row[12], "last_date": row[13],
+                "opening_balance": str(row[11]),
+                "transaction_count": int(row[12]), "first_date": row[13], "last_date": row[14],
             }
             for row in rows
         ]
@@ -99,7 +113,76 @@ class AccountStore:
         for flag in ("is_joint", "is_archived"):
             if flag in fields:
                 values[flag] = 1 if fields[flag] else 0
+        currency = values.get("currency") or str(fields.get("current_currency") or "EUR")
+        if "opening_balance" in fields:
+            values["opening_balance_decimal"] = _money(fields["opening_balance"] or "0", currency)
+        if "bank_balance" in fields:
+            if fields["bank_balance"] in (None, ""):
+                values.update(balance=None, balance_decimal=None, balance_as_of=None, balance_source="")
+            else:
+                balance = _money(fields["bank_balance"], currency)
+                try:
+                    as_of = date.fromisoformat(str(fields.get("bank_balance_date") or ""))
+                except ValueError as exc:
+                    raise ValueError("Enter the date of the bank balance.") from exc
+                values.update(
+                    balance=float(balance), balance_decimal=balance,
+                    balance_as_of=as_of.isoformat(), balance_source="manual",
+                )
         return values
+
+    def account_balances(self) -> dict[str, dict[str, Any]]:
+        """Compute each balance from its opening value and saved movements.
+
+        A transfer whose other side was never imported still moves money in
+        the account it was marked for.
+        """
+        accounts = {item["account_id"]: item for item in self.list_accounts()}
+        totals = {key: as_decimal(item["opening_balance"]) for key, item in accounts.items()}
+        at_check = dict(totals)
+        skipped = dict.fromkeys(accounts, 0)
+        rows = self._conn.execute(
+            """SELECT account_id, CASE WHEN transfer_status = 'confirmed' THEN transfer_account_id ELSE '' END,
+                      date, amount_currency, COALESCE(amount_decimal, CAST(amount AS TEXT)),
+                      original_currency, COALESCE(original_amount_decimal, CAST(original_amount AS TEXT))
+               FROM tx_history WHERE account_id != '' OR transfer_account_id != ''"""
+        )
+        for own, other, day, currency, amount, original_currency, original_amount in rows:
+            for key, sign in ((own, 1), (other, -1)):
+                if key not in accounts:
+                    continue
+                if original_amount is not None and original_currency == accounts[key]["currency"]:
+                    value = as_decimal(original_amount)
+                elif currency == accounts[key]["currency"]:
+                    value = as_decimal(amount)
+                else:
+                    skipped[key] += 1
+                    continue
+                totals[key] += sign * value
+                if day <= str(accounts[key]["balance_as_of"] or "")[:10]:
+                    at_check[key] += sign * value
+        result = {}
+        for key, item in accounts.items():
+            difference = None
+            if item["balance_decimal"] is not None and item["balance_as_of"]:
+                difference = decimal_text(as_decimal(item["balance_decimal"]) - at_check[key], item["currency"])
+            result[key] = {
+                "computed_balance": decimal_text(totals[key], item["currency"]),
+                "bank_difference": difference,
+                "other_currency_count": skipped[key],
+            }
+        return result
+
+    def align_opening_balance(self, account_id: str) -> dict[str, Any]:
+        """Set the opening value so that the computed balance equals the bank's."""
+        account = self.get_account(account_id)
+        if account is None:
+            return {"error": "Account not found.", "not_found": True}
+        difference = self.account_balances()[account_id]["bank_difference"]
+        if difference is None:
+            return {"error": "Enter the bank balance and its date first."}
+        opening = as_decimal(account["opening_balance"]) + as_decimal(difference)
+        return self.update_account(account_id, {"opening_balance": format(opening, "f")})
 
     def create_account(self, fields: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -119,7 +202,9 @@ class AccountStore:
         if account is None:
             return {"error": "Account not found.", "not_found": True}
         try:
-            values = self._account_values(fields, account_id=account_id)
+            values = self._account_values(
+                {**fields, "current_currency": account["currency"]}, account_id=account_id,
+            )
         except ValueError as exc:
             return {"error": str(exc)}
         if values.get("currency", account["currency"]) != account["currency"] and account["transaction_count"]:

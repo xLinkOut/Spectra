@@ -12,6 +12,8 @@
     </div>
 </div>
 
+<div class="cards" id="accountTotals"></div>
+
 <div class="inline-banner" id="unassignedBanner" style="display:none;">
     <strong id="unassignedText"></strong>
     <label class="sr-only" for="unassignedTarget">Assign to</label>
@@ -26,6 +28,9 @@
         <label>Type <select class="settings-select" name="account_type"></select></label>
         <label>Currency <input class="settings-input" name="currency" required maxlength="3" pattern="[A-Za-z]{3}"></label>
         <label>Last 4 digits <input class="settings-input" name="last_digits" maxlength="4" pattern="\d{0,4}" inputmode="numeric" placeholder="Optional"></label>
+        <label>Balance before the first imported transaction <input class="settings-input" name="opening_balance" type="number" step="any"></label>
+        <label>Balance shown by the bank <input class="settings-input" name="bank_balance" type="number" step="any" placeholder="Optional"></label>
+        <label>On date <input class="settings-input" name="bank_balance_date" type="date"></label>
         <label class="mini-checkbox"><input type="checkbox" name="is_joint"> <span>Joint account</span></label>
     </div>
     <div class="page-header-actions">
@@ -37,10 +42,10 @@
 <div class="table-container">
     <table>
         <thead><tr>
-            <th>Account</th><th>Type</th><th>Latest transaction</th>
+            <th>Account</th><th>Type</th><th>Latest transaction</th><th style="text-align:right">Balance</th>
             <th style="text-align:right">Transactions</th><th style="text-align:right">Actions</th>
         </tr></thead>
-        <tbody id="accountRows"><tr><td colspan="5">Loading…</td></tr></tbody>
+        <tbody id="accountRows"><tr><td colspan="6">Loading…</td></tr></tbody>
     </table>
 </div>
 {% endblock %}
@@ -76,6 +81,9 @@
 
     function renderAccounts() {
         const active = accountData.accounts.filter(item => !item.is_archived);
+        document.getElementById('accountTotals').innerHTML = Object.entries(accountData.totals).map(([code, total]) => `
+            <div class="card"><div class="card-label">Total in ${escapeHtml(code)}</div>
+            <div class="card-value">${escapeHtml(formatCurrency(Number(total), code))}</div></div>`).join('');
         document.getElementById('unassignedBanner').style.display =
             accountData.unassigned_count && active.length ? '' : 'none';
         document.getElementById('unassignedText').textContent =
@@ -106,13 +114,36 @@
                 </td>
                 <td>${escapeHtml(item.account_type_label)}</td>
                 <td>${escapeHtml(item.last_date || '—')}</td>
+                <td style="text-align:right">${balanceHtml(item)}</td>
                 <td style="text-align:right">${item.transaction_count}</td>
                 <td><div class="account-actions">
                     <button class="btn btn-secondary btn-sm" type="button" onclick="openAccountForm(${id})">Edit</button>
                     ${move}${remove}
                 </div></td>
             </tr>`;
-        }).join('') || '<tr><td colspan="5">No accounts yet. Create one for each bank account or card you export.</td></tr>';
+        }).join('') || '<tr><td colspan="6">No accounts yet. Create one for each bank account or card you export.</td></tr>';
+    }
+
+    function balanceHtml(item) {
+        const money = value => escapeHtml(formatCurrency(Number(value), item.currency));
+        const notes = [];
+        if (item.bank_difference !== null) {
+            const day = escapeHtml(item.balance_as_of);
+            notes.push(Number(item.bank_difference) === 0
+                ? `Matches the bank on ${day}`
+                : `Bank: ${money(item.balance_decimal)} on ${day}, difference ${money(item.bank_difference)}
+                   <button class="btn btn-secondary btn-sm" type="button" onclick="alignBalance(${jsArg(item.account_id)})">Adjust opening balance</button>`);
+        }
+        if (item.other_currency_count) notes.push(`${item.other_currency_count} transaction(s) in another currency not counted`);
+        return `<strong>${money(item.computed_balance)}</strong>${notes.map(note => `<div class="table-cell-muted">${note}</div>`).join('')}`;
+    }
+
+    async function alignBalance(accountId) {
+        if (!confirm('Change the opening balance so the total matches the bank? First check that no statement is missing.')) return;
+        if (await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}/align-balance`, 'POST')) {
+            showToast('Opening balance adjusted');
+            loadAccounts();
+        }
     }
 
     function openAccountForm(accountId = null) {
@@ -125,6 +156,9 @@
         fields.currency.value = item?.currency || accountData.base_currency || 'EUR';
         fields.currency.disabled = Boolean(item?.transaction_count);
         fields.last_digits.value = item?.last_digits || '';
+        fields.opening_balance.value = Number(item?.opening_balance || 0);
+        fields.bank_balance.value = item?.balance_decimal ?? '';
+        fields.bank_balance_date.value = (item?.balance_as_of || '').slice(0, 10);
         fields.is_joint.checked = Boolean(item?.is_joint);
         accountForm.style.display = '';
         fields.name.focus();
@@ -143,6 +177,9 @@
             account_type: fields.account_type.value,
             last_digits: fields.last_digits.value,
             is_joint: fields.is_joint.checked,
+            opening_balance: fields.opening_balance.value,
+            bank_balance: fields.bank_balance.value,
+            bank_balance_date: fields.bank_balance_date.value,
         };
         if (!fields.currency.disabled) body.currency = fields.currency.value;
         const saved = editingId

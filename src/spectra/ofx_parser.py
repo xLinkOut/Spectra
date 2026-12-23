@@ -65,6 +65,7 @@ def parse_ofx(
                     account_id=account_id,
                     legacy_id=source_id if account_name and source_id else "",
                     legacy_account_name=legacy_account_name,
+                    source_id=source_id,
                     account_balance=statement.balance,
                     account_balance_date=str(statement.end_date or ""),
                 )

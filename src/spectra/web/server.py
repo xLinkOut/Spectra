@@ -12,7 +12,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.background import BackgroundTask
 
+from spectra.accounts import ACCOUNT_TYPES
 from spectra.ai import CategorisedTransaction
 from spectra.config import Settings, load_settings
 from spectra.cycles import (
@@ -878,6 +879,13 @@ def page_subscriptions(request: Request):
     return templates.TemplateResponse(request, "subscriptions.html", _template_context(request))
 
 
+@app.get("/accounts", response_class=HTMLResponse)
+def page_accounts(request: Request):
+    if (redirect := _setup_redirect_if_needed(request)):
+        return redirect
+    return templates.TemplateResponse(request, "accounts.html", _template_context(request))
+
+
 # ── API: Dashboard Summary ───────────────────────────────────────
 
 
@@ -1083,6 +1091,7 @@ def api_transactions(
     needs_review: bool | None = Query(None),
     recurring: str = Query(""),
     account_name: str = Query(""),
+    account_id: str = Query(""),
     classification_source: str = Query(""),
     transfer_status: str = Query(""),
 ):
@@ -1099,6 +1108,7 @@ def api_transactions(
             needs_review=needs_review,
             recurring=recurring,
             account_name=account_name,
+            account_id=account_id,
             classification_source=classification_source,
             transfer_status=transfer_status,
         )
@@ -1114,6 +1124,7 @@ def api_export_transactions(
     needs_review: bool | None = Query(None),
     recurring: str = Query(""),
     account_name: str = Query(""),
+    account_id: str = Query(""),
     classification_source: str = Query(""),
     transfer_status: str = Query(""),
 ):
@@ -1128,6 +1139,7 @@ def api_export_transactions(
             needs_review=needs_review,
             recurring=recurring,
             account_name=account_name,
+            account_id=account_id,
             classification_source=classification_source,
             transfer_status=transfer_status,
         )
@@ -1352,7 +1364,71 @@ def api_categories():
 def api_accounts():
     """Return accounts and their latest explicitly imported balances."""
     with _get_db() as db:
-        return {"accounts": db.list_accounts()}
+        return {
+            "accounts": db.list_accounts(),
+            "account_types": ACCOUNT_TYPES,
+            "unassigned_count": db.count_unassigned_transactions(),
+            "base_currency": _resolve_base_currency(load_settings(), db),
+        }
+
+
+_ACCOUNT_FIELDS = ("name", "account_type", "currency", "last_digits", "is_joint", "is_archived")
+
+
+def _ledger_result(result: dict[str, Any]) -> dict[str, Any] | JSONResponse:
+    """Turn a rejected ledger operation into a readable client error."""
+    if result.get("error"):
+        return JSONResponse(
+            {"error": result["error"]}, status_code=404 if result.get("not_found") else 400,
+        )
+    return {"ok": True, **result}
+
+
+@app.post("/api/accounts")
+def api_create_account(body: dict[str, Any]):
+    """Create an account the user will import statements into."""
+    fields = {key: body[key] for key in _ACCOUNT_FIELDS if key in body}
+    with _get_db() as db:
+        fields["currency"] = fields.get("currency") or _resolve_base_currency(load_settings(), db)
+        return _ledger_result(db.create_account(fields))
+
+
+@app.patch("/api/accounts/{account_id}")
+def api_update_account(account_id: str, body: dict[str, Any]):
+    """Rename, reclassify, or archive an account."""
+    fields = {key: body[key] for key in _ACCOUNT_FIELDS if key in body}
+    with _get_db() as db:
+        return _ledger_result(db.update_account(account_id, fields))
+
+
+@app.delete("/api/accounts/{account_id}")
+def api_delete_account(account_id: str):
+    """Delete an account that has no transactions."""
+    with _get_db() as db:
+        return _ledger_result(db.delete_account(account_id))
+
+
+@app.post("/api/accounts/{account_id}/receive")
+def api_move_account_transactions(account_id: str, body: dict[str, Any]):
+    """Move all transactions of another account, or the unassigned ones, here."""
+    with _get_db() as db:
+        return _ledger_result(
+            db.move_account_transactions(str(body.get("from_account_id") or ""), account_id)
+        )
+
+
+@app.get("/api/imports")
+def api_imports():
+    """Return recent imports that can still be undone."""
+    with _get_db() as db:
+        return {"imports": db.list_imports()}
+
+
+@app.delete("/api/imports/{import_id}")
+def api_undo_import(import_id: str):
+    """Remove every transaction saved by one import."""
+    with _get_db() as db:
+        return _ledger_result(db.undo_import(import_id))
 
 
 @app.get("/api/categories/options")
@@ -1657,8 +1733,29 @@ def api_reset_db(body: dict[str, Any]):
 # ── API: Upload & Process ────────────────────────────────────────
 
 
+@app.post("/api/upload/inspect")
+async def api_inspect_upload(file: UploadFile = File(...)):
+    """Report the accounts named in a statement before importing it."""
+    settings = load_settings()
+    content = await file.read(settings.max_upload_bytes + 1)
+
+    def resolve_currency() -> str:
+        with LedgerClient(settings) as ledger:
+            return _resolve_base_currency(settings, ledger)
+
+    try:
+        currency = await run_in_threadpool(resolve_currency)
+        return await ImportClient(settings).inspect(file.filename or "upload.csv", content, currency)
+    except ServiceResponseError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=exc.status_code)
+
+
 @app.post("/api/upload")
-async def api_upload(file: UploadFile = File(...)):
+async def api_upload(
+    file: UploadFile = File(...),
+    account_id: str = Form(""),
+    account_map: str = Form(""),
+):
     """Validate the upload, then stream events from the independent importer."""
     import json as _json
     from fastapi.responses import StreamingResponse as _SR
@@ -1708,6 +1805,7 @@ async def api_upload(file: UploadFile = File(...)):
             yield f"data: {_json.dumps({'pct': 5, 'step': 'Upload received'})}\n\n"
             async for event in ImportClient(settings).create_job_stream(
                 file.filename or f"statement{suffix}", content, base_currency,
+                account_id=account_id, account_map=account_map,
             ):
                 yield event
         except ServiceUnavailable:

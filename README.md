@@ -307,7 +307,21 @@ uv run spectra --file export.csv
 # Process a folder through the same services
 uv run python -m spectra --inbox inbox/
 uv run python -m spectra --inbox inbox/ --dry-run
+
+# With several accounts, name the one the file belongs to
+uv run spectra --file export.csv --account "Credit Agricole"
 ```
+
+### Several accounts
+
+Create one entry in **Accounts** for each bank account or card you export, then pick it when you
+upload a file. Duplicates are checked inside that account only, so the same fee charged by two
+banks is kept twice. A file that names its account (for example with an IBAN column) is recognized
+from the second import on; only a hash of that identifier is stored.
+
+For folder imports, use one subfolder per account, named after it: `inbox/credit-agricole/`.
+Folders that match no account are left untouched. An import saved under the wrong account can be
+undone from **Upload → Recent imports**.
 
 ## Project Structure
 

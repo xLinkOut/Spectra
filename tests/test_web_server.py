@@ -72,6 +72,8 @@ def client(monkeypatch: pytest.MonkeyPatch, web_settings: Settings) -> TestClien
                 merchant_mappings=request.merchant_mappings,
                 overrides=request.overrides,
                 existing_transfer_updates=request.existing_transfer_updates,
+                account_links=request.account_links,
+                import_format=request.import_format,
             )
 
     class UnitEnrichmentClient:
@@ -112,7 +114,7 @@ def client(monkeypatch: pytest.MonkeyPatch, web_settings: Settings) -> TestClien
         def __init__(self, _settings=None) -> None:
             pass
 
-        async def create_job_stream(self, filename, content, base_currency):
+        async def create_job_stream(self, filename, content, base_currency, **_accounts):
             def work():
                 suffix = Path(filename).suffix or ".csv"
                 with tempfile.TemporaryDirectory(prefix="spectra-test-import-") as directory:
@@ -642,7 +644,7 @@ def test_cancelled_upload_keeps_worker_slot_until_cleanup(
     def slow_prepare(*_args, **_kwargs):
         worker_started.set()
         allow_worker_to_finish.wait(timeout=3)
-        return ImportPreparation([], [], 0, [], "synthetic-batch")
+        return ImportPreparation([], [], 0, [], "synthetic-batch"), {}
 
     monkeypatch.setattr(importer_service, "load_settings", lambda: web_settings)
     monkeypatch.setattr(importer_service, "_prepare", slow_prepare)

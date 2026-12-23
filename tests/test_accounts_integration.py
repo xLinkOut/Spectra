@@ -1,0 +1,79 @@
+"""Accounts across the four running services, the web API, and the CLI."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import httpx
+
+from spectra.pipeline import run_inbox
+from tests.test_services_integration import LocalServiceStack, _events, service_stack  # noqa: F401
+
+HEADER = "Data;Descrizione;Importo\n"
+STATEMENT = HEADER + "01/12/2026;CANONE MENSILE;-2,00\n03/12/2026;ESSELUNGA MILANO;-30,00\n"
+
+
+def _file(text: str) -> dict:
+    return {"file": ("statement.csv", text.encode(), "text/csv")}
+
+
+def test_statements_follow_their_account(service_stack: LocalServiceStack, tmp_path: Path) -> None:  # noqa: F811
+    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as client:
+        assert client.patch("/api/settings/preferences", json={"base_currency": "EUR"}).status_code == 200
+        ids = {}
+        for name, kind in (("Credit Agricole", "checking"), ("Hype", "digital")):
+            created = client.post("/api/accounts", json={"name": name, "account_type": kind})
+            assert created.status_code == 200, created.text
+            ids[name] = created.json()["account"]["account_id"]
+        assert client.post("/api/accounts", json={"name": "hype"}).status_code == 400
+
+        def upload(text: str, **data: str) -> dict:
+            return _events(client.post("/api/upload", files=_file(text), data=data).text)[-1]
+
+        assert "Choose the account" in upload(STATEMENT)["step"]
+        for name in ids:
+            staged = upload(STATEMENT, account_id=ids[name])
+            assert len(staged["transactions"]) == 2, staged
+            # Browsers send whole amounts back as integers (-2.0 becomes -2).
+            rows = [
+                {**row, "amount": int(row["amount"]) if row["amount"] == int(row["amount"]) else row["amount"]}
+                for row in staged["transactions"]
+            ]
+            saved = client.post("/api/confirm", json={"job_id": staged["job_id"], "transactions": rows})
+            assert saved.status_code == 200, saved.text
+        assert client.get("/api/transactions").json()["total"] == 4
+        assert client.get("/api/transactions", params={"account_id": ids["Hype"]}).json()["total"] == 2
+
+        inspection = client.post("/api/upload/inspect", files=_file(STATEMENT)).json()
+        assert inspection["unidentified"] == 2
+        assert inspection["suggested_account_id"] == ids["Hype"]
+        assert client.post("/api/upload/inspect", files=_file("nothing useful")).status_code == 400
+
+        # A file naming its account is linked once, then recognized.
+        named = "Data;Descrizione;Importo;IBAN\n05/12/2026;FARMACIA;-9,00;IT60X0542811101000000123456\n"
+        identity = client.post("/api/upload/inspect", files=_file(named)).json()["identities"][0]
+        assert identity["known"] is False and identity["label"] == "Account ••••3456"
+        staged = upload(named, account_map=json.dumps({identity["key"]: ids["Credit Agricole"]}))
+        client.post("/api/confirm", json={"job_id": staged["job_id"], "transactions": staged["transactions"]})
+        identity = client.post("/api/upload/inspect", files=_file(named)).json()["identities"][0]
+        assert identity["known"] is True and identity["account_id"] == ids["Credit Agricole"]
+
+        latest = client.get("/api/imports").json()["imports"][0]
+        assert latest["transaction_count"] == 1
+        assert client.delete(f"/api/imports/{latest['import_id']}").json()["deleted"] == 1
+        assert client.delete(f"/api/imports/{latest['import_id']}").status_code == 404
+
+        # Inbox folders are named after accounts; unknown folders stay untouched.
+        inbox = tmp_path / "inbox"
+        for folder in ("credit-agricole", "unknown-bank"):
+            (inbox / folder).mkdir(parents=True)
+            (inbox / folder / "december.csv").write_text(HEADER + "09/12/2026;TRENITALIA;-15,00\n")
+        run_inbox(service_stack.settings(), str(inbox), "EUR", False)
+        assert (tmp_path / "processed" / "credit-agricole" / "december.csv").is_file()
+        assert (inbox / "unknown-bank" / "december.csv").is_file()
+        trains = client.get("/api/transactions", params={"search": "trenitalia"}).json()["transactions"]
+        assert [row["account_id"] for row in trains] == [ids["Credit Agricole"]]
+
+        for page in ("/accounts", "/upload", "/transactions"):
+            assert client.get(page).status_code == 200

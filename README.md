@@ -125,7 +125,7 @@ The containers run as an unprivileged user with a read-only filesystem. The macO
 does not create them as root:
 
 ```bash
-mkdir -p data/import-staging data/enrichment-cache
+mkdir -p data/import-staging data/enrichment-cache data/backups
 docker compose up -d --build
 ```
 
@@ -356,6 +356,16 @@ command-line messages keep the English names. Translations are in `src/spectra/w
 For an account marked as **Joint**, add the people who pay into it and, if you like, what each is
 expected to pay per cycle; the amounts can differ. Payments are matched by the name in the bank
 transfer, and can be corrected by hand. Unclear ones are left unassigned.
+
+#### Automatic backups
+
+Spectra copies its database to `data/backups` every day if something changed, and keeps the last 10
+copies. Change the frequency and the number of copies, or make one now, in **Settings → Backups**. The
+dashboard warns you when a backup fails.
+
+By default the copies are on the same disk as the database. To protect against a disk failure, set
+`SPECTRA_BACKUP_DIR` (Docker) or `BACKUP_DIR` (native Python) in `.env` to an existing folder on another
+disk, writable by your user. See [restoring a backup](docs/data-and-currency-safety.md#automatic-backups).
 
 ## Project Structure
 

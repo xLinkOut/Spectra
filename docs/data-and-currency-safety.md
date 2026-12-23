@@ -77,6 +77,27 @@ docker compose run --rm --no-deps \
 docker compose up -d
 ```
 
+### Automatic backups
+
+While it runs, the ledger service makes the same kind of snapshot by itself, every day by default, and
+stores it as `spectra-YYYYMMDD-HHMMSS.db` (UTC) in the backup folder. When nothing changed since the
+newest copy, that copy is kept as it is instead of adding an equal one. Only files with that name are
+removed when there are more than the number to keep. The copies are not encrypted.
+
+To restore one with Docker, stop the stack, set the current database aside, and use the folder that is
+already mounted:
+
+```bash
+docker compose stop
+mv data/spectra.db data/spectra.db.before-restore
+docker compose run --rm --no-deps ledger \
+  python -m spectra.services.ledger.restore \
+  /app/backups/spectra-YYYYMMDD-HHMMSS.db --destination /app/data/spectra.db
+docker compose up -d
+```
+
+Also set aside `data/spectra.db-wal` and `data/spectra.db-shm` if they exist.
+
 Never copy a live SQLite database file alone while it may be open; use the command or a
 SQLite-aware backup utility.
 

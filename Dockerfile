@@ -17,8 +17,8 @@ RUN uv sync --locked --no-dev
 ENV PATH="/app/.venv/bin:${PATH}"
 
 # The application files stay owned by root; only the data directories are writable.
-RUN mkdir -p /app/data /app/staging /app/fx-cache \
-    && chown 1000:1000 /app/data /app/staging /app/fx-cache
+RUN mkdir -p /app/data /app/staging /app/fx-cache /app/backups \
+    && chown 1000:1000 /app/data /app/staging /app/fx-cache /app/backups
 
 USER 1000:1000
 

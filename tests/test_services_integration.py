@@ -293,6 +293,20 @@ def test_ledger_backup_stream_cleans_its_temporary_snapshot(
     assert set(temporary_root.glob("spectra-ledger-backup-*")) == before
 
 
+def test_ledger_backs_itself_up_while_running(service_stack: LocalServiceStack) -> None:
+    folder = service_stack.paths["db"].parent / "backups"
+    with LedgerClient(service_stack.settings()) as ledger:
+        deadline = time.monotonic() + 20
+        while not (status := ledger.auto_backup_status())["copies"] and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert (status["copies"], status["error"]) == (1, "")
+        ledger.set_app_setting("note", "changed")
+        assert ledger.run_auto_backup()["copies"] in {1, 2}
+    newest = max(folder.glob("spectra-*.db"))
+    with BookmarkDB(newest) as copy:
+        assert copy.get_app_setting("note") == "changed"
+
+
 def test_gateway_and_cli_do_not_import_ledger_schema() -> None:
     gateway_source = (ROOT / "src/spectra/web/server.py").read_text(encoding="utf-8")
     cli_source = (ROOT / "src/spectra/pipeline.py").read_text(encoding="utf-8")

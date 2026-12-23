@@ -138,6 +138,35 @@
         </div>
     </div>
 
+    <div class="settings-group" id="settings-backups">
+        <h3>{{ _("Backups") }}</h3>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Automatic backup") }}
+                <small>{{ _("Copies the database when something has changed since the last copy. Copies go to data/backups unless you chose another folder.") }}</small>
+            </div>
+            <div class="settings-control-group">
+                <select class="settings-select" id="backupEvery" aria-label="{{ _("Automatic backup") }}" onchange="saveBackupChoice('backup_every_days', this)">
+                    {% for days, label in ((0, _("Off")), (1, _("Every day")), (7, _("Every week")), (30, _("Every 30 days"))) %}<option value="{{ days }}" {% if days == backup_every_days %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <select class="settings-select" id="backupKeep" aria-label="{{ _("Copies to keep") }}" onchange="saveBackupChoice('backup_keep', this)">
+                    {% for count in (5, 10, 20, 50) %}<option value="{{ count }}" {% if count == backup_keep %}selected{% endif %}>{{ _("Keep {n} copies", n=count) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Last backup") }}
+                <small id="backupStatus" role="status">{{ _("Loading...") }}</small>
+            </div>
+            <div class="settings-control-group">
+                <button class="btn btn-secondary btn-sm" id="backupNow" type="button" onclick="backUpNow()">{{ _("Back up now") }}</button>
+            </div>
+        </div>
+    </div>
+
     <div class="settings-group" id="settings-login">
         <h3>{{ _("Login") }}</h3>
         <form class="settings-row" id="loginForm" onsubmit="saveLogin(event)">
@@ -389,7 +418,7 @@
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Reset Local Database") }}
-                <small>{{ _("Deletes transactions, dedup history, merchant mappings, overrides, and budgets.") }}</small>
+                <small>{{ _("Deletes transactions, dedup history, merchant mappings, overrides, and budgets. Backup copies are kept.") }}</small>
             </div>
             <button class="btn btn-danger" id="resetDbBtn" onclick="resetDatabase()">{{ _("Reset DB") }}</button>
         </div>
@@ -420,6 +449,50 @@
         const data = await res.json();
         showToast(res.ok ? {{ _js("Reminder saved") }} : data.error || {{ _js("Reminder was not saved") }}, res.ok ? 'success' : 'error');
     }
+
+    async function saveBackupChoice(key, select) {
+        const res = await fetch('/api/settings/preferences', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ [key]: Number(select.value) }),
+        });
+        const data = await res.json();
+        showToast(res.ok ? {{ _js("Backup settings saved") }} : data.error || {{ _js("Backup settings were not saved") }}, res.ok ? 'success' : 'error');
+    }
+
+    function renderBackupStatus(status) {
+        const when = status.last_at && new Date(status.last_at).toLocaleString(UI_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
+        const size = (Number(status.bytes) / 1048576).toLocaleString(UI_LANGUAGE, { maximumFractionDigits: 1 });
+        const summary = when ? {{ _js("{date} · copies: {n} · {size} MB", date="when", n="Number(status.copies)", size="size") }} : {{ _js("No backup yet") }};
+        document.getElementById('backupStatus').textContent = status.error ? `${status.error} ${summary}` : summary;
+    }
+
+    async function loadBackupStatus() {
+        try {
+            const res = await fetch('/api/backups');
+            if (!res.ok) throw new Error(res.status);
+            renderBackupStatus(await res.json());
+        } catch (err) {
+            document.getElementById('backupStatus').textContent = {{ _js("Error loading data") }};
+        }
+    }
+
+    async function backUpNow() {
+        const button = document.getElementById('backupNow');
+        button.disabled = true;
+        try {
+            const res = await fetch('/api/backups', { method: 'POST' });
+            const status = await res.json();
+            if ('copies' in status) renderBackupStatus(status);
+            showToast(res.ok ? {{ _js("Backup up to date") }} : status.error || {{ _js("Backup failed") }}, res.ok ? 'success' : 'error');
+        } catch (err) {
+            showToast({{ _js("Backup failed") }}, 'error');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    loadBackupStatus();
 
     async function loginRequest(path, method, body) {
         const res = await fetch(path, {

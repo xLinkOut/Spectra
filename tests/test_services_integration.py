@@ -20,15 +20,27 @@ from spectra.config import Settings
 from spectra.db import BookmarkDB
 from spectra.pipeline import run as run_cli_import
 from spectra.services.clients import LedgerClient
+from tests.service_stack import ServiceStack, upload_events
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# Every test worker has its own ports, below the ones the system assigns by itself,
+# so a port that is free now is not taken by another test before its service starts.
+_WORKER = int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw"))
+_PORTS = iter(range(20000 + _WORKER * 100, 20100 + _WORKER * 100))
+
+
 def _unused_port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
+    for port in _PORTS:
+        with socket.socket() as listener:
+            try:
+                listener.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+    raise RuntimeError("No free port for this test worker")
 
 
 class LocalServiceStack:
@@ -66,10 +78,6 @@ class LocalServiceStack:
             "INTERNAL_API_TIMEOUT_SECONDS": "20",
             "MAX_UPLOAD_BYTES": str(1024 * 1024),
         })
-
-    def start(self, name: str, module: str) -> None:
-        self.start_process(name, module)
-        self.wait_for(name, "/health/ready")
 
     def start_process(self, name: str, module: str) -> None:
         env = self.base_env.copy()
@@ -136,32 +144,23 @@ class LocalServiceStack:
 
 
 @pytest.fixture
-def service_stack(tmp_path: Path):
+def process_stack(tmp_path: Path):
     stack = LocalServiceStack(tmp_path / "services")
     try:
-        stack.start("ledger", "spectra.services.ledger.app:app")
-        stack.start("enrichment", "spectra.services.enrichment.app:app")
-        stack.start("importer", "spectra.services.importer.app:app")
-        stack.start("gateway", "spectra.web.server:app")
+        stack.start_process("ledger", "spectra.services.ledger.app:app")
+        stack.start_process("enrichment", "spectra.services.enrichment.app:app")
+        stack.start_process("importer", "spectra.services.importer.app:app")
+        stack.start_process("gateway", "spectra.web.server:app")
+        for name in stack.processes:
+            stack.wait_for(name, "/health/ready")
         yield stack
     finally:
         stack.close()
 
 
-def _events(content: str) -> list[dict]:
-    import json
-
-    return [
-        json.loads(line[6:])
-        for chunk in content.split("\n\n")
-        for line in chunk.splitlines()
-        if line.startswith("data: ")
-    ]
-
-
-def test_upload_review_commit_retry_and_cli_use_separate_services(service_stack: LocalServiceStack, tmp_path: Path) -> None:
-    settings = service_stack.settings()
-    gateway = service_stack.urls["gateway"]
+def test_upload_review_commit_retry_and_cli_use_separate_services(process_stack: LocalServiceStack, tmp_path: Path) -> None:
+    settings = process_stack.settings()
+    gateway = process_stack.urls["gateway"]
     statement = (
         "Data Operazione;Descrizione;Importo;Valuta\n"
         "22/02/2026;POS STARBUCKS;-4,50;EUR\n"
@@ -177,7 +176,7 @@ def test_upload_review_commit_retry_and_cli_use_separate_services(service_stack:
             files={"file": ("synthetic.csv", statement, "text/csv")},
         )
         assert upload.status_code == 200
-        final = _events(upload.text)[-1]
+        final = upload_events(upload.text)[-1]
         assert final["done"] is True
         assert len(final["transactions"]) == 1
         payload = {"job_id": final["job_id"], "transactions": final["transactions"]}
@@ -193,8 +192,8 @@ def test_upload_review_commit_retry_and_cli_use_separate_services(service_stack:
         assert rejected.status_code == 409
         assert "source field cannot be changed" in rejected.json()["message"]
         from spectra.services.importer.store import ImportJobStore
-        assert ImportJobStore(service_stack.paths["imports"]).get(final["job_id"])["status"] == "ready"
-        with BookmarkDB(service_stack.paths["db"]) as ledger:
+        assert ImportJobStore(process_stack.paths["imports"]).get(final["job_id"])["status"] == "ready"
+        with BookmarkDB(process_stack.paths["db"]) as ledger:
             assert ledger.count() == 0
 
         first_commit = client.post("/api/confirm", json=payload)
@@ -216,7 +215,7 @@ def test_upload_review_commit_retry_and_cli_use_separate_services(service_stack:
         run_cli_import(settings, str(cli_statement), "EUR", False)
         assert client.get("/api/transactions?search=BOOKSHOP").json()["total"] == 1
 
-    with BookmarkDB(service_stack.paths["db"]) as ledger:
+    with BookmarkDB(process_stack.paths["db"]) as ledger:
         assert ledger.count() == 2
 
 
@@ -266,10 +265,10 @@ def test_native_cli_launcher_starts_and_stops_the_four_process_stack(tmp_path: P
 
 
 def test_service_readiness_and_gateway_errors_are_clear_when_ledger_stops(
-    service_stack: LocalServiceStack,
+    process_stack: LocalServiceStack,
 ) -> None:
-    service_stack.stop("ledger")
-    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=5) as client:
+    process_stack.stop("ledger")
+    with httpx.Client(base_url=process_stack.urls["gateway"], timeout=5) as client:
         ready = client.get("/health/ready")
         assert ready.status_code == 503
         assert ready.json()["dependencies"]["ledger"] == "unavailable"
@@ -279,7 +278,7 @@ def test_service_readiness_and_gateway_errors_are_clear_when_ledger_stops(
 
 
 def test_ledger_backup_stream_cleans_its_temporary_snapshot(
-    service_stack: LocalServiceStack, tmp_path: Path,
+    service_stack: ServiceStack, tmp_path: Path,
 ) -> None:
     temporary_root = Path(tempfile.gettempdir())
     before = set(temporary_root.glob("spectra-ledger-backup-*"))
@@ -293,7 +292,7 @@ def test_ledger_backup_stream_cleans_its_temporary_snapshot(
     assert set(temporary_root.glob("spectra-ledger-backup-*")) == before
 
 
-def test_ledger_backs_itself_up_while_running(service_stack: LocalServiceStack) -> None:
+def test_ledger_backs_itself_up_while_running(service_stack: ServiceStack) -> None:
     folder = service_stack.paths["db"].parent / "backups"
     with LedgerClient(service_stack.settings()) as ledger:
         deadline = time.monotonic() + 20

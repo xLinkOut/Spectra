@@ -18,7 +18,7 @@ from spectra.csv_parser import (
 )
 from spectra.db import BookmarkDB
 from spectra.pdf_parser import _first_table, _rows_to_transactions, _table_rows
-from tests.test_services_integration import LocalServiceStack, _events, service_stack  # noqa: F401
+from tests.service_stack import ServiceStack, upload_events
 from tests.test_web_server import client, web_settings  # noqa: F401
 
 
@@ -182,7 +182,7 @@ def test_columns_that_are_only_a_fallback_say_so() -> None:
 
 
 @pytest.mark.parametrize("excel", [False, True])
-def test_columns_are_chosen_while_importing(service_stack: LocalServiceStack, excel: bool) -> None:  # noqa: F811
+def test_columns_are_chosen_while_importing(service_stack: ServiceStack, excel: bool) -> None:
     rows = [["Quando", "Negozio", "Somma"], ["01/12/2026", "ESSELUNGA", "-30,00"]]
     if excel:
         workbook = Workbook()
@@ -217,7 +217,7 @@ def test_columns_are_chosen_while_importing(service_stack: LocalServiceStack, ex
         assert web.post(f"{url}/learn", json={"columns": preview["learn"]}).status_code == 200
         again = inspect({})
         assert again["columns"] == preview["columns"] and again["learn"] == {}
-        staged = _events(web.post("/api/upload", files=files, data={"account_id": account}).text)[-1]
+        staged = upload_events(web.post("/api/upload", files=files, data={"account_id": account}).text)[-1]
         assert [row["amount"] for row in staged["transactions"]] == [-30], json.dumps(staged)
 
 
@@ -307,7 +307,7 @@ def test_a_single_date_list_is_split_once(tmp_path: Path) -> None:
         assert db.get_app_setting("statement_date") == "booking_date"
 
 
-def test_the_chosen_date_is_used_by_imports(service_stack: LocalServiceStack) -> None:  # noqa: F811
+def test_the_chosen_date_is_used_by_imports(service_stack: ServiceStack) -> None:
     text = "Data operazione;Data contabile;Causale;Importo\n30/11/2026;02/12/2026;ESSELUNGA;-30,00\n"
     files = {"file": ("statement.csv", text.encode(), "text/csv")}
     with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as web:
@@ -315,7 +315,7 @@ def test_the_chosen_date_is_used_by_imports(service_stack: LocalServiceStack) ->
         account = web.post("/api/accounts", json={"name": "Hype"}).json()["account"]["account_id"]
 
         def imported_date() -> str:
-            events = _events(web.post("/api/upload", files=files, data={"account_id": account}).text)
+            events = upload_events(web.post("/api/upload", files=files, data={"account_id": account}).text)
             return events[-1]["transactions"][0]["date"]
 
         assert imported_date() == "2026-11-30"

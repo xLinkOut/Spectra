@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
+from spectra.accounts import find_account
 from spectra.ai import CategorisedTransaction
 from spectra.config import Settings, load_settings
 from spectra.services.clients import ImportClient, LedgerClient, ServiceUnavailable
@@ -50,7 +51,17 @@ def _assert_services_stopped(settings: Settings) -> None:
             continue
 
 
-def run(settings: Settings, file: str, currency: str, dry_run: bool) -> None:
+def _resolve_account(settings: Settings, reference: str) -> str:
+    with LedgerClient(settings) as ledger:
+        accounts = ledger.list_accounts()
+    account = find_account(accounts, reference)
+    if account is None:
+        names = ", ".join(item["name"] for item in accounts if not item["is_archived"]) or "none yet"
+        raise ValueError(f"No single active account matches {reference!r}. Accounts: {names}")
+    return str(account["account_id"])
+
+
+def run(settings: Settings, file: str, currency: str, dry_run: bool, account_id: str = "") -> None:
     """Send a bank export through the same local import API used by the web UI."""
     path = Path(file)
     logger.info("Reading %s export", path.suffix.upper())
@@ -62,6 +73,7 @@ def run(settings: Settings, file: str, currency: str, dry_run: bool) -> None:
     async def send_import() -> dict:
         return await ImportClient(settings).cli_import(
             path.name, path.read_bytes(), currency or settings.base_currency, dry_run,
+            **({"account_id": account_id} if account_id else {}),
         )
 
     try:
@@ -87,26 +99,52 @@ def run(settings: Settings, file: str, currency: str, dry_run: bool) -> None:
         )
 
 
-def run_inbox(settings: Settings, inbox_dir: str, currency: str, dry_run: bool) -> None:
-    """Process supported files in an inbox, moving successful imports once."""
+def run_inbox(
+    settings: Settings, inbox_dir: str, currency: str, dry_run: bool, account_id: str = "",
+) -> None:
+    """Import the inbox, treating each subfolder as the account it is named after."""
     inbox = Path(inbox_dir)
     if not inbox.exists():
         logger.info("Inbox folder does not exist: %s", inbox)
         return
+    processed = inbox.parent / "processed"
+    _run_folder(settings, inbox, processed, currency, dry_run, account_id)
+    for folder in sorted(item for item in inbox.iterdir() if item.is_dir() and not item.name.startswith(".")):
+        if not _supported_files(folder):
+            continue
+        try:
+            folder_account = _resolve_account(settings, folder.name)
+        except ValueError as exc:
+            logger.error("Skipping inbox folder %s: %s", folder.name, exc)
+            continue
+        _run_folder(settings, folder, processed / folder.name, currency, dry_run, folder_account)
+    logger.info("Inbox processing complete")
 
-    files = sorted(
-        list(inbox.glob("*.csv")) + list(inbox.glob("*.pdf")) + list(inbox.glob("*.ofx"))
+
+def _supported_files(folder: Path) -> list[Path]:
+    return sorted(
+        item for item in folder.iterdir()
+        if item.is_file() and item.suffix.lower() in {".csv", ".pdf", ".ofx"}
     )
+
+
+def _run_folder(
+    settings: Settings, folder: Path, processed: Path, currency: str, dry_run: bool, account_id: str,
+) -> None:
+    """Process supported files in one folder, moving successful imports once."""
+    files = _supported_files(folder)
     if not files:
-        logger.info("No supported files in inbox")
+        logger.info("No supported files in %s", folder.name)
         return
 
-    processed = inbox.parent / "processed"
-    processed.mkdir(exist_ok=True)
+    processed.mkdir(parents=True, exist_ok=True)
     logger.info("Found %d file(s) to process", len(files))
     for bank_file in files:
         try:
-            run(settings, file=str(bank_file), currency=currency, dry_run=dry_run)
+            run(
+                settings, file=str(bank_file), currency=currency, dry_run=dry_run,
+                **({"account_id": account_id} if account_id else {}),
+            )
             if not dry_run:
                 dest = processed / bank_file.name
                 if dest.exists():
@@ -115,7 +153,6 @@ def run_inbox(settings: Settings, inbox_dir: str, currency: str, dry_run: bool) 
                 shutil.move(str(bank_file), str(dest))
         except Exception:
             logger.exception("Failed to process inbox file %s", bank_file.name)
-    logger.info("Inbox processing complete")
 
 
 def main() -> None:
@@ -130,6 +167,7 @@ def main() -> None:
     group.add_argument("--backup-db", metavar="PATH", help="Create a consistent SQLite backup")
     group.add_argument("--restore-db", metavar="PATH", help="Restore a backup if DB_PATH does not exist")
     parser.add_argument("--currency", default=None, help="Currency code (default: BASE_CURRENCY)")
+    parser.add_argument("--account", default="", help="Account name that owns the imported statement")
     parser.add_argument("--dry-run", action="store_true", help="Generate a preview without saving")
     parser.add_argument("--port", type=int, default=8080, help="Dashboard port")
     parser.add_argument("--host", default="127.0.0.1", help="Dashboard bind address")
@@ -186,10 +224,11 @@ def main() -> None:
                 ledger.get_app_setting("base_currency") or settings.base_currency
             ).upper()
     try:
+        chosen = {"account_id": _resolve_account(settings, args.account)} if args.account else {}
         if args.inbox:
-            run_inbox(settings, inbox_dir=args.inbox, currency=target_currency, dry_run=args.dry_run)
+            run_inbox(settings, inbox_dir=args.inbox, currency=target_currency, dry_run=args.dry_run, **chosen)
         else:
-            run(settings, file=args.file, currency=target_currency, dry_run=args.dry_run)
+            run(settings, file=args.file, currency=target_currency, dry_run=args.dry_run, **chosen)
     except Exception:
         logger.exception("Import pipeline failed")
         sys.exit(1)

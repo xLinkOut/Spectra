@@ -71,6 +71,25 @@ def _legacy_seen(db: Any, source: ParsedTransaction) -> bool:
     return False
 
 
+def _unseen_sources(db: Any, parsed: list[ParsedTransaction]) -> list[ParsedTransaction]:
+    """Drop rows already saved, checking account-scoped rows in one request."""
+    scoped = [source for source in parsed if getattr(source, "prior_ids", None)]
+    known: set[str] = set()
+    if scoped:
+        known = set(db.known_import_ids([
+            {
+                "id": source.id, "prior_ids": source.prior_ids,
+                "account_id": source.account_id, "file_account_key": source.file_account_key,
+            }
+            for source in scoped
+        ]))
+    return [
+        source for source in parsed
+        if (source.id not in known if getattr(source, "prior_ids", None)
+            else not db.is_seen(source.id) and not _legacy_seen(db, source))
+    ]
+
+
 def _source_as_dict(source: ParsedTransaction) -> dict[str, Any]:
     return {
         "id": str(source.id),
@@ -223,7 +242,7 @@ def prepare_import(
             progress(pct, label)
 
     report(22, "Checking for duplicate transactions")
-    sources = [source for source in parsed if not db.is_seen(source.id) and not _legacy_seen(db, source)]
+    sources = _unseen_sources(db, parsed)
     batch_id = import_batch_id or build_import_batch_id()
     if not sources:
         report(100, "All transactions have already been imported")

@@ -30,6 +30,9 @@ _EDITABLE_FIELDS = (
 def _same_value(left: Any, right: Any) -> bool:
     if left is None or right is None:
         return left is right or (left in (None, "") and right in (None, ""))
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        # Browsers serialize 2.0 as 2.
+        return left == right
     try:
         return str(left) == str(right)
     except Exception:
@@ -80,6 +83,7 @@ def confirm_review(
     *,
     base_currency: str,
     idempotency_key: str,
+    context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Commit only staged rows, preserving source money and identity metadata."""
     staged_by_id = {str(row.get("id", "")): row for row in staged_transactions}
@@ -159,6 +163,8 @@ def confirm_review(
         merchant_mappings=mappings,
         overrides=overrides,
         existing_transfer_updates=transfer_updates,
+        account_links=(context or {}).get("account_links", {}),
+        import_format=(context or {}).get("import_format", {}),
     ))
     review_count = sum(1 for tx in rows if tx.needs_review)
     transfer_count = sum(1 for tx in rows if tx.transfer_status == "suggested")

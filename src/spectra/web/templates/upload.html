@@ -50,6 +50,17 @@
     <input type="file" id="fileInput" accept=".csv,.pdf,.ofx">
 </div>
 
+<!-- Account choice, shown once the file has been read -->
+<section class="settings-group account-panel" id="accountPanel" style="display:none;" aria-labelledby="accountPanelTitle">
+    <h2 class="account-panel-title" id="accountPanelTitle">Which account is this file from?</h2>
+    <p class="table-cell-muted" id="accountPanelInfo"></p>
+    <div id="accountChoices"></div>
+    <div class="page-header-actions">
+        <button class="btn btn-secondary" type="button" onclick="cancelAccountChoice()">Cancel</button>
+        <button class="btn btn-primary" type="button" onclick="continueWithAccount()">Continue</button>
+    </div>
+</section>
+
 <!-- Real progress UI (hidden until upload starts) -->
 <div id="processing" class="processing-inline-card" style="display:none;">
     <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
@@ -112,6 +123,14 @@
         </table>
     </div>
 </div>
+
+<section class="table-container" id="recentImports" style="display:none; margin-top:28px;">
+    <div class="table-toolbar"><h2 class="account-panel-title">Recent imports</h2></div>
+    <table>
+        <thead><tr><th>Imported</th><th>Account</th><th>Period</th><th style="text-align:right">Transactions</th><th style="text-align:right">Action</th></tr></thead>
+        <tbody id="recentImportsBody"></tbody>
+    </table>
+</section>
 {% endblock %}
 
 {% block scripts %}
@@ -322,14 +341,148 @@
         document.getElementById('stepLabel').textContent = step;
     }
 
+    let pendingFile = null;
+    let pendingInspection = null;
+    let accounts = [];
+
+    function accountOptions(selected) {
+        return '<option value="">Choose an account…</option>'
+            + accounts.map(item => `<option value="${escapeHtml(item.account_id)}" ${item.account_id === selected ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')
+            + '<option value="__new__">New account…</option>';
+    }
+
+    function accountChoiceHtml(key, label, note, selected) {
+        return `<div class="account-choice" data-key="${escapeHtml(key)}">
+            <label>${escapeHtml(label)}
+                <select class="settings-select" onchange="accountChoiceChanged(this)">${accountOptions(selected)}</select>
+            </label>
+            <span class="account-choice-new" ${selected === '__new__' ? '' : 'hidden'}>
+                <input class="settings-input" type="text" maxlength="60" placeholder="Account name" aria-label="New account name">
+                <select class="settings-select" aria-label="New account type">${accountTypeOptions}</select>
+            </span>
+            <span class="table-cell-muted">${escapeHtml(note)}</span>
+        </div>`;
+    }
+
+    let accountTypeOptions = '';
+
+    function accountChoiceChanged(select) {
+        const extra = select.closest('.account-choice').querySelector('.account-choice-new');
+        extra.hidden = select.value !== '__new__';
+        if (!extra.hidden) extra.querySelector('input').focus();
+    }
+
     async function uploadFile(file) {
         zone.style.display = 'none';
+        const form = new FormData();
+        form.append('file', file);
+        try {
+            const [inspectRes, accountsRes] = await Promise.all([
+                fetch('/api/upload/inspect', { method: 'POST', body: form }),
+                fetch('/api/accounts'),
+            ]);
+            const inspection = await inspectRes.json();
+            if (!inspectRes.ok) throw new Error(inspection.error || `Server error ${inspectRes.status}`);
+            const accountData = await accountsRes.json();
+            if (!accountsRes.ok) throw new Error(accountData.error || `Server error ${accountsRes.status}`);
+            accounts = accountData.accounts.filter(item => !item.is_archived);
+            accountTypeOptions = Object.entries(accountData.account_types)
+                .map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('');
+            pendingFile = file;
+            pendingInspection = inspection;
+            showAccountChoice();
+        } catch (err) {
+            zone.style.display = '';
+            fileInput.value = '';
+            showToast('Upload failed: ' + err.message, 'error');
+        }
+    }
+
+    function showAccountChoice() {
+        const fallback = accounts.length ? '' : '__new__';
+        const choices = pendingInspection.identities.map(item => accountChoiceHtml(
+            item.key, `${item.label} (${item.transactions} transactions)`,
+            item.known ? 'Recognized from earlier imports.' : item.account_id ? 'Suggested from the last digits.' : 'New to Spectra.',
+            item.account_id || fallback,
+        ));
+        if (pendingInspection.unidentified) {
+            const suggested = pendingInspection.suggested_account_id;
+            choices.push(accountChoiceHtml('', 'Account',
+                suggested ? 'Last account used with this file layout. Check it if you have several accounts at the same bank.' : '',
+                suggested || fallback));
+        }
+        document.getElementById('accountPanelInfo').textContent =
+            `${pendingFile.name} · ${pendingInspection.transactions} transactions found`;
+        document.getElementById('accountChoices').innerHTML = choices.join('');
+        document.getElementById('accountPanel').style.display = '';
+    }
+
+    function cancelAccountChoice() {
+        document.getElementById('accountPanel').style.display = 'none';
+        zone.style.display = '';
+        fileInput.value = '';
+        pendingFile = null;
+    }
+
+    async function continueWithAccount() {
+        const map = {};
+        let accountId = '';
+        for (const choice of document.querySelectorAll('.account-choice')) {
+            const select = choice.querySelector('select');
+            let value = select.value;
+            if (value === '__new__') {
+                const name = choice.querySelector('.account-choice-new input').value.trim();
+                const res = await fetch('/api/accounts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, account_type: choice.querySelector('.account-choice-new select').value }),
+                });
+                const data = await res.json();
+                if (!res.ok) { showToast(data.error || 'Could not create the account', 'error'); return; }
+                value = data.account.account_id;
+                accounts.push(data.account);
+                // A retry after a later failure must reuse this account.
+                select.innerHTML = accountOptions(value);
+                accountChoiceChanged(select);
+            }
+            if (!value) { showToast('Choose an account first', 'error'); select.focus(); return; }
+            if (choice.dataset.key) map[choice.dataset.key] = value; else accountId = value;
+        }
+        document.getElementById('accountPanel').style.display = 'none';
+        await processFile(pendingFile, accountId, map);
+    }
+
+    async function loadRecentImports() {
+        const res = await fetch('/api/imports');
+        if (!res.ok) return;
+        const { imports } = await res.json();
+        document.getElementById('recentImports').style.display = imports.length ? '' : 'none';
+        document.getElementById('recentImportsBody').innerHTML = imports.map(item => `<tr>
+            <td>${escapeHtml(new Date(item.imported_at.replace(' ', 'T') + 'Z').toLocaleString())}</td>
+            <td>${escapeHtml(item.accounts || 'No account')}</td>
+            <td>${escapeHtml(item.first_date)} – ${escapeHtml(item.last_date)}</td>
+            <td style="text-align:right">${item.transaction_count}</td>
+            <td style="text-align:right"><button class="btn btn-secondary btn-sm" type="button" onclick="undoImport(${jsArg(item.import_id)}, ${item.transaction_count})">Undo</button></td>
+        </tr>`).join('');
+    }
+
+    async function undoImport(importId, count) {
+        if (!confirm(`Remove the ${count} transaction(s) saved by this import? Edits made to them are lost too.`)) return;
+        const res = await fetch(`/api/imports/${encodeURIComponent(importId)}`, { method: 'DELETE' });
+        const data = await res.json();
+        showToast(res.ok ? `${data.deleted} transaction(s) removed` : data.error, res.ok ? 'success' : 'error');
+        loadRecentImports();
+    }
+
+    async function processFile(file, accountId, accountMap) {
         const proc = document.getElementById('processing');
         proc.style.display = 'block';
         setProgress(0, 'Connecting...');
 
         const form = new FormData();
         form.append('file', file);
+        form.append('account_id', accountId);
+        form.append('account_map', JSON.stringify(accountMap));
 
         try {
             const res = await fetch('/api/upload', { method: 'POST', body: form });
@@ -361,6 +514,7 @@
                     if (event.error) {
                         proc.style.display = 'none';
                         zone.style.display = '';
+                        fileInput.value = '';
                         showToast('Error: ' + event.step, 'error');
                         return;
                     }
@@ -372,6 +526,7 @@
                         if (!event.transactions || event.transactions.length === 0) {
                             showToast(event.message || 'All transactions already imported', 'error');
                             zone.style.display = '';
+                            fileInput.value = '';
                             return;
                         }
                         previewData = event.transactions.map(item => ({
@@ -526,5 +681,6 @@
     }
 
     loadPreviewCategories();
+    loadRecentImports();
 </script>
 {% endblock %}

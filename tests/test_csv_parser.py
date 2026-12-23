@@ -206,3 +206,57 @@ class TestParseCsv:
     def test_file_not_found(self) -> None:
         with pytest.raises(FileNotFoundError):
             parse_csv("/nonexistent/file.csv")
+
+
+class TestItalianStatementColumns:
+    """Value-date and balance columns must not replace currency or amount."""
+
+    @pytest.mark.parametrize(
+        ("header", "row"),
+        [
+            ("Data contabile;Data valuta;Descrizione;Importo", "01/12/2026;02/12/2026;ESSELUNGA;-10,00"),
+            ("Data contabile;Data valuta;Descrizione;Importo;Divisa", "01/12/2026;02/12/2026;ESSELUNGA;-10,00;EUR"),
+            ("Data;Valuta;Descrizione;Importo", "01/12/2026;02/12/2026;ESSELUNGA;-10,00"),
+            ("Booking date;Value date;Description;Amount", "01/12/2026;02/12/2026;ESSELUNGA;-10,00"),
+            ("Data;Descrizione;Dare;Avere;Saldo", "01/12/2026;ESSELUNGA;10,00;;500,00"),
+            ("Data;Descrizione;Saldo;Dare;Avere", "01/12/2026;ESSELUNGA;500,00;10,00;"),
+            ("Data;Descrizione;Saldo;Importo", "01/12/2026;ESSELUNGA;500,00;-10,00"),
+            ("Data;Descrizione;Importo saldo;Importo", "01/12/2026;ESSELUNGA;500,00;-10,00"),
+            ("Data;Descrizione;Importo;Saldo contabile", "01/12/2026;ESSELUNGA;-10,00;500,00"),
+        ],
+    )
+    def test_amount_date_and_currency(self, tmp_path: Path, header: str, row: str) -> None:
+        statement = tmp_path / "statement.csv"
+        statement.write_text(f"{header}\n{row}\n", encoding="utf-8")
+
+        [transaction] = parse_csv(statement)
+
+        assert transaction.date == "2026-12-01"
+        assert transaction.amount == -10.0
+        assert transaction.currency == "EUR"
+
+    @pytest.mark.parametrize("value_date_header", ["Data valuta", "Valuta"])
+    def test_explicit_foreign_currency_is_kept(self, tmp_path: Path, value_date_header: str) -> None:
+        statement = tmp_path / "statement.csv"
+        statement.write_text(
+            f"Data contabile;{value_date_header};Descrizione;Importo;Divisa\n"
+            "01/12/2026;02/12/2026;HOTEL;-10,00;USD\n",
+            encoding="utf-8",
+        )
+        assert parse_csv(statement)[0].currency == "USD"
+
+    def test_balance_alone_is_not_an_amount(self, tmp_path: Path) -> None:
+        statement = tmp_path / "statement.csv"
+        statement.write_text("Data;Descrizione;Saldo\n01/12/2026;ESSELUNGA;500,00\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="amount column"):
+            parse_csv(statement)
+
+    def test_pdf_table_uses_the_same_rules(self) -> None:
+        from spectra.pdf_parser import _rows_to_transactions
+
+        [transaction] = _rows_to_transactions(
+            ["Data", "Valuta", "Descrizione", "Dare", "Avere", "Saldo"],
+            [["01/12/2026", "02/12/2026", "ESSELUNGA", "10,00", "", "500,00"]],
+            "EUR",
+        )
+        assert (transaction.amount, transaction.currency) == (-10.0, "EUR")

@@ -50,7 +50,7 @@ _CATEGORY_ALIASES = {
 }
 _AMOUNT_ALIASES = {
     "importo", "amount", "valore", "value", "ammontare",
-    "importo eur", "amount eur", "saldo", "totale",
+    "importo eur", "amount eur", "totale",
     "dare/avere", "accredito/addebito", "entrate/uscite",
     "net amount",
 }
@@ -82,6 +82,9 @@ _FIELD_ALIASES = {
     "currency": _CURRENCY_ALIASES,
     "account": _ACCOUNT_ALIASES,
 }
+# A running balance is never the amount of a movement, even in headers such as
+# "Importo saldo" that also contain an amount alias.
+_BALANCE_WORDS = {"saldo", "balance"}
 _NUMERIC_DATE_RE = re.compile(
     r"^\s*(?P<a>\d{1,4})[\/\-.](?P<b>\d{1,2})[\/\-.](?P<c>\d{1,4})\s*$"
 )
@@ -286,23 +289,42 @@ def _make_id(
         key += f"|occurrence={occurrence}"
     return "CSV-" + hashlib.sha1(key.encode()).hexdigest()[:16]
 
+
+def _header_matches(normalized: str, aliases: set[str]) -> bool:
+    compact = normalized.replace(" ", "")
+    return any(
+        normalized == alias
+        or normalized.startswith(f"{alias} ")
+        or normalized.endswith(f" {alias}")
+        or compact == alias.replace(" ", "")
+        for alias in aliases
+    )
+
+
 def _map_columns(headers: list[str]) -> dict[str, int]:
     """Find the indices of required columns based on known aliases."""
     mapping: dict[str, int] = {}
     for i, h_raw in enumerate(headers):
         normalized = _normalize_header_name(h_raw)
-        normalized_compact = normalized.replace(" ", "")
+        is_balance = not _BALANCE_WORDS.isdisjoint(normalized.split())
         for field, aliases in _FIELD_ALIASES.items():
-            if field in mapping:
+            if is_balance and field in {"amount", "credit", "debit"}:
                 continue
-            if any(
-                normalized == alias
-                or normalized.startswith(f"{alias} ")
-                or normalized.endswith(f" {alias}")
-                or normalized_compact == alias.replace(" ", "")
-                for alias in aliases
-            ):
+            if not _header_matches(normalized, aliases):
+                continue
+            if field not in mapping:
                 mapping[field] = i
+                break
+            if field == "date":
+                # A second date column ("Data valuta", "Value date") must not
+                # fall through to the currency or amount aliases.
+                break
+
+    # Next to an unambiguous currency column, a bare "Valuta" is the value date.
+    if "currency" in mapping and _normalize_header_name(headers[mapping["currency"]]) == "valuta":
+        for i, h_raw in enumerate(headers):
+            if _header_matches(_normalize_header_name(h_raw), _CURRENCY_ALIASES - {"valuta"}):
+                mapping["currency"] = i
                 break
 
     return mapping
@@ -359,7 +381,8 @@ def _parse_row_amount(row: list[str], col: dict[str, int]) -> float:
 def _resolve_row_currency(row: list[str], col: dict[str, int], default_currency: str) -> str:
     if "currency" in col and col["currency"] < len(row):
         value = row[col["currency"]].strip().upper()
-        if value:
+        # Italian exports also use a bare "Valuta" header for the value date.
+        if value and not _NUMERIC_DATE_RE.match(value):
             return value
     return default_currency
 

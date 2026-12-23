@@ -2864,3 +2864,7 @@ thead {
 .reminders[hidden] { display: none; }
 .reminders .inline-banner { align-items: center; flex-wrap: wrap; }
 .reminder-actions { display: flex; gap: 8px; }
+
+.date-cell { white-space: nowrap; }
+.totals-note { margin: 0 0 14px; font-size: 13px; }
+.totals-note a { color: var(--accent); }

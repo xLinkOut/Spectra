@@ -305,7 +305,7 @@
 
             html += `<tr>
             <td>${checkbox}</td>
-            <td>${escapeHtml(t.date)}</td>
+            <td class="date-cell">${formatSpectraDate(t.date)}</td>
             <td>
                 <span class="editable" onclick="editField(this, ${jsArg(t.id)}, 'merchant')">${escapeHtml(t.merchant)}</span>
                 ${extraBadges.length ? `<div class="tx-meta-row">${extraBadges.join('')}</div>` : ''}

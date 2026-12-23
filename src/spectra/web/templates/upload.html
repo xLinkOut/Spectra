@@ -461,9 +461,9 @@
         const { imports } = await res.json();
         document.getElementById('recentImports').style.display = imports.length ? '' : 'none';
         document.getElementById('recentImportsBody').innerHTML = imports.map(item => `<tr>
-            <td>${escapeHtml(new Date(item.imported_at.replace(' ', 'T') + 'Z').toLocaleString(UI_LANGUAGE))}</td>
+            <td>${escapeHtml(formatTimestamp(item.imported_at))}</td>
             <td>${escapeHtml(item.accounts || {{ _js("No account") }})}</td>
-            <td>${escapeHtml(item.first_date)} – ${escapeHtml(item.last_date)}</td>
+            <td>${formatSpectraDate(item.first_date)} – ${formatSpectraDate(item.last_date)}</td>
             <td style="text-align:right">${item.transaction_count}</td>
             <td style="text-align:right"><button class="btn btn-secondary btn-sm" type="button" onclick="undoImport(${jsArg(item.import_id)}, ${item.transaction_count})">{{ _("Undo") }}</button></td>
         </tr>`).join('');
@@ -609,7 +609,7 @@
             }
 
             return `<tr>
-            <td>${escapeHtml(t.date)}</td>
+            <td class="date-cell">${formatSpectraDate(t.date)}</td>
             <td>
                 <input
                     class="settings-input preview-input"

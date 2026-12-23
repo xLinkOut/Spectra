@@ -193,6 +193,11 @@ transfer_account_id
 """
 
 
+# Rows that make up spending and income. A suggested transfer waits for a
+# review; until then it is reported apart instead of inflating both.
+_COUNTED = "excluded_from_spend = 0 AND transfer_status != 'suggested'"
+
+
 class BookmarkDB(AccountStore, ContributionStore):
     """Thin wrapper around a SQLite database for dedup tracking."""
 
@@ -624,50 +629,57 @@ class BookmarkDB(AccountStore, ContributionStore):
         account = (account_id, account_id)
         if name == "summary_rows":
             return [list(row) for row in self._conn.execute(
-                """SELECT date, clean_name, COALESCE(amount_decimal, CAST(amount AS TEXT)), category
-                   FROM tx_history WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND amount_currency = ? ORDER BY date DESC""",
+                f"""SELECT date, clean_name, COALESCE(amount_decimal, CAST(amount AS TEXT)), category
+                   FROM tx_history WHERE (? = '' OR account_id = ?) AND {_COUNTED} AND amount_currency = ? ORDER BY date DESC""",
                 (*account, currency),
             ).fetchall()]
         if name == "summary_non_base_count":
             return int(self._conn.execute(
-                """SELECT COUNT(*) FROM tx_history WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND date >= ? AND date < ?
+                f"""SELECT COUNT(*) FROM tx_history WHERE (? = '' OR account_id = ?) AND {_COUNTED} AND date >= ? AND date < ?
                    AND (amount_currency IS NULL OR amount_currency != ?)""",
                 (*account, str(params["start"]), str(params["end"]), currency),
             ).fetchone()[0])
         if name == "budget_expense_rows":
             return [list(row) for row in self._conn.execute(
-                """SELECT category, amount_decimal, amount FROM tx_history
-                   WHERE (? = '' OR account_id = ?) AND amount < 0 AND excluded_from_spend = 0 AND date >= ? AND date < ? AND amount_currency = ?""",
+                f"""SELECT category, amount_decimal, amount FROM tx_history
+                   WHERE (? = '' OR account_id = ?) AND amount < 0 AND {_COUNTED} AND date >= ? AND date < ? AND amount_currency = ?""",
                 (*account, str(params["start"]), str(params["end"]), currency),
             ).fetchall()]
         if name == "budget_categories":
             return [str(row[0]) for row in self._conn.execute(
-                """SELECT DISTINCT category FROM tx_history
-                   WHERE (? = '' OR account_id = ?) AND category != 'Uncategorized' AND amount < 0 AND excluded_from_spend = 0 AND amount_currency = ?
+                f"""SELECT DISTINCT category FROM tx_history
+                   WHERE (? = '' OR account_id = ?) AND category != 'Uncategorized' AND amount < 0 AND {_COUNTED} AND amount_currency = ?
                    ORDER BY category""", (*account, currency),
             ).fetchall()]
         if name == "currency_count":
             return int(self._conn.execute(
-                """SELECT COUNT(*) FROM tx_history WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND date >= ? AND date < ?
+                f"""SELECT COUNT(*) FROM tx_history WHERE (? = '' OR account_id = ?) AND {_COUNTED} AND date >= ? AND date < ?
                    AND (amount_currency IS NULL OR amount_currency != ?)""",
                 (*account, str(params["start"]), str(params["end"]), currency),
             ).fetchone()[0])
         if name == "all_time_currency_count":
             return int(self._conn.execute(
-                """SELECT COUNT(*) FROM tx_history WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0
+                f"""SELECT COUNT(*) FROM tx_history WHERE (? = '' OR account_id = ?) AND {_COUNTED}
                    AND (amount_currency IS NULL OR amount_currency != ?)""", (*account, currency),
             ).fetchone()[0])
         if name == "trend_rows":
             return [list(row) for row in self._conn.execute(
-                """SELECT date, COALESCE(amount_decimal, CAST(amount AS TEXT)), category FROM tx_history
-                   WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND amount_currency = ? ORDER BY date ASC""", (*account, currency),
+                f"""SELECT date, COALESCE(amount_decimal, CAST(amount AS TEXT)), category FROM tx_history
+                   WHERE (? = '' OR account_id = ?) AND {_COUNTED} AND amount_currency = ? ORDER BY date ASC""", (*account, currency),
             ).fetchall()]
         if name == "subscription_rows":
             return [list(row) for row in self._conn.execute(
-                """SELECT date, clean_name, COALESCE(amount_decimal, CAST(amount AS TEXT)), category,
+                f"""SELECT date, clean_name, COALESCE(amount_decimal, CAST(amount AS TEXT)), category,
                           COALESCE(original_description, '') FROM tx_history
-                   WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND amount_currency = ? ORDER BY date ASC""", (*account, currency),
+                   WHERE (? = '' OR account_id = ?) AND {_COUNTED} AND amount_currency = ? ORDER BY date ASC""", (*account, currency),
             ).fetchall()]
+        if name == "pending_transfer_count":
+            return int(self._conn.execute(
+                """SELECT COUNT(DISTINCT COALESCE(NULLIF(transfer_group_id, ''), tx_id)) FROM tx_history
+                   WHERE (? = '' OR account_id = ?) AND transfer_status = 'suggested'
+                     AND excluded_from_spend = 0 AND date >= ? AND date < ?""",
+                (*account, str(params["start"]), str(params["end"])),
+            ).fetchone()[0])
         raise ValueError(f"Unknown ledger read model: {name}")
 
     def get_merchant_history(self) -> dict[str, list[tuple[str, float]]]:

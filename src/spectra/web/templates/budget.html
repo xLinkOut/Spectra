@@ -80,7 +80,7 @@
             const statusLabels = { green: {{ _js("On track") }}, yellow: {{ _js("Near limit") }}, red: {{ _js("Over limit") }}, none: {{ _js("No limit") }} };
             const statusLabel = statusLabels[item.status] || {{ _js("No limit") }};
             const hasLimit = item.limit !== null && item.limit !== undefined;
-            const pctDisplay = item.pct !== null ? `${item.pct}%` : '—';
+            const pctDisplay = item.pct !== null ? formatPercent(item.pct) : '—';
             const barPct = item.pct !== null ? Math.min(item.pct, 100) : 0;
 
             return `

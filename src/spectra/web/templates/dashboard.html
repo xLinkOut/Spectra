@@ -26,6 +26,8 @@
 
 <div class="reminders" id="reminders" hidden></div>
 
+<p class="totals-note" id="pendingTransfers" hidden><a href="/review?transfer_status=suggested"></a></p>
+
 <div class="cards" id="cards">
     <div class="card">
         <div class="card-label" id="spentLabel">{{ _("Cycle Spend") }}</div>
@@ -234,7 +236,9 @@
         const burn = data.burn_rate;
         box.style.display = 'block';
         main.textContent = {{ _js("{amount} projected by cycle end", amount="formatCurrency(burn.projected_total)") }};
-        meta.textContent = {{ _js("{amount}/day · {elapsed}/{total} days elapsed · {left} days left", amount="formatCurrency(burn.daily_spend)", elapsed="burn.elapsed_days", total="burn.total_days", left="burn.remaining_days") }};
+        const parts = [{{ _js("{amount}/day of everyday spending · {left} days left", amount="formatCurrency(burn.daily_spend)", left="burn.remaining_days") }}];
+        if (burn.expected_regular > 0) parts.push({{ _js("{amount} of regular payments still expected", amount="formatCurrency(burn.expected_regular)") }});
+        meta.textContent = parts.join(' · ');
     }
 
     async function loadReminders() {
@@ -308,14 +312,18 @@
                 ? data.uncategorized_total
                 : data.uncategorized;
             document.getElementById('uncategorized').textContent = uncategorizedValue;
-            document.getElementById('needsReviewCount').textContent = Number(data.needs_review_count || 0).toLocaleString();
-            document.getElementById('confirmedTransfersCount').textContent = Number(data.confirmed_internal_transfers_count || 0).toLocaleString();
+            document.getElementById('needsReviewCount').textContent = Number(data.needs_review_count || 0).toLocaleString(UI_LOCALE);
+            document.getElementById('confirmedTransfersCount').textContent = Number(data.confirmed_internal_transfers_count || 0).toLocaleString(UI_LOCALE);
 
             const periodLabel = data.scope_label || data.current_cycle?.label || {{ _js("Selected period") }};
             const outsideCurrencyCount = Number(data.non_base_currency_count || 0);
             document.getElementById('subtitle').textContent = outsideCurrencyCount
                 ? `${periodLabel} · ${ {{ _js("{n} transaction(s) in another or unknown currency are excluded from {currency} totals.", n="outsideCurrencyCount", currency="data.base_currency || defaultCurrency") }}}`
                 : periodLabel;
+            const pending = Number(data.pending_transfers || 0);
+            document.getElementById('pendingTransfers').hidden = !pending;
+            document.querySelector('#pendingTransfers a').textContent = pending === 1
+                ? {{ _js("1 suggested transfer is not counted until you review it.") }} : {{ _js("{n} suggested transfers are not counted until you review them.", n="pending") }};
             renderBurnRate(data);
             renderInsights(data);
 

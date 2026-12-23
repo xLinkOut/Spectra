@@ -6,7 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.datastructures import Headers
 
-from spectra.request_guard import is_cross_site_write
+from spectra.config import Settings
+from spectra.request_guard import allowed_hostnames, is_allowed_host, is_cross_site_write
 from spectra.services.enrichment.app import app as enrichment_app
 from spectra.services.importer.app import app as importer_app
 from spectra.services.ledger.app import app as ledger_app
@@ -61,3 +62,43 @@ def test_confirm_requires_a_json_content_type() -> None:
         headers={"content-type": "text/plain"},
     )
     assert response.status_code == 415
+
+
+@pytest.mark.parametrize(
+    ("host", "accepted"),
+    [
+        ("localhost:8080", True),
+        ("127.0.0.1:8080", True),
+        ("192.168.1.20:8080", True),
+        ("[::1]:8080", True),
+        ("ledger:8081", True),
+        ("Spectra.Home.Example", True),
+        ("spectra.home.example.", True),
+        ("evil.example", False),
+        ("127.0.0.1.evil.example", False),
+        ("localhost.evil.example:8080", False),
+        ("sub.spectra.home.example", False),
+        ("", False),
+        ("[bad", False),
+    ],
+)
+def test_host_validation(host: str, accepted: bool) -> None:
+    settings = Settings(
+        _env_file=None,
+        SPECTRA_ALLOWED_HOSTS="spectra.home.example, other.example:8443",
+        ledger_url="http://ledger:8081",
+    )
+    assert is_allowed_host(host, allowed_hostnames(settings)) is accepted
+
+
+def test_wildcard_disables_host_validation() -> None:
+    settings = Settings(_env_file=None, SPECTRA_ALLOWED_HOSTS="*")
+    assert is_allowed_host("anything.example", allowed_hostnames(settings))
+
+
+@pytest.mark.parametrize("name", APPS)
+def test_every_service_rejects_unknown_hosts(name: str) -> None:
+    client = TestClient(APPS[name])
+    response = client.get("/health/live", headers={"host": "evil.example"})
+    assert response.status_code == 400
+    assert "SPECTRA_ALLOWED_HOSTS" in response.json()["error"]

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from spectra.money import as_decimal, decimal_text, minor_units
+from spectra.private_files import prepare_private_file
 
 logger = logging.getLogger("spectra.db")
 
@@ -191,8 +192,7 @@ class BookmarkDB:
     """Thin wrapper around a SQLite database for dedup tracking."""
 
     def __init__(self, db_path: Path | str) -> None:
-        self._path = Path(db_path)
-        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path = prepare_private_file(db_path)
         self._conn = sqlite3.connect(str(self._path))
         self._conn.executescript(_SCHEMA)
         self._conn.commit()

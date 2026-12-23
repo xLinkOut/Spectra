@@ -6,11 +6,12 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from spectra.private_files import prepare_private_file
+
 
 class FXRateCache:
     def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = prepare_private_file(path)
         self.connection = sqlite3.connect(self.path, timeout=10)
         self.connection.execute(
             """CREATE TABLE IF NOT EXISTS fx_rates (

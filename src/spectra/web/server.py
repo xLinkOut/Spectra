@@ -1421,17 +1421,29 @@ def api_categories():
 
 @app.get("/api/accounts")
 def api_accounts():
-    """Return accounts and their latest explicitly imported balances."""
+    """Return accounts with their balances and the total per currency."""
     with _get_db() as db:
+        balances = db.account_balances()
+        accounts = [{**item, **balances[item["account_id"]]} for item in db.list_accounts()]
+        totals: dict[str, Decimal] = {}
+        for item in accounts:
+            if not item["is_archived"]:
+                totals[item["currency"]] = (
+                    totals.get(item["currency"], Decimal(0)) + as_decimal(item["computed_balance"])
+                )
         return {
-            "accounts": db.list_accounts(),
+            "accounts": accounts,
+            "totals": {code: decimal_text(value, code) for code, value in sorted(totals.items())},
             "account_types": ACCOUNT_TYPES,
             "unassigned_count": db.count_unassigned_transactions(),
             "base_currency": _resolve_base_currency(load_settings(), db),
         }
 
 
-_ACCOUNT_FIELDS = ("name", "account_type", "currency", "last_digits", "is_joint", "is_archived")
+_ACCOUNT_FIELDS = (
+    "name", "account_type", "currency", "last_digits", "is_joint", "is_archived",
+    "opening_balance", "bank_balance", "bank_balance_date",
+)
 
 
 def _ledger_result(result: dict[str, Any]) -> dict[str, Any] | JSONResponse:
@@ -1465,6 +1477,13 @@ def api_delete_account(account_id: str):
     """Delete an account that has no transactions."""
     with _get_db() as db:
         return _ledger_result(db.delete_account(account_id))
+
+
+@app.post("/api/accounts/{account_id}/align-balance")
+def api_align_account_balance(account_id: str):
+    """Adjust the opening balance to match the balance reported by the bank."""
+    with _get_db() as db:
+        return _ledger_result(db.align_opening_balance(account_id))
 
 
 @app.post("/api/accounts/{account_id}/receive")

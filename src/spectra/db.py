@@ -412,7 +412,7 @@ class BookmarkDB(AccountStore):
                 account_rows[account_id] = (
                     account_id, account_name, str(original_currency or amount_currency).upper(),
                     float(account_balance) if account_balance is not None else None,
-                    balance_text, account_balance_date or None,
+                    balance_text, account_balance_date[:10] or None,
                     "statement" if account_balance is not None else "",
                 )
             rows.append((
@@ -457,10 +457,10 @@ class BookmarkDB(AccountStore):
                 ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(account_id) DO UPDATE SET
                     display_name = CASE WHEN accounts.display_name != '' THEN accounts.display_name ELSE excluded.display_name END,
-                    balance = CASE WHEN excluded.balance IS NOT NULL THEN excluded.balance ELSE accounts.balance END,
-                    balance_decimal = CASE WHEN excluded.balance_decimal IS NOT NULL THEN excluded.balance_decimal ELSE accounts.balance_decimal END,
-                    balance_as_of = CASE WHEN excluded.balance_as_of IS NOT NULL THEN excluded.balance_as_of ELSE accounts.balance_as_of END,
-                    balance_source = CASE WHEN excluded.balance_source != '' THEN excluded.balance_source ELSE accounts.balance_source END
+                    balance = CASE WHEN excluded.balance IS NOT NULL AND COALESCE(excluded.balance_as_of, '') >= COALESCE(accounts.balance_as_of, '') THEN excluded.balance ELSE accounts.balance END,
+                    balance_decimal = CASE WHEN excluded.balance IS NOT NULL AND COALESCE(excluded.balance_as_of, '') >= COALESCE(accounts.balance_as_of, '') THEN excluded.balance_decimal ELSE accounts.balance_decimal END,
+                    balance_as_of = CASE WHEN excluded.balance IS NOT NULL AND COALESCE(excluded.balance_as_of, '') >= COALESCE(accounts.balance_as_of, '') THEN excluded.balance_as_of ELSE accounts.balance_as_of END,
+                    balance_source = CASE WHEN excluded.balance IS NOT NULL AND COALESCE(excluded.balance_as_of, '') >= COALESCE(accounts.balance_as_of, '') THEN excluded.balance_source ELSE accounts.balance_source END
                 """,
                 row,
             )

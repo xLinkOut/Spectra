@@ -1,6 +1,6 @@
 """Request checks shared by the gateway and the private local services.
 
-Spectra has no login, so a browser on the same machine is trusted by default.
+Login is optional, so a browser on the same machine is trusted by default.
 These checks stop other websites from using that browser to reach Spectra.
 """
 

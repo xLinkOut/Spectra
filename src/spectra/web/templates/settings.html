@@ -121,6 +121,24 @@
         </div>
     </div>
 
+    <div class="settings-group" id="settings-login">
+        <h3>Login</h3>
+        <form class="settings-row" id="loginForm" onsubmit="saveLogin(event)">
+            <div class="settings-label">
+                Password
+                <small>Optional. When a password is set, Spectra asks for it on every new browser and remembers it for 30 days. Changing it signs out the other browsers.</small>
+            </div>
+            <div class="settings-control-group">
+                <span class="settings-badge {{ 'local' if login_enabled }}">{{ 'On' if login_enabled else 'Off' }}</span>
+                {% if login_enabled %}<input class="settings-input" name="current" type="password" required autocomplete="current-password" placeholder="Current password" aria-label="Current password">{% endif %}
+                <input class="settings-input" name="password" type="password" minlength="10" maxlength="200" {% if not login_enabled %}required{% endif %} autocomplete="new-password" placeholder="New password" aria-label="New password">
+                <input class="settings-input" name="repeat" type="password" maxlength="200" autocomplete="new-password" placeholder="Repeat new password" aria-label="Repeat new password">
+                <button class="btn btn-primary btn-sm" type="submit">{{ 'Change password' if login_enabled else 'Turn on login' }}</button>
+                {% if login_enabled %}<button class="btn btn-secondary btn-sm" type="button" onclick="disableLogin()">Turn off login</button>{% endif %}
+            </div>
+        </form>
+    </div>
+
     <div class="settings-group" id="settings-cycle">
         <h3>Financial Cycle</h3>
         <div class="settings-row">
@@ -348,6 +366,40 @@
 {% block scripts %}
 <script>
     let settingsCategories = [];
+
+    async function loginRequest(path, method, body) {
+        const res = await fetch(path, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showToast(data.error || 'Login settings were not saved', 'error');
+            return;
+        }
+        location.reload();
+    }
+
+    function saveLogin(event) {
+        event.preventDefault();
+        const { current, password, repeat } = event.target.elements;
+        if (!password.value) {
+            showToast('Enter a new password', 'error');
+        } else if (password.value !== repeat.value) {
+            showToast('The two passwords do not match', 'error');
+        } else {
+            loginRequest('/api/settings/login', 'PUT', {
+                current_password: current?.value || '', new_password: password.value,
+            });
+        }
+    }
+
+    function disableLogin() {
+        const { current } = document.getElementById('loginForm').elements;
+        if (!current.reportValidity()) return;
+        loginRequest('/api/settings/login/disable', 'POST', { current_password: current.value });
+    }
 
     function ordSuffix(d) {
         if (d >= 11 && d <= 13) return 'th';

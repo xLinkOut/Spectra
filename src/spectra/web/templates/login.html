@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign in — Spectra</title>
+    <script>
+        const themePreference = {{ theme_preference|tojson }};
+        const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme =
+            themePreference === 'auto' ? (systemDark ? 'dark' : 'light') : themePreference;
+    </script>
+    <link rel="stylesheet" href="/static/styles.css?v=20261223b">
+    <link rel="stylesheet" href="/static/apple.css?v=20261011b">
+</head>
+
+<body class="login-page">
+    <main class="login-card">
+        <h1>Spectra</h1>
+        <form id="loginForm">
+            <label for="password">Password</label>
+            <input class="settings-input" id="password" name="password" type="password" required autofocus
+                autocomplete="current-password" maxlength="200">
+            <p class="login-error" id="loginError" role="alert"></p>
+            <button class="btn btn-primary" type="submit">Sign in</button>
+        </form>
+    </main>
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const button = event.target.querySelector('button');
+            const error = document.getElementById('loginError');
+            const field = document.getElementById('password');
+            button.disabled = true;
+            error.textContent = '';
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: field.value }),
+                });
+                if (res.ok) {
+                    location.replace({{ next_path|tojson }});
+                    return;
+                }
+                error.textContent = (await res.json()).error || 'Sign-in failed';
+                field.select();
+            } catch (_err) {
+                error.textContent = 'Spectra is not reachable';
+            }
+            button.disabled = false;
+        });
+    </script>
+</body>
+
+</html>

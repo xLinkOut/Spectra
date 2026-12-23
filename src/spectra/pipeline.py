@@ -165,6 +165,7 @@ def main() -> None:
     group.add_argument("--inbox", help="Path to a folder with supported exports")
     group.add_argument("--serve", action="store_true", help="Launch the web dashboard")
     group.add_argument("--backup-db", metavar="PATH", help="Create a consistent SQLite backup")
+    group.add_argument("--reset-login", action="store_true", help="Turn off the web login after a lost password")
     group.add_argument("--restore-db", metavar="PATH", help="Restore a backup if DB_PATH does not exist")
     parser.add_argument("--currency", default=None, help="Currency code (default: BASE_CURRENCY)")
     parser.add_argument("--account", default="", help="Account name that owns the imported statement")
@@ -172,8 +173,8 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8080, help="Dashboard port")
     parser.add_argument("--host", default="127.0.0.1", help="Dashboard bind address")
     args = parser.parse_args()
-    if args.dry_run and (args.backup_db or args.restore_db):
-        parser.error("--dry-run cannot be combined with a database backup operation")
+    if args.dry_run and (args.backup_db or args.restore_db or args.reset_login):
+        parser.error("--dry-run cannot be combined with a maintenance operation")
     # The CLI is a gateway/adapter; only the ledger process may migrate or open
     # the canonical SQLite file.
     settings = load_settings(service_role="launcher" if args.serve else "gateway")
@@ -182,6 +183,14 @@ def main() -> None:
         with LedgerClient(settings) as ledger:
             ledger.download_backup(args.backup_db, max_bytes=settings.max_backup_bytes)
         logger.info("Canonical ledger backup created")
+        return
+
+    if args.reset_login:
+        from spectra.web.login import LOGIN_SETTING_KEY
+
+        with LedgerClient(settings) as ledger:
+            ledger.set_app_setting(LOGIN_SETTING_KEY, "")
+        logger.info("Web login turned off. Set a new password in Settings")
         return
 
     if args.restore_db:

@@ -55,6 +55,10 @@ from spectra.review import (
 )
 from spectra.rules import VALID_RULE_TYPES, normalize_rule_type, validate_pattern
 from spectra.spreadsheet import spreadsheet_safe
+from spectra.web.login import (
+    MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, SESSION_COOKIE, Login, LoginMiddleware, TooManyAttempts,
+    safe_next_path, set_session_cookie,
+)
 
 logger = logging.getLogger("spectra.web")
 
@@ -63,6 +67,9 @@ _TEMPLATES = _HERE / "templates"
 _STATIC = _HERE / "static"
 
 app = FastAPI(title="Spectra Dashboard", docs_url=None, redoc_url=None)
+login = Login(lambda: _get_db())
+# Added last, the request guard runs first.
+app.add_middleware(LoginMiddleware, login=login)
 install_request_guard(app)
 app.mount("/static", StaticFiles(directory=str(_STATIC)), name="static")
 templates = Jinja2Templates(directory=str(_TEMPLATES))
@@ -165,6 +172,16 @@ async def service_unavailable_handler(request, exc: ServiceUnavailable):
         {"error": str(exc), "service_unavailable": True},
         status_code=503,
     )
+
+
+
+@app.exception_handler(TooManyAttempts)
+async def too_many_attempts_handler(request, exc: TooManyAttempts):
+    return JSONResponse(
+        {"error": "Too many wrong passwords. Wait a minute and try again."},
+        status_code=429, headers={"Retry-After": "60"},
+    )
+
 
 def _get_db() -> LedgerClient:
     settings = load_settings()
@@ -396,7 +413,7 @@ def _setup_redirect_if_needed(request: Request) -> RedirectResponse | None:
 
 
 def _template_context(request: Request) -> dict[str, Any]:
-    return {"request": request, **_load_app_preferences()}
+    return {"request": request, "login_enabled": login.enabled(), **_load_app_preferences()}
 
 
 def _coerce_bool(value: Any, default: bool = False) -> bool:
@@ -885,6 +902,70 @@ def page_accounts(request: Request):
     if (redirect := _setup_redirect_if_needed(request)):
         return redirect
     return templates.TemplateResponse(request, "accounts.html", _template_context(request))
+
+
+# ── Login ────────────────────────────────────────────────────────
+
+
+def _client_address(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
+@app.get("/login", response_class=HTMLResponse)
+def page_login(request: Request, next: str = Query("/")):
+    target = safe_next_path(next)
+    if login.allows(request.cookies.get(SESSION_COOKIE)):
+        return RedirectResponse(target, status_code=303)
+    return templates.TemplateResponse(
+        request, "login.html", {"next_path": target, **_load_app_preferences()},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/login")
+def api_login(request: Request, body: dict[str, Any]):
+    """Exchange the password for a session cookie."""
+    token = login.sign_in(str(body.get("password") or ""), _client_address(request))
+    if token is None:
+        return JSONResponse({"error": "Wrong password"}, status_code=401)
+    response = JSONResponse({"ok": True})
+    set_session_cookie(response, request, token)
+    return response
+
+
+@app.post("/api/logout")
+def api_logout(request: Request):
+    """End the session of this browser only."""
+    login.sign_out(request.cookies.get(SESSION_COOKIE))
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(SESSION_COOKIE)
+    return response
+
+
+@app.put("/api/settings/login")
+def api_set_login_password(request: Request, body: dict[str, Any]):
+    """Turn login on or change its password; every other browser is signed out."""
+    password = str(body.get("new_password") or "")
+    if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
+        return JSONResponse(
+            {"error": f"Use a password of at least {MIN_PASSWORD_LENGTH} characters."}, status_code=400,
+        )
+    token = login.set_password(password, str(body.get("current_password") or ""), _client_address(request))
+    if token is None:
+        return JSONResponse({"error": "The current password is wrong"}, status_code=403)
+    response = JSONResponse({"ok": True})
+    set_session_cookie(response, request, token)
+    return response
+
+
+@app.post("/api/settings/login/disable")
+def api_disable_login(request: Request, body: dict[str, Any]):
+    """Turn login off after checking the password."""
+    if not login.disable(str(body.get("current_password") or ""), _client_address(request)):
+        return JSONResponse({"error": "The current password is wrong"}, status_code=403)
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(SESSION_COOKIE)
+    return response
 
 
 # ── API: Dashboard Summary ───────────────────────────────────────

@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Optional password login, turned on in **Settings → Login**; `spectra --reset-login` turns it off after a lost password
 - Joint accounts: list who pays in, with an expected amount per person and cycle, and see contributions, other income, and spending
 - Account balances and the total per currency, with an optional check against the balance shown by the bank
 - Account filter on Dashboard, Budget, Trends, Subscriptions, and Review
@@ -18,6 +19,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- The navigation menu scrolls on short screens
 - Statements whose dates include a time, such as Revolut CSV exports, are no longer skipped
 - Pending, reverted, and declined rows are ignored, and Revolut fees are included in the amount
 - The dashboard no longer fails when a budget limit is set and projected spending is below it

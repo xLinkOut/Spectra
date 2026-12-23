@@ -211,12 +211,14 @@ class ImportClient:
         self.base_url = self.settings.import_service_url.rstrip("/")
         self.timeout = self.settings.internal_api_timeout_seconds
 
-    async def inspect(self, filename: str, content: bytes, base_currency: str) -> dict[str, Any]:
+    async def inspect(
+        self, filename: str, content: bytes, base_currency: str, columns: str = "",
+    ) -> dict[str, Any]:
         async with httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout) as client:
             try:
                 response = await client.post(
                     "/internal/v1/imports/inspect",
-                    data={"base_currency": base_currency},
+                    data={"base_currency": base_currency, "columns": columns},
                     files={"file": (filename, content, "application/octet-stream")},
                 )
                 _raise_for_client_error(response)

@@ -2056,21 +2056,29 @@ def api_get_column_labels():
 
 def _change_column_labels(change: str, body: dict[str, Any]):
     with _get_db() as db:
-        try:
-            labels = getattr(db, change)(str(body.get("field") or ""), str(body.get("label") or ""))
-        except ValueError as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
-    return {"ok": True, "labels": labels}
+        return _ledger_result(
+            db.change_column_labels(change, str(body.get("field") or ""), str(body.get("label") or ""))
+        )
 
 
 @app.post("/api/settings/column-labels")
 def api_add_column_label(body: dict[str, Any]):
-    return _change_column_labels("add_column_label", body)
+    return _change_column_labels("add", body)
 
 
 @app.delete("/api/settings/column-labels")
 def api_delete_column_label(body: dict[str, Any]):
-    return _change_column_labels("delete_column_label", body)
+    return _change_column_labels("delete", body)
+
+
+@app.post("/api/settings/column-labels/learn")
+def api_learn_column_labels(body: dict[str, Any]):
+    """Remember the columns chosen while importing a statement."""
+    choices = body.get("columns")
+    if not isinstance(choices, dict) or not all(isinstance(field, str) for field in choices.values()):
+        return JSONResponse({"error": "Invalid column selection"}, status_code=400)
+    with _get_db() as db:
+        return _ledger_result(db.change_column_labels("learn", choices))
 
 
 @app.post("/api/settings/column-labels/reset")
@@ -2240,8 +2248,8 @@ def api_reset_db(body: dict[str, Any]):
 
 
 @app.post("/api/upload/inspect")
-async def api_inspect_upload(file: UploadFile = File(...)):
-    """Report the accounts named in a statement before importing it."""
+async def api_inspect_upload(file: UploadFile = File(...), columns: str = Form("")):
+    """Report the columns and accounts of a statement before importing it."""
     settings = load_settings()
     content = await file.read(settings.max_upload_bytes + 1)
 
@@ -2251,7 +2259,7 @@ async def api_inspect_upload(file: UploadFile = File(...)):
 
     try:
         currency = await run_in_threadpool(resolve_currency)
-        return await ImportClient(settings).inspect(file.filename or "upload.csv", content, currency)
+        return await ImportClient(settings).inspect(file.filename or "upload.csv", content, currency, columns)
     except ServiceResponseError as exc:
         return JSONResponse({"error": str(exc)}, status_code=exc.status_code)
 

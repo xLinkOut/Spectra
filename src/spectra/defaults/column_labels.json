@@ -142,6 +142,7 @@
     "status",
     "stato"
   ],
+  "ignored": [],
   "skipped_state": [
     "pending",
     "reverted",

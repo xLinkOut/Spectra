@@ -25,6 +25,12 @@ from spectra.money import decimal_text
 
 logger = logging.getLogger("spectra.pdf_parser")
 
+# What is read from PDF tables.
+PDF_FIELDS = (
+    "date", "booking_date", "value_date", "description", "category",
+    "amount", "credit", "debit", "currency", "account", "balance",
+)
+
 
 def parse_pdf(
     file_path: str | Path,
@@ -36,6 +42,17 @@ def parse_pdf(
     Strategy:
     1. Try pdfplumber table extraction (works on most bank PDFs with clean tables)
     2. Fall back to line-by-line regex parsing (for text-based PDFs)
+    """
+    return read_pdf(file_path, currency, labels)[0]
+
+
+def read_pdf(
+    file_path: str | Path, currency: str = "EUR", labels: ColumnLabels | None = None,
+) -> tuple[list[ParsedTransaction], list[list[str]]]:
+    """Return the transactions and the table they come from, header included.
+
+    The table is empty when the transactions come from the text. Without any
+    transaction, it is the first one that could be a statement.
     """
     try:
         import pdfplumber  # type: ignore[import-untyped]
@@ -60,13 +77,14 @@ def parse_pdf(
 
     with pdfplumber.open(path) as pdf:
         # ── Strategy 1: Table extraction ─────────────────────────
-        table_transactions = _extract_from_tables(pdf, currency, labels)
+        rows = _table_rows(pdf, labels)
+        table_transactions = _rows_to_transactions(rows[0], rows[1:], currency, labels) if rows else []
 
         # ── Strategy 2: Text-based regex extraction ───────────────
         text_transactions = _extract_from_text_with_pypdf(path, PdfReader, currency)
 
         if not table_transactions and not text_transactions:
-            return []
+            return [], rows or _first_table(pdf)
 
         if table_transactions and text_transactions:
             # Prefer the source that produced the most complete statement.
@@ -85,28 +103,35 @@ def parse_pdf(
                 source,
                 len(chosen),
             )
-            return chosen
+            return chosen, rows if source == "table" else []
         elif table_transactions:
             logger.info(
                 "Table extraction: %d transactions",
                 len(table_transactions),
             )
-            return table_transactions
+            return table_transactions, rows
         else:
             logger.info(
                 "Text extraction: %d transactions",
                 len(text_transactions),
             )
-            return text_transactions
+            return text_transactions, []
 
 
 # ── Strategy 1: Table extraction ─────────────────────────────────
 
 
-def _extract_from_tables(
-    pdf: Any, currency: str, labels: ColumnLabels | None = None,
-) -> list[ParsedTransaction]:
-    """Try to extract transaction tables from each PDF page."""
+def _first_table(pdf: Any) -> list[list[str]]:
+    for page in pdf.pages:
+        for table in page.extract_tables():
+            rows = [[str(cell or "").strip() for cell in row] for row in table]
+            if len(rows) > 1 and sum(bool(cell) for cell in rows[0]) >= 3:
+                return rows
+    return []
+
+
+def _table_rows(pdf: Any, labels: ColumnLabels | None = None) -> list[list[str]]:
+    """Join the transaction tables of all pages under one header."""
     all_rows: list[list[str]] = []
     header: list[str] | None = None
 
@@ -131,7 +156,7 @@ def _extract_from_tables(
     if not all_rows or header is None:
         return []
 
-    return _rows_to_transactions(header, all_rows, currency, labels)
+    return [header, *all_rows]
 
 
 def _rows_to_transactions(

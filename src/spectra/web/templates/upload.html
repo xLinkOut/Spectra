@@ -20,12 +20,19 @@
     <article class="workflow-step">
         <span class="workflow-step-number">2</span>
         <div>
+            <h3>{{ _("Check the columns") }}</h3>
+            <p>{{ _("See what each column means, correct it, and choose the account.") }}</p>
+        </div>
+    </article>
+    <article class="workflow-step">
+        <span class="workflow-step-number">3</span>
+        <div>
             <h3>{{ _("Review suggestions") }}</h3>
             <p>{{ _("Fix merchants and categories before they enter your history.") }}</p>
         </div>
     </article>
     <article class="workflow-step">
-        <span class="workflow-step-number">3</span>
+        <span class="workflow-step-number">4</span>
         <div>
             <h3>{{ _("Save with confidence") }}</h3>
             <p>{{ _("Teach Spectra while you save, so the next import needs less work.") }}</p>
@@ -46,13 +53,26 @@
     <input type="file" id="fileInput" accept=".csv,.xlsx,.pdf,.ofx">
 </div>
 
+<!-- Column check, shown once the file has been read -->
+<section class="settings-group account-panel" id="columnPanel" style="display:none;" aria-labelledby="columnPanelTitle">
+    <h2 class="account-panel-title" id="columnPanelTitle" tabindex="-1">{{ _("Are the columns right?") }}</h2>
+    <p class="table-cell-muted" id="columnPanelInfo" role="status"></p>
+    <div id="columnChoices"></div>
+    <p class="table-cell-muted" id="columnPanelNote" hidden>{{ _("Spectra will remember these names for every file. If you already imported from this bank, changing the date, description, or amount can import saved transactions again.") }}</p>
+    <div class="page-header-actions">
+        <button class="btn btn-secondary" type="button" onclick="cancelUpload()">{{ _("Cancel") }}</button>
+        <button class="btn btn-primary" id="columnContinue" type="button" onclick="continueWithColumns()">{{ _("Continue") }}</button>
+    </div>
+</section>
+
 <!-- Account choice, shown once the file has been read -->
 <section class="settings-group account-panel" id="accountPanel" style="display:none;" aria-labelledby="accountPanelTitle">
     <h2 class="account-panel-title" id="accountPanelTitle">{{ _("Which account is this file from?") }}</h2>
     <p class="table-cell-muted" id="accountPanelInfo"></p>
     <div id="accountChoices"></div>
     <div class="page-header-actions">
-        <button class="btn btn-secondary" type="button" onclick="cancelAccountChoice()">{{ _("Cancel") }}</button>
+        <button class="btn btn-secondary" type="button" onclick="cancelUpload()">{{ _("Cancel") }}</button>
+        <button class="btn btn-secondary" id="accountBack" type="button" onclick="showColumns()">{{ _("Back") }}</button>
         <button class="btn btn-primary" type="button" onclick="continueWithAccount()">{{ _("Continue") }}</button>
     </div>
 </section>
@@ -368,17 +388,129 @@
         if (!extra.hidden) extra.querySelector('input').focus();
     }
 
-    async function uploadFile(file) {
-        zone.style.display = 'none';
+    const columnFields = {
+        date: {{ _js("Transaction date") }}, booking_date: {{ _js("Booking date") }}, value_date: {{ _js("Value date") }},
+        description: {{ _js("Description") }}, detail: {{ _js("Details") }}, counterpart: {{ _js("Counterparty") }},
+        amount: {{ _js("Amount") }}, debit: {{ _js("Money out") }}, credit: {{ _js("Money in") }}, fee: {{ _js("Fee") }},
+        currency: {{ _js("Currency") }}, category: {{ _js("Category") }}, account: {{ _js("Account") }},
+        balance: {{ _js("Balance") }}, state: {{ _js("Status") }},
+    };
+    // What the user changed in this file, in order: header → field, or '' for none.
+    let columnChoices = {};
+
+    async function inspectFile(file, choices) {
         const form = new FormData();
         form.append('file', file);
+        form.append('columns', JSON.stringify(choices));
+        const res = await fetch('/api/upload/inspect', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || {{ _js("Server error {code}", code="res.status") }});
+        return data;
+    }
+
+    function columnNote(column) {
+        if (!column.editable) return {{ _js("Without a unique name, this column cannot be changed.") }};
+        if (!column.replaced_by) return '';
+        return ['credit', 'debit'].includes(column.field)
+            ? {{ _js("Not read: “{name}” is already the amount.", name="column.replaced_by") }}
+            : {{ _js("Read only when “{name}” is empty.", name="column.replaced_by") }};
+    }
+
+    function columnHtml(column, index) {
+        const options = pendingInspection.fields.map(field =>
+            `<option value="${field}" ${field === column.field ? 'selected' : ''}>${escapeHtml(columnFields[field])}</option>`).join('');
+        const note = columnNote(column);
+        return `<div class="column-choice">
+            <div class="column-choice-file">
+                <label for="column${index}">${escapeHtml(column.name.trim() || {{ _js("Column {n}", n="column.position") }})}</label>
+                <span class="table-cell-muted">${escapeHtml(column.samples.join(' · ') || {{ _js("Empty") }})}</span>
+            </div>
+            <div>
+                <select class="settings-select" id="column${index}" data-index="${index}" onchange="changeColumn(this)" ${column.editable ? '' : 'disabled'}>
+                    <option value="">{{ _("Not used") }}</option>${options}
+                </select>
+                ${note ? `<span class="table-cell-muted">${escapeHtml(note)}</span>` : ''}
+            </div>
+        </div>`;
+    }
+
+    function renderColumns() {
+        const found = new Set(pendingInspection.columns.map(column => column.field));
+        const missing = [
+            [['date', 'booking_date', 'value_date'], {{ _js("Date") }}],
+            [['description'], {{ _js("Description") }}],
+            [['amount', 'credit', 'debit'], {{ _js("Amount") }}],
+        ].filter(([fields]) => !fields.some(field => found.has(field))).map(([, title]) => title).join(', ');
+        const count = pendingInspection.transactions;
+        document.getElementById('columnPanelInfo').textContent = count
+            ? {{ _js("{file} · {n} transactions found", file="pendingFile.name", n="count") }}
+            : missing ? {{ _js("Still to choose: {fields}.", fields="missing") }}
+            : {{ _js("No transaction can be read with these columns. Check the date and the amount.") }};
+        document.getElementById('columnChoices').innerHTML = pendingInspection.columns.map(columnHtml).join('');
+        document.getElementById('columnPanelNote').hidden = !Object.keys(pendingInspection.learn).length;
+        document.getElementById('columnContinue').disabled = !count;
+    }
+
+    function showColumns() {
+        document.getElementById('accountPanel').style.display = 'none';
+        renderColumns();
+        document.getElementById('columnPanel').style.display = '';
+        document.getElementById('columnPanelTitle').focus();
+    }
+
+    async function changeColumn(select) {
+        const file = pendingFile;
+        const { name } = pendingInspection.columns[select.dataset.index];
+        const choices = { ...columnChoices };
+        // The last choice wins, so it goes last.
+        delete choices[name];
+        choices[name] = select.value;
+        document.querySelectorAll('#columnPanel select, #columnContinue').forEach(item => { item.disabled = true; });
         try {
-            const [inspectRes, accountsRes] = await Promise.all([
-                fetch('/api/upload/inspect', { method: 'POST', body: form }),
-                fetch('/api/accounts'),
-            ]);
-            const inspection = await inspectRes.json();
-            if (!inspectRes.ok) throw new Error(inspection.error || {{ _js("Server error {code}", code="inspectRes.status") }});
+            const inspection = await inspectFile(file, choices);
+            if (pendingFile !== file) return;
+            if (!inspection.columns.length) throw new Error({{ _js("The table cannot be read with this choice.") }});
+            pendingInspection = inspection;
+            columnChoices = choices;
+        } catch (err) {
+            if (pendingFile !== file) return;
+            showToast(err.message, 'error');
+        }
+        renderColumns();
+        document.getElementById(select.id)?.focus();
+    }
+
+    async function continueWithColumns() {
+        const button = document.getElementById('columnContinue');
+        if (Object.keys(pendingInspection.learn).length) {
+            const file = pendingFile;
+            button.disabled = true;
+            try {
+                const res = await fetch('/api/settings/column-labels/learn', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ columns: pendingInspection.learn }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || {{ _js("Server error {code}", code="res.status") }});
+            } catch (err) {
+                showToast(err.message, 'error');
+                button.disabled = false;
+                return;
+            }
+            showToast({{ _js("Column names remembered") }});
+            if (pendingFile !== file) return;
+            pendingInspection.learn = {};
+            columnChoices = {};
+        }
+        document.getElementById('columnPanel').style.display = 'none';
+        showAccountChoice();
+    }
+
+    async function uploadFile(file) {
+        zone.style.display = 'none';
+        try {
+            const [inspection, accountsRes] = await Promise.all([inspectFile(file, {}), fetch('/api/accounts')]);
             const accountData = await accountsRes.json();
             if (!accountsRes.ok) throw new Error(accountData.error || {{ _js("Server error {code}", code="accountsRes.status") }});
             accounts = accountData.accounts.filter(item => !item.is_archived);
@@ -386,7 +518,9 @@
                 .map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('');
             pendingFile = file;
             pendingInspection = inspection;
-            showAccountChoice();
+            columnChoices = {};
+            if (inspection.columns.length) showColumns();
+            else showAccountChoice();
         } catch (err) {
             zone.style.display = '';
             fileInput.value = '';
@@ -413,10 +547,12 @@
         document.getElementById('accountPanelInfo').textContent =
             {{ _js("{file} · {n} transactions found", file="pendingFile.name", n="pendingInspection.transactions") }};
         document.getElementById('accountChoices').innerHTML = choices.join('');
+        document.getElementById('accountBack').hidden = !pendingInspection.columns.length;
         document.getElementById('accountPanel').style.display = '';
     }
 
-    function cancelAccountChoice() {
+    function cancelUpload() {
+        document.getElementById('columnPanel').style.display = 'none';
         document.getElementById('accountPanel').style.display = 'none';
         zone.style.display = '';
         fileInput.value = '';

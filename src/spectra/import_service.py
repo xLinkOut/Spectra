@@ -10,8 +10,10 @@ from typing import Any, Callable
 
 from spectra.ai import CategorisedTransaction
 from spectra.config import Settings
-from spectra.column_labels import ColumnLabels
-from spectra.csv_parser import ParsedTransaction
+from spectra.column_labels import COLUMN_FIELDS, ColumnLabels
+from spectra.csv_parser import (
+    MissingColumnError, ParsedTransaction, choices_to_learn, describe_columns, parse_rows, read_csv_rows,
+)
 from spectra.money import decimal_text
 from spectra.review import (
     apply_review_state,
@@ -55,6 +57,54 @@ def parse_file(
         return parse_xlsx(path, currency=currency, labels=labels)
     from spectra.csv_parser import parse_csv
     return parse_csv(path, currency=currency, labels=labels)
+
+
+@dataclass
+class StatementReading:
+    transactions: list[ParsedTransaction]
+    labels: ColumnLabels
+    columns: list[dict[str, Any]]   # empty when the file has no table
+    fields: tuple[str, ...]         # what a column can be in this format
+    learn: dict[str, str]           # names to remember if the choices are kept
+
+
+def read_statement(
+    file_path: str | Path, currency: str, labels: ColumnLabels, choices: dict[str, str],
+) -> StatementReading:
+    """Parse a statement as if the chosen column names were already saved."""
+    path = Path(file_path)
+    ext = path.suffix.lower()
+    if ext == ".ofx":
+        return StatementReading(parse_file(path, currency), labels, [], (), {})
+
+    def read(using: ColumnLabels) -> tuple[list[ParsedTransaction], list[list[str]]]:
+        if ext == ".pdf":
+            from spectra.pdf_parser import read_pdf
+            return read_pdf(path, currency, using)
+        if ext == ".xlsx":
+            from spectra.xlsx_parser import read_xlsx_rows
+            rows = read_xlsx_rows(path.read_bytes(), using)
+        else:
+            rows = read_csv_rows(path)
+        try:
+            return parse_rows(rows, currency, using), rows
+        except MissingColumnError:
+            return [], rows
+
+    transactions, rows = read(labels)
+    learn = choices_to_learn(rows, labels, choices)
+    if learn:
+        labels = labels.learning(learn)
+        transactions, rows = read(labels)
+    fields = COLUMN_FIELDS
+    columns = describe_columns(rows, labels)
+    if ext == ".pdf":
+        from spectra.pdf_parser import PDF_FIELDS
+        fields = PDF_FIELDS
+        for column in columns:
+            if column["field"] not in fields:
+                column["field"] = ""
+    return StatementReading(transactions, labels, columns, fields, learn)
 
 
 def _legacy_seen(db: Any, source: ParsedTransaction) -> bool:

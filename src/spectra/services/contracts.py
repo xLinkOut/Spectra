@@ -29,7 +29,7 @@ LEDGER_OPERATIONS = frozenset({
     "get_account_aliases", "last_account_for_format", "known_import_ids",
     "list_imports", "undo_import", "account_balances", "align_opening_balance",
     "mark_accounts_updated", "save_member", "delete_member", "set_contributor", "account_movements",
-    "list_column_labels", "add_column_label", "delete_column_label", "reset_column_labels",
+    "list_column_labels", "change_column_labels", "reset_column_labels", "column_label_priorities",
 })
 
 

@@ -260,3 +260,23 @@ class TestItalianStatementColumns:
             "EUR",
         )
         assert (transaction.amount, transaction.currency) == (-10.0, "EUR")
+
+
+def test_revolut_statement_with_times_fees_and_states(tmp_path: Path) -> None:
+    statement = tmp_path / "revolut.csv"
+    statement.write_text(
+        "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n"
+        "CARD_PAYMENT,Current,2026-12-01 23:59:00,2026-12-02 11:00:00,Esselunga,-20.00,0.00,EUR,COMPLETED,80.00\n"
+        "TRANSFER,Current,2026-12-03 10:00:00,2026-12-03 10:00:01,To Anna,-10.00,0.50,EUR,COMPLETED,69.50\n"
+        "CARD_PAYMENT,Current,2026-12-04 10:00:00,,Hotel,-50.00,0.00,EUR,REVERTED,\n"
+        "CARD_PAYMENT,Current,2026-12-05 10:00:00,,Bar,-2.00,0.00,EUR,PENDING,\n",
+        encoding="utf-8",
+    )
+    assert [(row.date, row.amount, row.currency) for row in parse_csv(statement)] == [
+        ("2026-12-01", -20.0, "EUR"), ("2026-12-03", -10.5, "EUR"),
+    ]
+
+
+@pytest.mark.parametrize("raw", ["01/12/2026 09:30", "2026-12-01T09:30:00Z", "2026-12-01 09:30:00.123+01:00"])
+def test_dates_with_a_time(raw: str) -> None:
+    assert _parse_date(raw) == "2026-12-01"

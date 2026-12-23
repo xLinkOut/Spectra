@@ -28,6 +28,7 @@ LEDGER_OPERATIONS = frozenset({
     "delete_account", "move_account_transactions", "count_unassigned_transactions",
     "get_account_aliases", "last_account_for_format", "known_import_ids",
     "list_imports", "undo_import", "account_balances", "align_opening_balance",
+    "save_member", "delete_member", "set_contributor", "account_movements",
 })
 
 

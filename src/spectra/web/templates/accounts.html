@@ -48,6 +48,8 @@
         <tbody id="accountRows"><tr><td colspan="6">Loading…</td></tr></tbody>
     </table>
 </div>
+
+<div id="jointAccounts"></div>
 {% endblock %}
 
 {% block scripts %}
@@ -77,6 +79,95 @@
         accountForm.elements.account_type.innerHTML = Object.entries(data.account_types)
             .map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('');
         renderAccounts();
+        renderJointAccounts();
+    }
+
+    async function renderJointAccounts() {
+        const joint = accountData.accounts.filter(item => item.is_joint && !item.is_archived);
+        const details = await Promise.all(joint.map(item =>
+            accountRequest(`/api/accounts/${encodeURIComponent(item.account_id)}/contributions`, 'GET')));
+        document.getElementById('jointAccounts').innerHTML = joint
+            .map((item, index) => details[index] ? jointAccountHtml(item, details[index]) : '').join('');
+    }
+
+    function jointAccountHtml(account, data) {
+        const id = jsArg(account.account_id);
+        const money = value => escapeHtml(formatCurrency(Number(value), data.currency));
+        const current = data.periods.find(period => period.is_current);
+        const status = member => {
+            const missing = Number(member.expected) - Number(current.members[member.id]);
+            if (!Number(member.expected)) return '';
+            if (missing > 0) return `${money(missing)} missing`;
+            return missing < 0 ? `${money(-missing)} more than expected` : 'Complete';
+        };
+        const people = data.members.map(member => `<tr>
+            <td>${escapeHtml(member.name)}<div class="table-cell-muted">Matches: ${escapeHtml(member.match_text || member.name)}</div></td>
+            <td style="text-align:right">${money(current.members[member.id])}</td>
+            <td style="text-align:right"><input class="settings-input joint-expected" type="number" min="0" step="any" value="${escapeHtml(Number(member.expected))}"
+                aria-label="Expected from ${escapeHtml(member.name)} each cycle" onchange="saveMember(${id}, ${Number(member.id)}, { expected: this.value })"></td>
+            <td>${status(member)}</td>
+            <td style="text-align:right">${money(data.totals.members[member.id])}</td>
+            <td><div class="account-actions">
+                <button class="btn btn-secondary btn-sm" type="button" onclick="editMatch(${id}, ${Number(member.id)}, ${jsArg(member.match_text || member.name)})">Matching text</button>
+                <button class="btn btn-secondary btn-sm" type="button" onclick="deleteMember(${id}, ${Number(member.id)})">Remove</button>
+            </div></td>
+        </tr>`).join('') || '<tr><td colspan="6">Add the people who pay into this account.</td></tr>';
+        const history = data.periods.map(period => `<tr>
+            <td>${escapeHtml(period.label)}</td>
+            ${data.members.map(member => `<td style="text-align:right">${money(period.members[member.id])}</td>`).join('')}
+            <td style="text-align:right">${money(period.other)}</td><td style="text-align:right">${money(period.spent)}</td>
+        </tr>`).join('');
+        const payments = data.payments.map(payment => `<tr>
+            <td>${escapeHtml(payment.date)}</td>
+            <td>${escapeHtml(payment.merchant)}<div class="table-cell-muted">${escapeHtml(payment.original_description)}</div></td>
+            <td style="text-align:right">${money(payment.amount)}</td>
+            <td><select class="settings-select" aria-label="Paid by" onchange="setContributor(${jsArg(payment.id)}, this.value)">
+                <option value="0" ${payment.contributor_id ? '' : 'selected'}>Nobody / other</option>
+                ${data.members.map(member => `<option value="${Number(member.id)}" ${member.id === payment.contributor_id ? 'selected' : ''}>${escapeHtml(member.name)}</option>`).join('')}
+                ${payment.assigned ? '<option value="auto">Match by name again</option>' : ''}
+            </select></td>
+        </tr>`).join('');
+        return `<section class="table-container joint-account">
+            <div class="table-toolbar"><h2 class="account-panel-title">${escapeHtml(account.name)}: who paid in</h2></div>
+            <table><thead><tr><th>Person</th><th style="text-align:right">This cycle</th><th style="text-align:right">Expected per cycle</th><th>Status</th><th style="text-align:right">All time</th><th></th></tr></thead><tbody>${people}</tbody></table>
+            <form class="table-toolbar" onsubmit="addMember(event, ${id})">
+                <input class="settings-input" name="name" required maxlength="60" placeholder="Name as it appears in the bank transfer" aria-label="Person name">
+                <input class="settings-input" name="expected" type="number" min="0" step="any" placeholder="Expected per cycle" aria-label="Expected per cycle">
+                <button class="btn btn-secondary btn-sm" type="submit">Add person</button>
+            </form>
+            <table><thead><tr><th>Cycle</th>${data.members.map(member => `<th style="text-align:right">${escapeHtml(member.name)}</th>`).join('')}<th style="text-align:right">Other income</th><th style="text-align:right">Spent</th></tr></thead><tbody>${history}</tbody></table>
+            ${payments ? `<details><summary>Money received (latest ${data.payments.length})</summary><table><thead><tr><th>Date</th><th>From</th><th style="text-align:right">Amount</th><th>Paid by</th></tr></thead><tbody>${payments}</tbody></table></details>` : ''}
+        </section>`;
+    }
+
+    async function saveMember(accountId, memberId, fields) {
+        await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}/members/${memberId}`, 'PATCH', fields);
+        renderJointAccounts();
+    }
+
+    function editMatch(accountId, memberId, current) {
+        const text = prompt('Words to look for in the bank transfer. Separate alternatives with commas.', current);
+        if (text !== null) saveMember(accountId, memberId, { match_text: text });
+    }
+
+    async function addMember(event, accountId) {
+        event.preventDefault();
+        const { name, expected } = event.target.elements;
+        if (await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}/members`, 'POST',
+            { name: name.value, expected: expected.value })) renderJointAccounts();
+    }
+
+    async function deleteMember(accountId, memberId) {
+        if (!confirm('Remove this person? Their payments stay, without a name.')) return;
+        if (await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}/members/${memberId}`, 'DELETE')) renderJointAccounts();
+    }
+
+    async function setContributor(txId, value) {
+        await accountRequest(`/api/transactions/${encodeURIComponent(txId)}/contributor`, 'POST',
+            { member_id: value === 'auto' ? null : Number(value) });
+        const open = document.querySelector('.joint-account details')?.open;
+        await renderJointAccounts();
+        document.querySelectorAll('.joint-account details').forEach(item => { item.open = open; });
     }
 
     function renderAccounts() {

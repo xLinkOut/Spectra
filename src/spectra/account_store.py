@@ -233,6 +233,7 @@ class AccountStore:
             self._conn.execute(
                 "UPDATE tx_history SET transfer_account_id = '' WHERE transfer_account_id = ?", (account_id,),
             )
+            self._conn.execute("DELETE FROM account_members WHERE account_id = ?", (account_id,))
             self._conn.execute("DELETE FROM account_aliases WHERE account_id = ?", (account_id,))
             self._conn.execute("DELETE FROM account_import_formats WHERE account_id = ?", (account_id,))
         return {"ok": True}
@@ -261,6 +262,9 @@ class AccountStore:
                 self._conn.execute(
                     "UPDATE tx_history SET transfer_account_id = ? WHERE transfer_account_id = ?",
                     (target_id, source_id),
+                )
+                self._conn.execute(
+                    "UPDATE account_members SET account_id = ? WHERE account_id = ?", (target_id, source_id),
                 )
                 # Later statements must still recognize rows saved under the old account.
                 self._conn.execute(

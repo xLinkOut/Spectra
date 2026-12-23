@@ -67,7 +67,7 @@ spectra = "spectra.pipeline:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"spectra.web" = ["templates/*.html", "static/*.css"]
+"spectra.web" = ["templates/*.html", "static/*.css", "locales/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

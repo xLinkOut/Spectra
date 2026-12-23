@@ -1,38 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Subscriptions — Spectra{% endblock %}
+{% block title %}{{ _("Subscriptions") }} — Spectra{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Subscriptions</h1>
-        <p class="page-subtitle" id="subscriptionsSubtitle">Loading recurring charges...</p>
+        <h1 class="page-title">{{ _("Subscriptions") }}</h1>
+        <p class="page-subtitle" id="subscriptionsSubtitle">{{ _("Loading recurring charges...") }}</p>
     </div>
 </div>
 <div class="dashboard-controls">
-    <label class="account-filter dashboard-controls-label" hidden>Account
-        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">All accounts</option></select>
+    <label class="account-filter dashboard-controls-label" hidden>{{ _("Account") }}
+        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">{{ _("All accounts") }}</option></select>
     </label>
 </div>
 
 <div class="cards" id="subscriptionsCards">
     <div class="card">
-        <div class="card-label">Active</div>
+        <div class="card-label">{{ _("Active") }}</div>
         <div class="card-value neutral" id="subsActive">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Monthly Estimate</div>
+        <div class="card-label">{{ _("Monthly Estimate") }}</div>
         <div class="card-value warning" id="subsMonthly">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Annual Projection</div>
+        <div class="card-label">{{ _("Annual Projection") }}</div>
         <div class="card-value negative" id="subsAnnual">—</div>
     </div>
     <div class="card">
-        <div class="card-label">This Cycle</div>
+        <div class="card-label">{{ _("This Cycle") }}</div>
         <div class="card-value neutral" id="subsCycle">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Price Changes</div>
+        <div class="card-label">{{ _("Price Changes") }}</div>
         <div class="card-value warning" id="subsChanges">—</div>
     </div>
 </div>
@@ -43,7 +43,7 @@
     <div id="subscriptionsTableBody">
         <div class="empty-state">
             <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3m-3 3h6"/></svg></div>
-            <h3>Loading...</h3>
+            <h3>{{ _("Loading...") }}</h3>
         </div>
     </div>
 </div>
@@ -55,10 +55,10 @@
     let sortState = { key: 'monthly_estimate', direction: 'desc' };
 
     function cadenceLabel(days) {
-        if (days <= 8) return 'Weekly';
-        if (days <= 40) return 'Monthly';
-        if (days >= 300) return 'Yearly';
-        return 'Custom';
+        if (days <= 8) return {{ _js("Weekly") }};
+        if (days <= 40) return {{ _js("Monthly") }};
+        if (days >= 300) return {{ _js("Yearly") }};
+        return {{ _js("Custom") }};
     }
 
     function cadenceClass(days) {
@@ -108,8 +108,8 @@
             container.innerHTML = `
             <div class="empty-state">
                 <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3m-3 3h6"/></svg></div>
-                <h3>No recurring subscriptions found</h3>
-                <p>Once recurring charges are detected, they will appear here.</p>
+                <h3>{{ _("No recurring subscriptions found") }}</h3>
+                <p>{{ _("Once recurring charges are detected, they will appear here.") }}</p>
             </div>`;
             return;
         }
@@ -121,7 +121,7 @@
                 <td>${escapeHtml(item.merchant)}</td>
                 <td>
                     <span class="cadence-badge ${cadenceClass(item.cadence_days)}">${cadenceLabel(item.cadence_days)}</span>
-                    <span class="cadence-days">${item.cadence_days}d</span>
+                    <span class="cadence-days">{{ _("{n}d", n="${item.cadence_days}") }}</span>
                 </td>
                 <td>${formatSpectraDate(item.last_charge_date)}</td>
                 <td>${formatSpectraDate(item.next_estimated_date)}</td>
@@ -135,13 +135,13 @@
             <table>
                 <thead>
                     <tr>
-                        <th class="sortable" onclick="toggleSort('merchant')">Merchant <span class="sort-indicator">${sortIndicator('merchant')}</span></th>
-                        <th class="sortable" onclick="toggleSort('cadence_days')">Cadence <span class="sort-indicator">${sortIndicator('cadence_days')}</span></th>
-                        <th class="sortable" onclick="toggleSort('last_charge_date')">Last Charge <span class="sort-indicator">${sortIndicator('last_charge_date')}</span></th>
-                        <th class="sortable" onclick="toggleSort('next_estimated_date')">Next Est. <span class="sort-indicator">${sortIndicator('next_estimated_date')}</span></th>
-                        <th>Change</th>
-                        <th class="sortable" style="text-align:right" onclick="toggleSort('monthly_estimate')">Monthly <span class="sort-indicator">${sortIndicator('monthly_estimate')}</span></th>
-                        <th class="sortable" style="text-align:right" onclick="toggleSort('in_current_cycle')">Cycle <span class="sort-indicator">${sortIndicator('in_current_cycle')}</span></th>
+                        <th class="sortable" onclick="toggleSort('merchant')">{{ _("Merchant") }} <span class="sort-indicator">${sortIndicator('merchant')}</span></th>
+                        <th class="sortable" onclick="toggleSort('cadence_days')">{{ _("Cadence") }} <span class="sort-indicator">${sortIndicator('cadence_days')}</span></th>
+                        <th class="sortable" onclick="toggleSort('last_charge_date')">{{ _("Last Charge") }} <span class="sort-indicator">${sortIndicator('last_charge_date')}</span></th>
+                        <th class="sortable" onclick="toggleSort('next_estimated_date')">{{ _("Next Est.") }} <span class="sort-indicator">${sortIndicator('next_estimated_date')}</span></th>
+                        <th>{{ _("Change") }}</th>
+                        <th class="sortable" style="text-align:right" onclick="toggleSort('monthly_estimate')">{{ _("Monthly") }} <span class="sort-indicator">${sortIndicator('monthly_estimate')}</span></th>
+                        <th class="sortable" style="text-align:right" onclick="toggleSort('in_current_cycle')">{{ _("Cycle") }} <span class="sort-indicator">${sortIndicator('in_current_cycle')}</span></th>
                     </tr>
                 </thead>
                 <tbody>${rows}</tbody>
@@ -151,7 +151,7 @@
 
     function renderChangeBadge(item) {
         if (!item.price_change_direction) {
-            return '<span class="table-cell-muted">Stable</span>';
+            return '<span class="table-cell-muted">{{ _("Stable") }}</span>';
         }
 
         const sign = item.change_amount > 0 ? '+' : '';
@@ -170,16 +170,16 @@
             document.getElementById('subsAnnual').textContent = formatCurrency(data.summary.annual_projection);
             document.getElementById('subsCycle').textContent = formatCurrency(data.summary.in_current_cycle);
             document.getElementById('subsChanges').textContent = data.summary.price_change_count;
-            const cycleLabel = data.current_cycle?.label || 'Current cycle';
+            const cycleLabel = data.current_cycle?.label || {{ _js("Current cycle") }};
             const excludedCurrencyCount = Number(data.non_base_currency_count || 0);
             document.getElementById('subscriptionsSubtitle').textContent = excludedCurrencyCount
-                ? `${cycleLabel} · ${excludedCurrencyCount} transaction(s) in another or unknown currency are excluded from ${data.base_currency} totals.`
+                ? `${cycleLabel} · ${ {{ _js("{n} transaction(s) in another or unknown currency are excluded from {currency} totals.", n="excludedCurrencyCount", currency="data.base_currency") }}}`
                 : cycleLabel;
 
             const signal = document.getElementById('subscriptionSignals');
             if (data.summary.price_change_count > 0) {
                 signal.style.display = 'flex';
-                signal.innerHTML = `<strong>Recurring price changes detected</strong><span>${data.summary.price_change_count} subscription(s) moved in price compared with their historical baseline.</span>`;
+                signal.innerHTML = `<strong>{{ _("Recurring price changes detected") }}</strong><span>{{ _("{n} subscription(s) moved in price compared with their historical baseline.", n="${data.summary.price_change_count}") }}</span>`;
             } else {
                 signal.style.display = 'none';
                 signal.innerHTML = '';
@@ -188,7 +188,7 @@
             subscriptionsData = data.items || [];
             renderSubscriptions(subscriptionsData);
         } catch (err) {
-            document.getElementById('subscriptionsSubtitle').textContent = 'Failed to load subscriptions';
+            document.getElementById('subscriptionsSubtitle').textContent = {{ _js("Failed to load subscriptions") }};
             console.error('Subscriptions load error:', err);
         }
     }

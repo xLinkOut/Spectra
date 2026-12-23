@@ -1,26 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — Spectra{% endblock %}
+{% block title %}{{ _("Dashboard") }} — Spectra{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Dashboard</h1>
-        <p class="page-subtitle" id="subtitle">Loading...</p>
+        <h1 class="page-title">{{ _("Dashboard") }}</h1>
+        <p class="page-subtitle" id="subtitle">{{ _("Loading...") }}</p>
     </div>
     <div class="page-header-actions">
-        <a href="/upload" class="btn btn-secondary btn-sm">Upload</a>
-        <a href="/transactions" class="btn btn-secondary btn-sm">Transactions</a>
+        <a href="/upload" class="btn btn-secondary btn-sm">{{ _("Upload") }}</a>
+        <a href="/transactions" class="btn btn-secondary btn-sm">{{ _("Transactions") }}</a>
     </div>
 </div>
 <div class="dashboard-controls">
-    <label for="summaryScope" class="dashboard-controls-label">Period</label>
+    <label for="summaryScope" class="dashboard-controls-label">{{ _("Period") }}</label>
     <select id="summaryScope" class="settings-select dashboard-scope-select">
-        <option value="cycle">Current cycle</option>
-        <option value="90d">Last 90 days</option>
-        <option value="ytd">Year to date</option>
+        <option value="cycle">{{ _("Current cycle") }}</option>
+        <option value="90d">{{ _("Last 90 days") }}</option>
+        <option value="ytd">{{ _("Year to date") }}</option>
     </select>
-    <label class="account-filter dashboard-controls-label" hidden>Account
-        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">All accounts</option></select>
+    <label class="account-filter dashboard-controls-label" hidden>{{ _("Account") }}
+        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">{{ _("All accounts") }}</option></select>
     </label>
 </div>
 
@@ -28,62 +28,62 @@
 
 <div class="cards" id="cards">
     <div class="card">
-        <div class="card-label" id="spentLabel">Cycle Spend</div>
+        <div class="card-label" id="spentLabel">{{ _("Cycle Spend") }}</div>
         <div class="card-value negative" id="totalSpent">—</div>
     </div>
     <div class="card">
-        <div class="card-label" id="incomeLabel">Cycle Income</div>
+        <div class="card-label" id="incomeLabel">{{ _("Cycle Income") }}</div>
         <div class="card-value positive" id="totalIncome">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Subscriptions</div>
+        <div class="card-label">{{ _("Subscriptions") }}</div>
         <div class="card-value neutral" id="subscriptions">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Uncategorized (All)</div>
+        <div class="card-label">{{ _("Uncategorized (All)") }}</div>
         <div class="card-value warning" id="uncategorized">—</div>
     </div>
     <a href="/review" class="card card-link">
-        <div class="card-label">Needs Review</div>
+        <div class="card-label">{{ _("Needs Review") }}</div>
         <div class="card-value warning" id="needsReviewCount">—</div>
     </a>
     <a href="/transactions?transfer_status=confirmed" class="card card-link">
-        <div class="card-label">Confirmed Transfers</div>
+        <div class="card-label">{{ _("Confirmed Transfers") }}</div>
         <div class="card-value neutral" id="confirmedTransfersCount">—</div>
     </a>
 </div>
 
 <div class="burn-rate" id="burnRateBox" style="display:none;">
-    <div class="burn-rate-label">Cycle Forecast</div>
+    <div class="burn-rate-label">{{ _("Cycle Forecast") }}</div>
     <div class="burn-rate-main" id="burnRateMain">—</div>
     <div class="burn-rate-meta" id="burnRateMeta">—</div>
 </div>
 
 <div class="insights-panel" id="insightsPanel" style="display:none;">
     <div class="insights-panel-header">
-        <h3>Actionable Signals</h3>
-        <span class="table-cell-muted">What changed, what needs attention, and what may be worth reviewing next</span>
+        <h3>{{ _("Actionable Signals") }}</h3>
+        <span class="table-cell-muted">{{ _("What changed, what needs attention, and what may be worth reviewing next") }}</span>
     </div>
     <div class="insights-list" id="insightsList"></div>
 </div>
 
 <div class="charts-row">
     <div class="chart-box">
-        <h3>Spending by Category</h3>
-        <div id="categoryChart" class="category-chart" aria-label="Spending by category"></div>
+        <h3>{{ _("Spending by Category") }}</h3>
+        <div id="categoryChart" class="category-chart" aria-label="{{ _("Spending by category") }}"></div>
     </div>
     <div class="chart-box">
-        <h3>Monthly Trend</h3>
-        <div id="monthlyChart" class="monthly-chart" aria-label="Monthly spending trend"></div>
+        <h3>{{ _("Monthly Trend") }}</h3>
+        <div id="monthlyChart" class="monthly-chart" aria-label="{{ _("Monthly spending trend") }}"></div>
     </div>
 </div>
 
 <div class="charts-row">
     <div class="chart-box">
-        <h3>Top Merchants</h3>
+        <h3>{{ _("Top Merchants") }}</h3>
         <ul class="merchant-list" id="topMerchants">
             <li class="empty-state">
-                <p>Loading...</p>
+                <p>{{ _("Loading...") }}</p>
             </li>
         </ul>
     </div>
@@ -127,14 +127,14 @@
         const spentLabel = document.getElementById('spentLabel');
         const incomeLabel = document.getElementById('incomeLabel');
         if (scope === 'cycle') {
-            spentLabel.textContent = 'Cycle Spend';
-            incomeLabel.textContent = 'Cycle Income';
+            spentLabel.textContent = {{ _js("Cycle Spend") }};
+            incomeLabel.textContent = {{ _js("Cycle Income") }};
         } else if (scope === '90d') {
-            spentLabel.textContent = '90d Spend';
-            incomeLabel.textContent = '90d Income';
+            spentLabel.textContent = {{ _js("90d Spend") }};
+            incomeLabel.textContent = {{ _js("90d Income") }};
         } else {
-            spentLabel.textContent = 'YTD Spend';
-            incomeLabel.textContent = 'YTD Income';
+            spentLabel.textContent = {{ _js("YTD Spend") }};
+            incomeLabel.textContent = {{ _js("YTD Income") }};
         }
     }
 
@@ -159,7 +159,7 @@
         const total = categories.reduce((sum, [, value]) => sum + Number(value), 0);
         const categoryChart = document.getElementById('categoryChart');
         if (!categories.length || total <= 0) {
-            categoryChart.innerHTML = '<p class="chart-empty">No base-currency spending in this period.</p>';
+            categoryChart.innerHTML = '<p class="chart-empty">{{ _("No base-currency spending in this period.") }}</p>';
         } else {
             let offset = 0;
             const stops = categories.map(([, value], index) => {
@@ -169,12 +169,12 @@
             });
             categoryChart.innerHTML = `
                 <div class="category-chart-layout">
-                    <div class="category-chart-ring" role="img" aria-label="${categories.length} spending categories, total ${escapeChartText(formatCurrency(total))}" style="background:conic-gradient(${stops.join(',')})">
-                        <div class="category-chart-center"><strong>${escapeChartText(formatCurrency(total))}</strong><span>Total</span></div>
+                    <div class="category-chart-ring" role="img" aria-label="{{ _("{n} spending categories, total {total}", n="${categories.length}", total="${escapeChartText(formatCurrency(total))}") }}" style="background:conic-gradient(${stops.join(',')})">
+                        <div class="category-chart-center"><strong>${escapeChartText(formatCurrency(total))}</strong><span>{{ _("Total") }}</span></div>
                     </div>
                     <ul class="category-chart-legend">${categories.map(([label, value], index) => `
                         <li><span class="category-chart-dot" style="background:${palette[index % palette.length]}"></span>
-                            <span class="category-chart-name">${escapeChartText(label)}</span>
+                            <span class="category-chart-name">${escapeChartText(labelOf(label))}</span>
                             <span class="category-chart-value">${escapeChartText(formatCurrency(value))}</span></li>
                     `).join('')}</ul>
                 </div>`;
@@ -187,7 +187,7 @@
         const values = periodKeys.map(key => Number(data.monthly[key] || 0));
         const monthlyChart = document.getElementById('monthlyChart');
         if (!values.length) {
-            monthlyChart.innerHTML = '<p class="chart-empty">No base-currency spending in this period.</p>';
+            monthlyChart.innerHTML = '<p class="chart-empty">{{ _("No base-currency spending in this period.") }}</p>';
             return;
         }
         const width = 700, height = 260, left = 58, right = 14, top = 12, bottom = 42;
@@ -215,7 +215,7 @@
                 <rect x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="5" fill="${accent}" opacity="0.86"/>
                 <text x="${x + barWidth / 2}" y="${height - 14}" text-anchor="middle" fill="${muted}" font-size="10">${escapeChartText(labels[index])}</text></g>`;
         }).join('');
-        monthlyChart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Monthly spending in ${escapeChartText(data.base_currency || defaultCurrency)}">${gridLines}${bars}</svg>`;
+        monthlyChart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="{{ _("Monthly spending in {currency}", currency="${escapeChartText(data.base_currency || defaultCurrency)}") }}">${gridLines}${bars}</svg>`;
     }
 
     function renderBurnRate(data) {
@@ -233,8 +233,8 @@
 
         const burn = data.burn_rate;
         box.style.display = 'block';
-        main.textContent = `${formatCurrency(burn.projected_total)} projected by cycle end`;
-        meta.textContent = `${formatCurrency(burn.daily_spend)}/day · ${burn.elapsed_days}/${burn.total_days} days elapsed · ${burn.remaining_days} days left`;
+        main.textContent = {{ _js("{amount} projected by cycle end", amount="formatCurrency(burn.projected_total)") }};
+        meta.textContent = {{ _js("{amount}/day · {elapsed}/{total} days elapsed · {left} days left", amount="formatCurrency(burn.daily_spend)", elapsed="burn.elapsed_days", total="burn.total_days", left="burn.remaining_days") }};
     }
 
     async function loadReminders() {
@@ -245,10 +245,10 @@
             box.hidden = !accounts.length;
             box.innerHTML = accounts.map(item => `
                 <div class="inline-banner">
-                    <span><strong>${escapeHtml(item.name)}</strong> was last updated ${Number(item.days)} days ago.</span>
+                    <span>{{ _("{account} was last updated {days} days ago.", account="<strong>${escapeHtml(item.name)}</strong>", days="${Number(item.days)}") }}</span>
                     <span class="reminder-actions">
-                        <a class="btn btn-primary btn-sm" href="/upload?account_id=${encodeURIComponent(item.account_id)}">Import statement</a>
-                        <button class="btn btn-secondary btn-sm" type="button" onclick="markUpToDate(${jsArg(item.account_id)})">Nothing new</button>
+                        <a class="btn btn-primary btn-sm" href="/upload?account_id=${encodeURIComponent(item.account_id)}">{{ _("Import statement") }}</a>
+                        <button class="btn btn-secondary btn-sm" type="button" onclick="markUpToDate(${jsArg(item.account_id)})">{{ _("Nothing new") }}</button>
                     </span>
                 </div>`).join('');
         } catch (err) {
@@ -258,7 +258,7 @@
 
     async function markUpToDate(accountId) {
         const res = await fetch(`/api/accounts/${encodeURIComponent(accountId)}/up-to-date`, { method: 'POST' });
-        if (!res.ok) showToast((await res.json()).error || 'Update failed', 'error');
+        if (!res.ok) showToast((await res.json()).error || {{ _js("Update failed") }}, 'error');
         loadReminders();
     }
 
@@ -306,24 +306,24 @@
             document.getElementById('needsReviewCount').textContent = Number(data.needs_review_count || 0).toLocaleString();
             document.getElementById('confirmedTransfersCount').textContent = Number(data.confirmed_internal_transfers_count || 0).toLocaleString();
 
-            const periodLabel = data.scope_label || data.current_cycle?.label || 'Selected period';
+            const periodLabel = data.scope_label || data.current_cycle?.label || {{ _js("Selected period") }};
             const outsideCurrencyCount = Number(data.non_base_currency_count || 0);
             document.getElementById('subtitle').textContent = outsideCurrencyCount
-                ? `${periodLabel} · ${outsideCurrencyCount} transaction(s) in another or unknown currency are excluded from ${data.base_currency || defaultCurrency} totals.`
+                ? `${periodLabel} · ${ {{ _js("{n} transaction(s) in another or unknown currency are excluded from {currency} totals.", n="outsideCurrencyCount", currency="data.base_currency || defaultCurrency") }}}`
                 : periodLabel;
             renderBurnRate(data);
             renderInsights(data);
 
             document.getElementById('dashboardEmptyState')?.remove();
             if (!data.has_data) {
-                document.getElementById('subtitle').textContent = 'No data yet';
+                document.getElementById('subtitle').textContent = {{ _js("No data yet") }};
                 if (!document.getElementById('dashboardEmptyState')) {
                     document.getElementById('cards').insertAdjacentHTML('afterend',
                         `<div class="empty-state" id="dashboardEmptyState" style="margin:-16px 0 24px;">
                             <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 15v-3m4 3V8m4 7v-5"/></svg></div>
-                            <h3>Your dashboard is empty</h3>
-                            <p>Upload a bank export to see your spending breakdown</p>
-                            <a href="/upload" class="btn btn-primary" style="margin-top:16px;">Upload Transactions</a>
+                            <h3>{{ _("Your dashboard is empty") }}</h3>
+                            <p>{{ _("Upload a bank export to see your spending breakdown") }}</p>
+                            <a href="/upload" class="btn btn-primary" style="margin-top:16px;">{{ _("Upload Transactions") }}</a>
                         </div>`);
                 }
             }
@@ -333,7 +333,7 @@
             // Top merchants
             const merchantList = document.getElementById('topMerchants');
             if (data.top_merchants.length === 0) {
-                merchantList.innerHTML = '<li class="empty-state"><p>No spending in this period yet</p></li>';
+                merchantList.innerHTML = '<li class="empty-state"><p>{{ _("No spending in this period yet") }}</p></li>';
             } else {
                 merchantList.innerHTML = data.top_merchants.map((m, i) => `
                 <li class="merchant-item">
@@ -345,7 +345,7 @@
             }
         } catch (err) {
             console.error('Dashboard load error:', err);
-            document.getElementById('subtitle').textContent = 'Error loading data';
+            document.getElementById('subtitle').textContent = {{ _js("Error loading data") }};
         }
     }
 

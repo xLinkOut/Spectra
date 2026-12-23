@@ -1,30 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Review — Spectra{% endblock %}
+{% block title %}{{ _("Review") }} — Spectra{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Review</h1>
-        <p class="page-subtitle">Clear uncertain classifications and confirm internal transfer suggestions before they affect your analytics.</p>
+        <h1 class="page-title">{{ _("Review") }}</h1>
+        <p class="page-subtitle">{{ _("Clear uncertain classifications and confirm internal transfer suggestions before they affect your analytics.") }}</p>
     </div>
     <div class="page-header-actions">
-        <button class="btn btn-secondary btn-sm" type="button" onclick="exportReviewQueue()">Export CSV</button>
-        <a href="/upload" class="btn btn-secondary btn-sm">Upload</a>
-        <a href="/transactions" class="btn btn-secondary btn-sm">Transactions</a>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="exportReviewQueue()">{{ _("Export CSV") }}</button>
+        <a href="/upload" class="btn btn-secondary btn-sm">{{ _("Upload") }}</a>
+        <a href="/transactions" class="btn btn-secondary btn-sm">{{ _("Transactions") }}</a>
     </div>
 </div>
 
 <div class="cards review-summary-cards">
     <div class="card">
-        <div class="card-label">Review Items</div>
+        <div class="card-label">{{ _("Review Items") }}</div>
         <div class="card-value warning" id="reviewTotalCount">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Transfer Suggestions</div>
+        <div class="card-label">{{ _("Transfer Suggestions") }}</div>
         <div class="card-value neutral" id="reviewTransferCount">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Current Batch</div>
+        <div class="card-label">{{ _("Current Batch") }}</div>
         <div class="card-value" id="reviewBatchCount">—</div>
     </div>
 </div>
@@ -32,32 +32,32 @@
 <div class="table-container">
     <div class="table-toolbar">
         <select id="reasonFilter">
-            <option value="">Any reason</option>
-            <option value="low_confidence_category">Low confidence</option>
-            <option value="ambiguous_merchant">Ambiguous merchant</option>
-            <option value="transfer_candidate">Transfer candidate</option>
+            <option value="">{{ _("Any reason") }}</option>
+            <option value="low_confidence_category">{{ _("Low confidence") }}</option>
+            <option value="ambiguous_merchant">{{ _("Ambiguous merchant") }}</option>
+            <option value="transfer_candidate">{{ _("Transfer candidate") }}</option>
         </select>
         <select id="transferStatusFilter">
-            <option value="">Any transfer state</option>
-            <option value="suggested">Suggested</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="dismissed">Dismissed</option>
+            <option value="">{{ _("Any transfer state") }}</option>
+            <option value="suggested">{{ _("Suggested") }}</option>
+            <option value="confirmed">{{ _("Confirmed") }}</option>
+            <option value="dismissed">{{ _("Dismissed") }}</option>
         </select>
-        <span class="account-filter"><select id="pageAccount" aria-label="Account"><option value="">All accounts</option></select></span>
-        <input type="text" id="batchFilter" placeholder="Import batch..." style="max-width: 220px;">
-        <button class="btn btn-secondary btn-sm" type="button" onclick="resetReviewFilters()">Reset filters</button>
+        <span class="account-filter"><select id="pageAccount" aria-label="{{ _("Account") }}"><option value="">{{ _("All accounts") }}</option></select></span>
+        <input type="text" id="batchFilter" placeholder="{{ _("Import batch...") }}" style="max-width: 220px;">
+        <button class="btn btn-secondary btn-sm" type="button" onclick="resetReviewFilters()">{{ _("Reset filters") }}</button>
     </div>
     <div class="results-summary">
         <div class="results-summary-badges">
-            <span class="settings-badge local" id="reviewCountBadge">Loading…</span>
-            <span class="settings-badge" id="reviewFilterBadge">No filters</span>
+            <span class="settings-badge local" id="reviewCountBadge">{{ _("Loading…") }}</span>
+            <span class="settings-badge" id="reviewFilterBadge">{{ _("No filters") }}</span>
         </div>
-        <div class="table-cell-muted" id="reviewSummaryText">Loading review queue…</div>
+        <div class="table-cell-muted" id="reviewSummaryText">{{ _("Loading review queue…") }}</div>
     </div>
     <div id="reviewList" class="review-list">
         <div class="empty-state">
             <div class="icon" aria-hidden="true"><span class="loading-indicator"></span></div>
-            <h3>Loading…</h3>
+            <h3>{{ _("Loading…") }}</h3>
         </div>
     </div>
     <div class="pagination" id="reviewPagination"></div>
@@ -83,7 +83,7 @@
         const options = ['Uncategorized', ...reviewCategories];
         return options
             .filter((value, index, self) => value && self.indexOf(value) === index)
-            .map(category => `<option value="${escapeHtml(category)}" ${category === selected ? 'selected' : ''}>${escapeHtml(category)}</option>`)
+            .map(category => `<option value="${escapeHtml(category)}" ${category === selected ? 'selected' : ''}>${escapeHtml(labelOf(category))}</option>`)
             .join('');
     }
 
@@ -137,12 +137,12 @@
             return;
         }
 
-        countBadge.textContent = `${total} item${total === 1 ? '' : 's'}`;
+        countBadge.textContent = (total === 1 ? {{ _js("1 item") }} : {{ _js("{n} items", n="total") }});
         const count = filterCount(filters);
-        filterBadge.textContent = count ? `${count} filter${count === 1 ? '' : 's'} active` : 'No filters';
+        filterBadge.textContent = count ? (count === 1 ? {{ _js("1 filter active") }} : {{ _js("{n} filters active", n="count") }}) : {{ _js("No filters") }};
         summaryText.textContent = total
-            ? 'Triage items newest-first. Confirm transfer pairs or fix categories and merchants in one place.'
-            : 'No review items are currently pending.';
+            ? {{ _js("Triage items newest-first. Confirm transfer pairs or fix categories and merchants in one place.") }}
+            : {{ _js("No review items are currently pending.") }};
 
         const batchCount = new Set((data.items || []).map(item => item.import_batch_id).filter(Boolean)).size;
         document.getElementById('reviewBatchCount').textContent = batchCount.toLocaleString();
@@ -159,7 +159,7 @@
         return `<div class="review-suggestions">
             ${suggestions.map(suggestion => `
                 <button class="btn btn-secondary btn-sm review-suggestion" type="button" onclick="applySuggestion(${index}, ${jsArg(String(suggestion.category))})">
-                    ${escapeHtml(suggestion.category)}${suggestion.score != null ? ` · ${Math.round(Number(suggestion.score) * 100)}%` : ''}
+                    ${escapeHtml(labelOf(suggestion.category))}${suggestion.score != null ? ` · ${Math.round(Number(suggestion.score) * 100)}%` : ''}
                 </button>
             `).join('')}
         </div>`;
@@ -167,7 +167,7 @@
 
     function formatReviewAmount(item) {
         if (item.currency) return formatCurrency(item.amount, item.currency);
-        return `${escapeHtml(item.amount_decimal ?? String(item.amount))} · currency unknown`;
+        return `${escapeHtml(item.amount_decimal ?? String(item.amount))} · {{ _("unknown currency") }}`;
     }
 
     function renderReviewItems(items) {
@@ -176,9 +176,9 @@
             container.innerHTML = `
                 <div class="empty-state">
                     <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg></div>
-                    <h3>All caught up</h3>
-                    <p>No items currently need review.</p>
-                    <a href="/transactions" class="btn btn-primary" style="margin-top:16px;">Open Transactions</a>
+                    <h3>{{ _("All caught up") }}</h3>
+                    <p>{{ _("No items currently need review.") }}</p>
+                    <a href="/transactions" class="btn btn-primary" style="margin-top:16px;">{{ _("Open Transactions") }}</a>
                 </div>`;
             return;
         }
@@ -189,9 +189,9 @@
                     <div>
                         <div class="review-title">${escapeHtml(item.merchant)}</div>
                         <div class="review-meta">
-                            <span class="settings-badge ${item.needs_review ? 'warning' : ''}">${escapeHtml(item.review_reason || 'review')}</span>
-                            ${item.transfer_status && item.transfer_status !== 'none' ? `<span class="settings-badge">${escapeHtml(item.transfer_status)}</span>` : ''}
-                            ${item.classification_source ? `<span class="settings-badge local">${escapeHtml(item.classification_source)}</span>` : ''}
+                            <span class="settings-badge ${item.needs_review ? 'warning' : ''}">${escapeHtml(labelOf(item.review_reason || 'review'))}</span>
+                            ${item.transfer_status && item.transfer_status !== 'none' ? `<span class="settings-badge">${escapeHtml(labelOf(item.transfer_status))}</span>` : ''}
+                            ${item.classification_source ? `<span class="settings-badge local">${escapeHtml(labelOf(item.classification_source))}</span>` : ''}
                             ${item.account_name ? `<span class="settings-badge">${escapeHtml(item.account_name)}</span>` : ''}
                             ${item.import_batch_id ? `<span class="settings-badge">${escapeHtml(item.import_batch_id)}</span>` : ''}
                         </div>
@@ -200,31 +200,31 @@
                 </div>
                 <div class="review-grid">
                     <label class="review-field">
-                        <span>Merchant</span>
+                        <span>{{ _("Merchant") }}</span>
                         <input class="settings-input" value="${escapeHtml(item.merchant)}" data-review-merchant="${index}">
                     </label>
                     <label class="review-field">
-                        <span>Category</span>
+                        <span>{{ _("Category") }}</span>
                         <select class="settings-select" data-review-category="${index}">
                             ${categoryOptionsHtml(item.category)}
                         </select>
                     </label>
                     <label class="review-field">
-                        <span>Learn</span>
+                        <span>{{ _("Learn") }}</span>
                         <div class="review-toggle">
                             <input type="checkbox" ${item.apply_to_future === false ? '' : 'checked'} data-review-learn="${index}">
-                            <span>Apply to future</span>
+                            <span>{{ _("Apply to future") }}</span>
                         </div>
                     </label>
                 </div>
                 ${renderSuggestions(item, index)}
                 <div class="table-cell-muted review-description">${escapeHtml(item.original_description || '')}</div>
                 <div class="review-actions">
-                    <button class="btn btn-primary btn-sm" type="button" onclick="saveReview(${index}, true)">Save review</button>
-                    <button class="btn btn-secondary btn-sm" type="button" onclick="saveReview(${index}, false)">Mark reviewed</button>
+                    <button class="btn btn-primary btn-sm" type="button" onclick="saveReview(${index}, true)">{{ _("Save review") }}</button>
+                    <button class="btn btn-secondary btn-sm" type="button" onclick="saveReview(${index}, false)">{{ _("Mark reviewed") }}</button>
                     ${item.transfer_status === 'suggested' && item.transfer_group_id ? `
-                        <button class="btn btn-success btn-sm" type="button" onclick="confirmTransfer(${jsArg(item.transfer_group_id)})">Confirm transfer</button>
-                        <button class="btn btn-secondary btn-sm" type="button" onclick="dismissTransfer(${jsArg(item.transfer_group_id)})">Dismiss transfer</button>
+                        <button class="btn btn-success btn-sm" type="button" onclick="confirmTransfer(${jsArg(item.transfer_group_id)})">{{ _("Confirm transfer") }}</button>
+                        <button class="btn btn-secondary btn-sm" type="button" onclick="dismissTransfer(${jsArg(item.transfer_group_id)})">{{ _("Dismiss transfer") }}</button>
                     ` : ''}
                 </div>
             </article>
@@ -266,10 +266,10 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-            showToast(data.error || 'Review update failed', 'error');
+            showToast(data.error || {{ _js("Review update failed") }}, 'error');
             return;
         }
-        showToast('Review saved');
+        showToast({{ _js("Review saved") }});
         loadReview(reviewPage);
     }
 
@@ -281,10 +281,10 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-            showToast(data.error || 'Transfer confirmation failed', 'error');
+            showToast(data.error || {{ _js("Transfer confirmation failed") }}, 'error');
             return;
         }
-        showToast('Transfer confirmed');
+        showToast({{ _js("Transfer confirmed") }});
         loadReview(reviewPage);
     }
 
@@ -296,10 +296,10 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-            showToast(data.error || 'Transfer dismissal failed', 'error');
+            showToast(data.error || {{ _js("Transfer dismissal failed") }}, 'error');
             return;
         }
-        showToast('Transfer dismissed');
+        showToast({{ _js("Transfer dismissed") }});
         loadReview(reviewPage);
     }
 
@@ -309,9 +309,9 @@
             container.innerHTML = '';
             return;
         }
-        let html = `<button ${page <= 1 ? 'disabled' : ''} onclick="loadReview(${page - 1})">← Prev</button>`;
-        html += `<span class="pagination-info">Page ${page} of ${total}</span>`;
-        html += `<button ${page >= total ? 'disabled' : ''} onclick="loadReview(${page + 1})">Next →</button>`;
+        let html = `<button ${page <= 1 ? 'disabled' : ''} onclick="loadReview(${page - 1})">← {{ _("Prev") }}</button>`;
+        html += `<span class="pagination-info">{{ _("Page {page} of {total}", page="${page}", total="${total}") }}</span>`;
+        html += `<button ${page >= total ? 'disabled' : ''} onclick="loadReview(${page + 1})">{{ _("Next") }} →</button>`;
         container.innerHTML = html;
     }
 

@@ -1,43 +1,43 @@
 {% extends "base.html" %}
-{% block title %}Upload — Spectra{% endblock %}
+{% block title %}{{ _("Upload") }} — Spectra{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Upload</h1>
-        <p class="page-subtitle">Import a CSV, PDF, or OFX export, review the suggestions, then save only what looks right.</p>
+        <h1 class="page-title">{{ _("Upload") }}</h1>
+        <p class="page-subtitle">{{ _("Import a CSV, PDF, or OFX export, review the suggestions, then save only what looks right.") }}</p>
     </div>
     <div class="page-header-actions">
-        <a href="/transactions" class="btn btn-secondary btn-sm">Transactions</a>
-        <a href="/settings" class="btn btn-secondary btn-sm">Settings</a>
+        <a href="/transactions" class="btn btn-secondary btn-sm">{{ _("Transactions") }}</a>
+        <a href="/settings" class="btn btn-secondary btn-sm">{{ _("Settings") }}</a>
     </div>
 </div>
 
-<section class="workflow-steps" aria-label="Upload workflow">
+<section class="workflow-steps" aria-label="{{ _("Upload workflow") }}">
     <article class="workflow-step">
         <span class="workflow-step-number">1</span>
         <div>
-            <h3>Drop a file</h3>
-            <p>CSV, PDF, or OFX exports all work here.</p>
+            <h3>{{ _("Drop a file") }}</h3>
+            <p>{{ _("CSV, PDF, or OFX exports all work here.") }}</p>
         </div>
     </article>
     <article class="workflow-step">
         <span class="workflow-step-number">2</span>
         <div>
-            <h3>Review suggestions</h3>
-            <p>Fix merchants and categories before they enter your history.</p>
+            <h3>{{ _("Review suggestions") }}</h3>
+            <p>{{ _("Fix merchants and categories before they enter your history.") }}</p>
         </div>
     </article>
     <article class="workflow-step">
         <span class="workflow-step-number">3</span>
         <div>
-            <h3>Save with confidence</h3>
-            <p>Teach Spectra while you save, so the next import needs less work.</p>
+            <h3>{{ _("Save with confidence") }}</h3>
+            <p>{{ _("Teach Spectra while you save, so the next import needs less work.") }}</p>
         </div>
     </article>
 </section>
 
-<div class="upload-zone" id="uploadZone" role="button" tabindex="0" aria-label="Choose a bank export file"
+<div class="upload-zone" id="uploadZone" role="button" tabindex="0" aria-label="{{ _("Choose a bank export file") }}"
     onclick="document.getElementById('fileInput').click()">
     <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
         stroke-linecap="round" stroke-linejoin="round" style="opacity:.4;margin-bottom:12px;">
@@ -45,26 +45,26 @@
         <line x1="12" y1="12" x2="12" y2="21" />
         <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
     </svg>
-    <h3>Drop your bank export here</h3>
-    <p>Supported files: CSV, PDF, and OFX</p>
+    <h3>{{ _("Drop your bank export here") }}</h3>
+    <p>{{ _("Supported files: CSV, PDF, and OFX") }}</p>
     <input type="file" id="fileInput" accept=".csv,.pdf,.ofx">
 </div>
 
 <!-- Account choice, shown once the file has been read -->
 <section class="settings-group account-panel" id="accountPanel" style="display:none;" aria-labelledby="accountPanelTitle">
-    <h2 class="account-panel-title" id="accountPanelTitle">Which account is this file from?</h2>
+    <h2 class="account-panel-title" id="accountPanelTitle">{{ _("Which account is this file from?") }}</h2>
     <p class="table-cell-muted" id="accountPanelInfo"></p>
     <div id="accountChoices"></div>
     <div class="page-header-actions">
-        <button class="btn btn-secondary" type="button" onclick="cancelAccountChoice()">Cancel</button>
-        <button class="btn btn-primary" type="button" onclick="continueWithAccount()">Continue</button>
+        <button class="btn btn-secondary" type="button" onclick="cancelAccountChoice()">{{ _("Cancel") }}</button>
+        <button class="btn btn-primary" type="button" onclick="continueWithAccount()">{{ _("Continue") }}</button>
     </div>
 </section>
 
 <!-- Real progress UI (hidden until upload starts) -->
 <div id="processing" class="processing-inline-card" style="display:none;">
     <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
-        <span id="stepLabel" style="font-size:13px; font-weight:500; color:var(--text-muted);">Uploading...</span>
+        <span id="stepLabel" style="font-size:13px; font-weight:500; color:var(--text-muted);">{{ _("Uploading...") }}</span>
         <span id="pctLabel"
             style="font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--accent);">0%</span>
     </div>
@@ -78,30 +78,30 @@
 <div class="preview-section" id="previewSection">
     <div class="preview-toolbar">
         <div>
-            <h2 style="font-size:18px; font-weight:600;" id="previewTitle">Review before import</h2>
+            <h2 style="font-size:18px; font-weight:600;" id="previewTitle">{{ _("Review before import") }}</h2>
             <div class="preview-meta" id="previewMeta">
-                <span class="settings-badge local" id="previewCountBadge">0 rows</span>
-                <span class="settings-badge warning" id="previewNeedsReviewBadge" style="display:none;">0 need review</span>
-                <span class="settings-badge" id="previewTransferBadge" style="display:none;">0 transfer suggestions</span>
-                <span class="settings-badge" id="previewLearningBadge">0 learning</span>
+                <span class="settings-badge local" id="previewCountBadge">—</span>
+                <span class="settings-badge warning" id="previewNeedsReviewBadge" style="display:none;"></span>
+                <span class="settings-badge" id="previewTransferBadge" style="display:none;"></span>
+                <span class="settings-badge" id="previewLearningBadge">—</span>
             </div>
         </div>
         <div class="page-header-actions">
-            <button class="btn btn-secondary" type="button" onclick="cancelPreview()">Cancel</button>
+            <button class="btn btn-secondary" type="button" onclick="cancelPreview()">{{ _("Cancel") }}</button>
             <button class="btn btn-success" id="confirmBtn" onclick="confirmImport()"
                 style="display:flex; align-items:center; gap:6px;">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="20 6 9 17 4 12" />
                 </svg>
-                Confirm &amp; Save
+                {{ _("Confirm & Save") }}
             </button>
         </div>
     </div>
 
     <div class="inline-banner" id="previewReviewNote">
-        <strong>Review mode</strong>
-        <span>Edit merchants and categories inline. Use “Apply to similar” to propagate the current fix in this batch. Keep “Learn” on when the correction should improve future imports too.</span>
+        <strong>{{ _("Review mode") }}</strong>
+        <span>{{ _("Edit merchants and categories inline. Use “Apply to similar” to propagate the current fix in this batch. Keep “Learn” on when the correction should improve future imports too.") }}</span>
     </div>
 
     <div class="confirm-error-note" id="confirmError" role="alert" style="display:none;"></div>
@@ -110,13 +110,13 @@
         <table>
             <thead>
                 <tr>
-                    <th>Date</th>
-                    <th>Merchant</th>
-                    <th>Category</th>
-                    <th>Recurring</th>
-                    <th>Learn</th>
-                    <th style="text-align:right">Amount</th>
-                    <th style="text-align:right">Action</th>
+                    <th>{{ _("Date") }}</th>
+                    <th>{{ _("Merchant") }}</th>
+                    <th>{{ _("Category") }}</th>
+                    <th>{{ _("Recurring") }}</th>
+                    <th>{{ _("Learn") }}</th>
+                    <th style="text-align:right">{{ _("Amount") }}</th>
+                    <th style="text-align:right">{{ _("Action") }}</th>
                 </tr>
             </thead>
             <tbody id="previewBody"></tbody>
@@ -125,9 +125,9 @@
 </div>
 
 <section class="table-container" id="recentImports" style="display:none; margin-top:28px;">
-    <div class="table-toolbar"><h2 class="account-panel-title">Recent imports</h2></div>
+    <div class="table-toolbar"><h2 class="account-panel-title">{{ _("Recent imports") }}</h2></div>
     <table>
-        <thead><tr><th>Imported</th><th>Account</th><th>Period</th><th style="text-align:right">Transactions</th><th style="text-align:right">Action</th></tr></thead>
+        <thead><tr><th>{{ _("Imported") }}</th><th>{{ _("Account") }}</th><th>{{ _("Period") }}</th><th style="text-align:right">{{ _("Transactions") }}</th><th style="text-align:right">{{ _("Action") }}</th></tr></thead>
         <tbody id="recentImportsBody"></tbody>
     </table>
 </section>
@@ -170,7 +170,7 @@
 
         return merged
             .filter((value, index, self) => value && self.indexOf(value) === index)
-            .map(category => `<option value="${escapeHtml(category)}" ${category === selected ? 'selected' : ''}>${escapeHtml(category)}</option>`)
+            .map(category => `<option value="${escapeHtml(category)}" ${category === selected ? 'selected' : ''}>${escapeHtml(labelOf(category))}</option>`)
             .join('');
     }
 
@@ -223,7 +223,7 @@
         });
 
         renderPreviewRows();
-        showToast(`Applied review changes to ${updated} similar row(s)`);
+        showToast({{ _js("Applied review changes to {n} similar row(s)", n="updated") }});
     }
 
     function applyCategorySuggestion(index, category) {
@@ -236,17 +236,17 @@
     function classificationSourceLabel(source) {
         switch (source) {
             case 'hybrid':
-                return 'Keyword fallback';
+                return {{ _js("Keyword fallback") }};
             case 'fallback':
-                return 'Needs review';
+                return {{ _js("Needs review") }};
             case 'ml':
                 return 'ML';
             case 'fuzzy':
-                return 'Similar merchant';
+                return {{ _js("Similar merchant") }};
             case 'exact':
-                return 'Merchant memory';
+                return {{ _js("Merchant memory") }};
             default:
-                return 'Review';
+                return {{ _js("Review") }};
         }
     }
 
@@ -271,7 +271,7 @@
         const suggestionsHtml = suggestions.length
             ? `<div class="preview-suggestions">${suggestions.map(item => `
                 <button class="btn btn-secondary btn-sm preview-suggestion-btn" type="button" onclick="applyCategorySuggestion(${index}, ${jsArg(String(item.category))})">
-                    ${escapeHtml(item.category)}${item.score != null ? ` · ${Math.round(Number(item.score) * 100)}%` : ''}
+                    ${escapeHtml(labelOf(item.category))}${item.score != null ? ` · ${Math.round(Number(item.score) * 100)}%` : ''}
                 </button>
             `).join('')}</div>`
             : '';
@@ -298,19 +298,19 @@
         const transferCount = previewData.filter(item => item.transfer_status === 'suggested').length;
         const learningCount = previewData.filter(item => item.apply_to_future !== false).length;
 
-        countBadge.textContent = `${total} row${total === 1 ? '' : 's'}`;
-        learningBadge.textContent = `${learningCount} learning`;
+        countBadge.textContent = (total === 1 ? {{ _js("1 row") }} : {{ _js("{n} rows", n="total") }});
+        learningBadge.textContent = {{ _js("{n} learning", n="learningCount") }};
 
         if (needsReview > 0) {
             reviewBadge.style.display = '';
-            reviewBadge.textContent = `${needsReview} need review`;
+            reviewBadge.textContent = {{ _js("{n} need review", n="needsReview") }};
         } else {
             reviewBadge.style.display = 'none';
         }
 
         if (transferCount > 0) {
             transferBadge.style.display = '';
-            transferBadge.textContent = `${transferCount} transfer suggestion${transferCount === 1 ? '' : 's'}`;
+            transferBadge.textContent = (transferCount === 1 ? {{ _js("1 transfer suggestion") }} : {{ _js("{n} transfer suggestions", n="transferCount") }});
         } else {
             transferBadge.style.display = 'none';
         }
@@ -346,9 +346,9 @@
     let accounts = [];
 
     function accountOptions(selected) {
-        return '<option value="">Choose an account…</option>'
+        return '<option value="">{{ _("Choose an account…") }}</option>'
             + accounts.map(item => `<option value="${escapeHtml(item.account_id)}" ${item.account_id === selected ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')
-            + '<option value="__new__">New account…</option>';
+            + '<option value="__new__">{{ _("New account…") }}</option>';
     }
 
     function accountChoiceHtml(key, label, note, selected) {
@@ -357,8 +357,8 @@
                 <select class="settings-select" onchange="accountChoiceChanged(this)">${accountOptions(selected)}</select>
             </label>
             <span class="account-choice-new" ${selected === '__new__' ? '' : 'hidden'}>
-                <input class="settings-input" type="text" maxlength="60" placeholder="Account name" aria-label="New account name">
-                <select class="settings-select" aria-label="New account type">${accountTypeOptions}</select>
+                <input class="settings-input" type="text" maxlength="60" placeholder="{{ _("Account name") }}" aria-label="{{ _("New account name") }}">
+                <select class="settings-select" aria-label="{{ _("New account type") }}">${accountTypeOptions}</select>
             </span>
             <span class="table-cell-muted">${escapeHtml(note)}</span>
         </div>`;
@@ -382,9 +382,9 @@
                 fetch('/api/accounts'),
             ]);
             const inspection = await inspectRes.json();
-            if (!inspectRes.ok) throw new Error(inspection.error || `Server error ${inspectRes.status}`);
+            if (!inspectRes.ok) throw new Error(inspection.error || {{ _js("Server error {code}", code="inspectRes.status") }});
             const accountData = await accountsRes.json();
-            if (!accountsRes.ok) throw new Error(accountData.error || `Server error ${accountsRes.status}`);
+            if (!accountsRes.ok) throw new Error(accountData.error || {{ _js("Server error {code}", code="accountsRes.status") }});
             accounts = accountData.accounts.filter(item => !item.is_archived);
             accountTypeOptions = Object.entries(accountData.account_types)
                 .map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('');
@@ -394,15 +394,15 @@
         } catch (err) {
             zone.style.display = '';
             fileInput.value = '';
-            showToast('Upload failed: ' + err.message, 'error');
+            showToast({{ _js("Upload failed: {reason}", reason="err.message") }}, 'error');
         }
     }
 
     function showAccountChoice() {
         const fallback = accounts.length ? '' : '__new__';
         const choices = pendingInspection.identities.map(item => accountChoiceHtml(
-            item.key, `${item.label} (${item.transactions} transactions)`,
-            item.known ? 'Recognized from earlier imports.' : item.account_id ? 'Suggested from the last digits.' : 'New to Spectra.',
+            item.key, {{ _js("{account} ({n} transactions)", account="item.label", n="item.transactions") }},
+            item.known ? {{ _js("Recognized from earlier imports.") }} : item.account_id ? {{ _js("Suggested from the last digits.") }} : {{ _js("New to Spectra.") }},
             item.account_id || fallback,
         ));
         if (pendingInspection.unidentified) {
@@ -410,12 +410,12 @@
             const requested = new URLSearchParams(location.search).get('account_id');
             const isRequested = accounts.some(item => item.account_id === requested);
             const suggested = isRequested ? requested : pendingInspection.suggested_account_id;
-            choices.push(accountChoiceHtml('', 'Account',
-                suggested && !isRequested ? 'Last account used with this file layout. Check it if you have several accounts at the same bank.' : '',
+            choices.push(accountChoiceHtml('', {{ _js("Account") }},
+                suggested && !isRequested ? {{ _js("Last account used with this file layout. Check it if you have several accounts at the same bank.") }} : '',
                 suggested || fallback));
         }
         document.getElementById('accountPanelInfo').textContent =
-            `${pendingFile.name} · ${pendingInspection.transactions} transactions found`;
+            {{ _js("{file} · {n} transactions found", file="pendingFile.name", n="pendingInspection.transactions") }};
         document.getElementById('accountChoices').innerHTML = choices.join('');
         document.getElementById('accountPanel').style.display = '';
     }
@@ -441,14 +441,14 @@
                     body: JSON.stringify({ name, account_type: choice.querySelector('.account-choice-new select').value }),
                 });
                 const data = await res.json();
-                if (!res.ok) { showToast(data.error || 'Could not create the account', 'error'); return; }
+                if (!res.ok) { showToast(data.error || {{ _js("Could not create the account") }}, 'error'); return; }
                 value = data.account.account_id;
                 accounts.push(data.account);
                 // A retry after a later failure must reuse this account.
                 select.innerHTML = accountOptions(value);
                 accountChoiceChanged(select);
             }
-            if (!value) { showToast('Choose an account first', 'error'); select.focus(); return; }
+            if (!value) { showToast({{ _js("Choose an account first") }}, 'error'); select.focus(); return; }
             if (choice.dataset.key) map[choice.dataset.key] = value; else accountId = value;
         }
         document.getElementById('accountPanel').style.display = 'none';
@@ -461,26 +461,26 @@
         const { imports } = await res.json();
         document.getElementById('recentImports').style.display = imports.length ? '' : 'none';
         document.getElementById('recentImportsBody').innerHTML = imports.map(item => `<tr>
-            <td>${escapeHtml(new Date(item.imported_at.replace(' ', 'T') + 'Z').toLocaleString())}</td>
-            <td>${escapeHtml(item.accounts || 'No account')}</td>
+            <td>${escapeHtml(new Date(item.imported_at.replace(' ', 'T') + 'Z').toLocaleString(UI_LANGUAGE))}</td>
+            <td>${escapeHtml(item.accounts || {{ _js("No account") }})}</td>
             <td>${escapeHtml(item.first_date)} – ${escapeHtml(item.last_date)}</td>
             <td style="text-align:right">${item.transaction_count}</td>
-            <td style="text-align:right"><button class="btn btn-secondary btn-sm" type="button" onclick="undoImport(${jsArg(item.import_id)}, ${item.transaction_count})">Undo</button></td>
+            <td style="text-align:right"><button class="btn btn-secondary btn-sm" type="button" onclick="undoImport(${jsArg(item.import_id)}, ${item.transaction_count})">{{ _("Undo") }}</button></td>
         </tr>`).join('');
     }
 
     async function undoImport(importId, count) {
-        if (!confirm(`Remove the ${count} transaction(s) saved by this import? Edits made to them are lost too.`)) return;
+        if (!confirm({{ _js("Remove the {n} transaction(s) saved by this import? Edits made to them are lost too.", n="count") }})) return;
         const res = await fetch(`/api/imports/${encodeURIComponent(importId)}`, { method: 'DELETE' });
         const data = await res.json();
-        showToast(res.ok ? `${data.deleted} transaction(s) removed` : data.error, res.ok ? 'success' : 'error');
+        showToast(res.ok ? {{ _js("{n} transaction(s) removed", n="data.deleted") }} : data.error, res.ok ? 'success' : 'error');
         loadRecentImports();
     }
 
     async function processFile(file, accountId, accountMap) {
         const proc = document.getElementById('processing');
         proc.style.display = 'block';
-        setProgress(0, 'Connecting...');
+        setProgress(0, {{ _js("Connecting...") }});
 
         const form = new FormData();
         form.append('file', file);
@@ -491,7 +491,7 @@
             const res = await fetch('/api/upload', { method: 'POST', body: form });
 
             if (!res.ok || !res.body) {
-                throw new Error(`Server error ${res.status}`);
+                throw new Error({{ _js("Server error {code}", code="res.status") }});
             }
 
             const reader = res.body.getReader();
@@ -518,7 +518,7 @@
                         proc.style.display = 'none';
                         zone.style.display = '';
                         fileInput.value = '';
-                        showToast('Error: ' + event.step, 'error');
+                        showToast({{ _js("Error: {reason}", reason="event.step") }}, 'error');
                         return;
                     }
 
@@ -527,7 +527,7 @@
                     if (event.done) {
                         proc.style.display = 'none';
                         if (!event.transactions || event.transactions.length === 0) {
-                            showToast(event.message || 'All transactions already imported', 'error');
+                            showToast(event.message || {{ _js("All transactions already imported") }}, 'error');
                             zone.style.display = '';
                             fileInput.value = '';
                             return;
@@ -545,12 +545,12 @@
         } catch (err) {
             document.getElementById('processing').style.display = 'none';
             zone.style.display = '';
-            showToast('Upload failed: ' + err.message, 'error');
+            showToast({{ _js("Upload failed: {reason}", reason="err.message") }}, 'error');
         }
     }
 
     function showPreview(txns, message) {
-        document.getElementById('previewTitle').textContent = message || `${txns.length} transactions`;
+        document.getElementById('previewTitle').textContent = message || {{ _js("{n} transactions", n="txns.length") }};
         renderPreviewRows();
         updatePreviewSummary();
         document.getElementById('previewSection').classList.add('visible');
@@ -570,7 +570,7 @@
             td.innerHTML = '';
             const input = document.createElement('input');
             input.className = 'settings-input preview-input';
-            input.placeholder = 'Custom name...';
+            input.placeholder = {{ _js("Custom name...") }};
             input.onkeydown = (e) => {
                 if (e.key === 'Enter') {
                     if (input.value.trim()) updatePreviewField(index, 'recurring', input.value.trim());
@@ -598,13 +598,13 @@
                 const opts = ['Subscription', 'Salary/Income'];
                 if (!opts.includes(t.recurring)) opts.push(t.recurring);
                 const optionsHtml = opts.map(o =>
-                    `<option value="${escapeHtml(o)}" ${o === t.recurring ? 'selected' : ''}>${escapeHtml(o)}</option>`
+                    `<option value="${escapeHtml(o)}" ${o === t.recurring ? 'selected' : ''}>${escapeHtml(labelOf(o))}</option>`
                 ).join('');
                 recurringHtml = `
-                    <select class="settings-select preview-select" onchange="checkRecurringCustom(${index}, this)" aria-label="Recurring">
-                        <option value="">Not recurring</option>
+                    <select class="settings-select preview-select" onchange="checkRecurringCustom(${index}, this)" aria-label="{{ _("Recurring") }}">
+                        <option value="">{{ _("Not recurring") }}</option>
                         ${optionsHtml}
-                        <option value="__other__">Other...</option>
+                        <option value="__other__">{{ _("Other...") }}</option>
                     </select>`;
             }
 
@@ -615,12 +615,12 @@
                     class="settings-input preview-input"
                     value="${escapeHtml(t.merchant)}"
                     oninput="updatePreviewField(${index}, 'merchant', this.value)"
-                    aria-label="Merchant"
+                    aria-label="{{ _("Merchant") }}"
                 >
                 <div class="table-cell-muted preview-raw">${escapeHtml(t.original_description || '—')}</div>
             </td>
             <td>
-                <select class="settings-select preview-select" onchange="updatePreviewField(${index}, 'category', this.value)" aria-label="Category">
+                <select class="settings-select preview-select" onchange="updatePreviewField(${index}, 'category', this.value)" aria-label="{{ _("Category") }}">
                     ${categoryOptionsHtml(t.category)}
                 </select>
                 ${renderReviewAssist(index, t)}
@@ -631,12 +631,12 @@
             <td>
                 <label class="mini-checkbox">
                     <input type="checkbox" ${t.apply_to_future ? 'checked' : ''} onchange="togglePreviewLearning(${index}, this.checked)">
-                    <span>Learn</span>
+                    <span>{{ _("Learn") }}</span>
                 </label>
             </td>
             <td class="amount ${cls}" style="text-align:right">${formatCurrency(t.amount, t.currency)}</td>
             <td style="text-align:right; white-space:nowrap;">
-                <button class="btn btn-secondary btn-sm" type="button" onclick="applyToSimilar(${index})">Apply to similar</button>
+                <button class="btn btn-secondary btn-sm" type="button" onclick="applyToSimilar(${index})">{{ _("Apply to similar") }}</button>
             </td>
         </tr>`;
         }).join('');
@@ -655,7 +655,7 @@
     async function confirmImport() {
         const btn = document.getElementById('confirmBtn');
         btn.disabled = true;
-        btn.textContent = 'Saving...';
+        btn.textContent = {{ _js("Saving...") }};
 
         try {
             const res = await fetch('/api/confirm', {
@@ -664,22 +664,22 @@
                 body: JSON.stringify({ job_id: previewJobId, transactions: previewData }),
             });
             const data = await res.json().catch(() => ({}));
-            const message = data.message || data.error || data.detail || ('Server error ' + res.status);
+            const message = data.message || data.error || data.detail || {{ _js("Server error {code}", code="res.status") }};
             if (!res.ok || data.ok === false || data.error) {
                 throw new Error(message);
             }
             document.getElementById('confirmError').style.display = 'none';
-            showToast(data.message || 'Transactions saved!');
+            showToast(data.message || {{ _js("Transactions saved!") }});
 
             setTimeout(() => { window.location.href = data.redirect_to || '/transactions'; }, 1500);
         } catch (err) {
-            const message = 'Could not save this review. ' + (err.message || 'Please retry.');
+            const message = {{ _js("Could not save this review. {reason}", reason="err.message || ''") }};
             const errorNotice = document.getElementById('confirmError');
             errorNotice.textContent = message;
             errorNotice.style.display = '';
             showToast(message, 'error');
             btn.disabled = false;
-            btn.textContent = 'Confirm & Save';
+            btn.textContent = {{ _js("Confirm & Save") }};
         }
     }
 

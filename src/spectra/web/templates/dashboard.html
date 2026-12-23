@@ -19,6 +19,9 @@
         <option value="90d">Last 90 days</option>
         <option value="ytd">Year to date</option>
     </select>
+    <label class="account-filter dashboard-controls-label" hidden>Account
+        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">All accounts</option></select>
+    </label>
 </div>
 
 <div class="cards" id="cards">
@@ -261,7 +264,7 @@
             const normalizedScope = normalizeScope(scope);
             updateScopeUI(normalizedScope);
 
-            const res = await fetch(`/api/summary?scope=${encodeURIComponent(normalizedScope)}`);
+            const res = await fetch(`/api/summary?scope=${encodeURIComponent(normalizedScope)}&account_id=${selectedAccount()}`);
             const data = await res.json();
             dashboardData = data;
 
@@ -284,6 +287,7 @@
             renderBurnRate(data);
             renderInsights(data);
 
+            document.getElementById('dashboardEmptyState')?.remove();
             if (!data.has_data) {
                 document.getElementById('subtitle').textContent = 'No data yet';
                 if (!document.getElementById('dashboardEmptyState')) {
@@ -329,6 +333,6 @@
         loadDashboard(scope);
     });
 
-    loadDashboard();
+    initAccountFilter('pageAccount', () => loadDashboard()).then(() => loadDashboard());
 </script>
 {% endblock %}

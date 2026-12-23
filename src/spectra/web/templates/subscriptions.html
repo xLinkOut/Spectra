@@ -8,6 +8,11 @@
         <p class="page-subtitle" id="subscriptionsSubtitle">Loading recurring charges...</p>
     </div>
 </div>
+<div class="dashboard-controls">
+    <label class="account-filter dashboard-controls-label" hidden>Account
+        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">All accounts</option></select>
+    </label>
+</div>
 
 <div class="cards" id="subscriptionsCards">
     <div class="card">
@@ -157,7 +162,7 @@
     async function loadSubscriptions() {
         try {
             await loadCurrency();
-            const res = await fetch('/api/subscriptions');
+            const res = await fetch(`/api/subscriptions?account_id=${selectedAccount()}`);
             const data = await res.json();
 
             document.getElementById('subsActive').textContent = data.summary.active_count;
@@ -188,6 +193,6 @@
         }
     }
 
-    loadSubscriptions();
+    initAccountFilter('pageAccount', loadSubscriptions).then(loadSubscriptions);
 </script>
 {% endblock %}

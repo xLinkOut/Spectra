@@ -244,6 +244,32 @@
             return escapeHtml(JSON.stringify(value ?? null));
         }
 
+        // Fill an account selector, keep the choice in the page address, and reload on change.
+        async function initAccountFilter(selectId, reload) {
+            const select = document.getElementById(selectId);
+            try {
+                const res = await fetch('/api/accounts');
+                const { accounts = [] } = await res.json();
+                accounts.forEach(item => select.add(new Option(item.name, item.account_id)));
+                select.closest('.account-filter').hidden = accounts.length < 2;
+                select.value = new URLSearchParams(location.search).get('account_id') || '';
+                if (select.selectedIndex < 0) select.value = '';
+            } catch (_err) {
+                select.closest('.account-filter').hidden = true;
+            }
+            select.addEventListener('change', () => {
+                const url = new URL(location.href);
+                if (select.value) url.searchParams.set('account_id', select.value);
+                else url.searchParams.delete('account_id');
+                history.replaceState(null, '', url);
+                reload();
+            });
+        }
+
+        function selectedAccount(selectId = 'pageAccount') {
+            return encodeURIComponent(document.getElementById(selectId).value);
+        }
+
         const themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
         function emitThemeChange(detail) {

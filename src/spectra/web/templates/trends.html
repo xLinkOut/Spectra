@@ -8,6 +8,11 @@
         <p class="page-subtitle">Year-over-year financial overview by financial cycle</p>
     </div>
 </div>
+<div class="dashboard-controls">
+    <label class="account-filter dashboard-controls-label" hidden>Account
+        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">All accounts</option></select>
+    </label>
+</div>
 
 <!-- Year tabs -->
 <div class="year-tabs" id="yearTabs"></div>
@@ -111,15 +116,20 @@
             .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
     }
 
+    const yearCardsHtml = document.getElementById('yearCards').innerHTML;
+
     async function loadTrends() {
         await loadCurrency();
-        const res = await fetch('/api/trends');
+        const res = await fetch(`/api/trends?account_id=${selectedAccount()}`);
         trendsData = await res.json();
 
         if (!trendsData.years.length) {
             const excludedCount = Number(trendsData.non_base_currency_count || 0);
             const currency = String(trendsData.base_currency || defaultCurrency || 'EUR').toUpperCase();
             document.getElementById('yearTabs').innerHTML = '';
+            document.getElementById('monthlyChart').innerHTML = '';
+            document.getElementById('categoryChart').innerHTML = '';
+            selectedYear = null;
             document.querySelector('.page-subtitle').textContent = excludedCount
                 ? `${excludedCount} transaction(s) in another or unknown currency are excluded from ${currency} trends.`
                 : 'Year-over-year financial overview by financial cycle';
@@ -137,6 +147,7 @@
             return;
         }
 
+        document.getElementById('yearCards').innerHTML = yearCardsHtml;
         renderYearTabs();
         selectYear(trendsData.years[trendsData.years.length - 1]);
     }
@@ -253,6 +264,6 @@
         }
     });
 
-    loadTrends();
+    initAccountFilter('pageAccount', loadTrends).then(loadTrends);
 </script>
 {% endblock %}

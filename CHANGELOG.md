@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Account filter on Dashboard, Budget, Trends, Subscriptions, and Review
 - Transfers: top-ups of cards and digital accounts, and credit card settlements, are suggested as transfers; any single transaction can be marked as one
 - Accounts: create one per bank account or card, choose it when importing (web, `--account`, or one inbox subfolder per account), and check duplicates inside each account
 - Recent imports can be undone from the Upload page
@@ -15,6 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- The dashboard no longer fails when a budget limit is set and projected spending is below it
 - Two movements inside the same account are no longer suggested as a transfer
 - Saving an import from the browser no longer fails when a transaction has a whole amount such as `-30.00`
 - Italian IBANs in a statement are now masked before they are stored as an account name

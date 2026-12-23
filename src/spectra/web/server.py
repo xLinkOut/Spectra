@@ -77,6 +77,9 @@ templates = Jinja2Templates(directory=str(_TEMPLATES))
 _THEME_SETTING_KEY = "theme_preference"
 _CYCLE_RULE_SETTING_KEY = "cycle_start_day"
 _BASE_CURRENCY_SETTING_KEY = "base_currency"
+_REMINDER_SETTING_KEY = "account_reminder_days"
+_DEFAULT_REMINDER_DAYS = 30
+_VALID_REMINDER_DAYS = {0, 14, 30, 45, 60, 90}
 _VALID_THEME_PREFERENCES = {"auto", "light", "dark"}
 _VALID_SUMMARY_SCOPES = {"cycle", "90d", "ytd"}
 _CURRENCY_CODE_RE = re.compile(r"^[A-Z]{3}$")
@@ -195,6 +198,9 @@ def _load_app_preferences(db: LedgerClient | None = None) -> dict[str, Any]:
         raw_theme = (db.get_app_setting(_THEME_SETTING_KEY, "auto") or "auto").strip().lower()
         theme_preference = raw_theme if raw_theme in _VALID_THEME_PREFERENCES else "auto"
 
+        raw_reminder = str(db.get_app_setting(_REMINDER_SETTING_KEY, "") or "")
+        reminder_days = int(raw_reminder) if raw_reminder.isdigit() else _DEFAULT_REMINDER_DAYS
+
         raw_cycle_rule = db.get_app_setting(_CYCLE_RULE_SETTING_KEY, DEFAULT_CYCLE_RULE)
         try:
             cycle_mode, fixed_cycle_start_day = parse_cycle_rule(
@@ -212,6 +218,7 @@ def _load_app_preferences(db: LedgerClient | None = None) -> dict[str, Any]:
 
     return {
         "theme_preference": theme_preference,
+        "account_reminder_days": reminder_days,
         "cycle_mode": cycle_mode,
         "cycle_rule": cycle_rule,
         "fixed_cycle_start_day": fixed_cycle_start_day,
@@ -1500,6 +1507,39 @@ def api_categories():
     return {"categories": categories}
 
 
+def _days_since_update(account: dict[str, Any]) -> int | None:
+    """Days since the last statement or movement; None before the first one."""
+    today = date.today()
+    known = [str(value)[:10] for value in (account["last_updated_on"], account["last_date"]) if value]
+    if not known:
+        return None
+    return max((today - date.fromisoformat(max(known))).days, 0)
+
+
+@app.get("/api/reminders")
+def api_reminders():
+    """List the accounts whose statement has not been imported for a while."""
+    with _get_db() as db:
+        limit = _load_app_preferences(db)["account_reminder_days"]
+        accounts = db.list_accounts() if limit else []
+    stale = [
+        {"account_id": item["account_id"], "name": item["name"], "days": days}
+        for item in accounts
+        if not item["is_archived"] and (days := _days_since_update(item)) is not None and days >= limit
+    ]
+    return {"after_days": limit, "accounts": sorted(stale, key=lambda item: -item["days"])}
+
+
+@app.post("/api/accounts/{account_id}/up-to-date")
+def api_mark_account_up_to_date(account_id: str):
+    """Record that the bank shows nothing new for this account."""
+    with _get_db() as db:
+        if not db.get_account(account_id):
+            return JSONResponse({"error": "Account not found"}, status_code=404)
+        db.mark_accounts_updated({account_id: date.max.isoformat()})
+    return {"ok": True}
+
+
 @app.get("/api/accounts")
 def api_accounts():
     """Return accounts with their balances and the total per currency."""
@@ -1760,6 +1800,15 @@ def api_update_preferences(body: dict[str, Any]):
                 status_code=400,
             )
         updates[_THEME_SETTING_KEY] = theme_preference
+
+    if "account_reminder_days" in body:
+        reminder_days = body["account_reminder_days"]
+        if isinstance(reminder_days, bool) or reminder_days not in _VALID_REMINDER_DAYS:
+            return JSONResponse(
+                {"error": f"account_reminder_days must be one of {sorted(_VALID_REMINDER_DAYS)}"},
+                status_code=400,
+            )
+        updates[_REMINDER_SETTING_KEY] = str(reminder_days)
 
     if "base_currency" in body:
         base_currency = _normalize_currency_code(body.get("base_currency"))

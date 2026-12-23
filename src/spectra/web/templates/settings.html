@@ -121,6 +121,23 @@
         </div>
     </div>
 
+    <div class="settings-group" id="settings-reminders">
+        <h3>Reminders</h3>
+        <div class="settings-row">
+            <div class="settings-label">
+                Remind me to update an account
+                <small>The dashboard lists the accounts without a new statement for this long.</small>
+            </div>
+            <div class="settings-control-group">
+                <select class="settings-select" id="reminderDays" aria-label="Remind me to update an account" onchange="saveReminderDays(this)">
+                    <option value="0">Never</option>
+                    {% for days in (14, 30, 45, 60, 90) %}<option value="{{ days }}" {% if days == account_reminder_days %}selected{% endif %}>After {{ days }} days</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+    </div>
+
     <div class="settings-group" id="settings-login">
         <h3>Login</h3>
         <form class="settings-row" id="loginForm" onsubmit="saveLogin(event)">
@@ -366,6 +383,16 @@
 {% block scripts %}
 <script>
     let settingsCategories = [];
+
+    async function saveReminderDays(select) {
+        const res = await fetch('/api/settings/preferences', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ account_reminder_days: Number(select.value) }),
+        });
+        const data = await res.json();
+        showToast(res.ok ? 'Reminder saved' : data.error || 'Reminder was not saved', res.ok ? 'success' : 'error');
+    }
 
     async function loginRequest(path, method, body) {
         const res = await fetch(path, {

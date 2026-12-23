@@ -2861,3 +2861,6 @@ thead {
 .login-card .settings-input { width: 100%; max-width: none; box-sizing: border-box; }
 .login-error { min-height: 1.4em; margin: 0; color: var(--negative); font-size: 13px; }
 .sidebar { overflow-y: auto; }
+.reminders[hidden] { display: none; }
+.reminders .inline-banner { align-items: center; flex-wrap: wrap; }
+.reminder-actions { display: flex; gap: 8px; }

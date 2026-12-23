@@ -124,7 +124,12 @@ def _prepare(
                 enrichment_client=enrichment,
                 persist_fx_cache=persist_fx,
             )
+    statement_dates: dict[str, str] = {}
+    for row in parsed:
+        if row.account_id:
+            statement_dates[row.account_id] = max(row.date, statement_dates.get(row.account_id, ""))
     context = {
+        "statement_dates": statement_dates,
         "account_links": links,
         "import_format": (
             {"signature": statement_signature(content, suffix), "account_id": account_id}
@@ -301,6 +306,10 @@ async def create_review_job(
             ]
             if rows:
                 _store().create(prepared.import_batch_id, currency, rows, context)
+            elif context["statement_dates"]:
+                # Nothing to confirm, but the accounts are up to date.
+                with LedgerClient(settings) as ledger:
+                    ledger.mark_accounts_updated(context["statement_dates"])
             return prepared, rows
 
         def event(pct: int, step: str, **extra) -> str:

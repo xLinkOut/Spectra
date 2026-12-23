@@ -406,9 +406,12 @@
             item.account_id || fallback,
         ));
         if (pendingInspection.unidentified) {
-            const suggested = pendingInspection.suggested_account_id;
+            // A reminder link names the account it is about.
+            const requested = new URLSearchParams(location.search).get('account_id');
+            const isRequested = accounts.some(item => item.account_id === requested);
+            const suggested = isRequested ? requested : pendingInspection.suggested_account_id;
             choices.push(accountChoiceHtml('', 'Account',
-                suggested ? 'Last account used with this file layout. Check it if you have several accounts at the same bank.' : '',
+                suggested && !isRequested ? 'Last account used with this file layout. Check it if you have several accounts at the same bank.' : '',
                 suggested || fallback));
         }
         document.getElementById('accountPanelInfo').textContent =

@@ -2853,3 +2853,11 @@ thead {
 .joint-account { margin-top: 28px; }
 .joint-account details summary { padding: 14px 16px; cursor: pointer; font-size: 13px; }
 .joint-expected { width: 110px; text-align: right; }
+.sidebar-signout { display: block; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.login-page { display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+.login-card { width: min(340px, 100%); padding: 28px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-elevated); }
+.login-card h1 { margin: 0 0 20px; font-size: 24px; }
+.login-card form { display: grid; gap: 10px; }
+.login-card .settings-input { width: 100%; max-width: none; box-sizing: border-box; }
+.login-error { min-height: 1.4em; margin: 0; color: var(--negative); font-size: 13px; }
+.sidebar { overflow-y: auto; }

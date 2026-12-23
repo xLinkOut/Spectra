@@ -67,10 +67,24 @@ There are two ways to run Spectra:
 
 Spectra binds to `127.0.0.1` by default and uses local categorization. Docker Compose also binds
 to loopback by default. Set `SPECTRA_HOST=0.0.0.0` only when you intend to expose the service on
-your network; the web app has no authentication, so do not expose it to an untrusted network.
+your network, and turn on the login first.
 
 Spectra answers only to `localhost`, IP addresses, and the names listed in `SPECTRA_ALLOWED_HOSTS`.
 Set it when you use a domain name, for example `SPECTRA_ALLOWED_HOSTS=spectra.home.example`.
+
+#### Optional login
+
+Set a password in **Settings → Login** to protect the web app; without one, anyone who can reach
+the page can read your data. Use HTTPS (for example through a reverse proxy) when you open Spectra
+from other devices, because plain HTTP does not hide the password on the network. If you forget the
+password, turn the login off from the machine that runs Spectra:
+
+```bash
+docker compose exec gateway python -m spectra --reset-login
+```
+
+With native Python, run `uv run spectra --reset-login` while Spectra is running. The login covers the
+web app, not the internal services or the files in `data/`.
 
 ### Option 1: Run with Docker
 

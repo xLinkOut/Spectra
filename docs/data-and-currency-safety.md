@@ -84,8 +84,8 @@ SQLite-aware backup utility.
 
 Native runs bind to `127.0.0.1` unless `--host` is supplied. Docker Compose maps the port to
 `127.0.0.1` by default. Set `SPECTRA_HOST` explicitly to a host interface when remote access is
-intended. The application has no authentication, so a non-loopback bind exposes financial pages
-to clients that can reach that interface.
+intended. Turn on the login in Settings first: without it, a non-loopback bind exposes financial
+pages to clients that can reach that interface.
 
 Routine parser and AI logs omit account/routing details, amounts, prompts, and model responses.
 Uploaded statements are staged in temporary storage during processing and removed when the

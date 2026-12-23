@@ -24,7 +24,7 @@ from spectra.accounts import (
 )
 from spectra.ai import CategorisedTransaction
 from spectra.config import load_settings
-from spectra.import_service import parse_file, prepare_import
+from spectra.import_service import STATEMENT_SUFFIXES, parse_file, prepare_import
 from spectra.dashboard import refresh_dashboard
 from spectra.request_guard import install_request_guard
 from spectra.sheets import SheetsClient
@@ -57,8 +57,8 @@ def _preview_transaction(
 
 def _validate_file(filename: str, content: bytes, max_bytes: int) -> str:
     suffix = Path(filename or "statement.csv").suffix.lower()
-    if suffix not in {".csv", ".pdf", ".ofx"}:
-        raise HTTPException(status_code=400, detail="Upload one of CSV, PDF, or OFX files")
+    if suffix not in STATEMENT_SUFFIXES:
+        raise HTTPException(status_code=400, detail="Upload one of CSV, XLSX, PDF, or OFX files")
     if len(content) > max_bytes:
         raise HTTPException(status_code=413, detail="Upload exceeds the configured size limit")
     if not content:

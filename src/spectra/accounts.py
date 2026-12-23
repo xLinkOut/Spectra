@@ -56,6 +56,14 @@ def find_account(accounts: list[dict[str, Any]], reference: str) -> dict[str, An
 
 def statement_signature(content: bytes, suffix: str) -> str:
     """Identify a statement layout without keeping any of its data."""
+    if suffix == ".xlsx":
+        from spectra.xlsx_parser import xlsx_layout
+
+        try:
+            layout = xlsx_layout(content)
+        except ValueError:
+            return ""
+        return "xlsx-" + hashlib.sha256(layout.encode("utf-8")).hexdigest()[:20]
     if suffix != ".csv":
         return suffix.lstrip(".")
     try:

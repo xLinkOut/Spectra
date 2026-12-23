@@ -27,6 +27,7 @@ from spectra.auto_backup import (
 from spectra.accounts import ACCOUNT_TYPES
 from spectra.ai import CategorisedTransaction
 from spectra.config import Settings, load_settings
+from spectra.import_service import STATEMENT_SUFFIXES
 from spectra.cycles import (
     CYCLE_MODE_FIXED,
     DEFAULT_CYCLE_RULE,
@@ -435,7 +436,7 @@ def _build_setup_status(settings: Settings, db: LedgerClient) -> dict[str, Any]:
             "status": "ready" if can_start_import else "blocked",
             "required": True,
             "detail": (
-                "Upload a CSV, PDF, or OFX export."
+                "Upload a CSV, XLSX, PDF, or OFX export."
                 if can_start_import
                 else "Complete the required steps above first."
             ),
@@ -2224,8 +2225,8 @@ async def api_upload(
 
     settings = load_settings()
     suffix = Path(file.filename or "upload.csv").suffix.lower()
-    if suffix not in {".csv", ".pdf", ".ofx"}:
-        return JSONResponse({"error": "Upload one of CSV, PDF, or OFX files."}, status_code=400)
+    if suffix not in STATEMENT_SUFFIXES:
+        return JSONResponse({"error": "Upload one of CSV, XLSX, PDF, or OFX files."}, status_code=400)
     content = await file.read(settings.max_upload_bytes + 1)
     if len(content) > settings.max_upload_bytes:
         return JSONResponse({"error": "Upload exceeds the configured size limit."}, status_code=413)

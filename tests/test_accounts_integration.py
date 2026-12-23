@@ -125,3 +125,28 @@ def test_card_statement_completes_a_marked_transfer(service_stack: LocalServiceS
         assert debit["transfer_account_id"] == ""
         balances = {row["account_id"]: row["computed_balance"] for row in client.get("/api/accounts").json()["accounts"]}
         assert balances == {ids["checking"]: "-850.00", ids["credit_card"]: "0.00"}
+
+
+def test_an_excel_statement_repeats_its_csv(service_stack: LocalServiceStack) -> None:  # noqa: F811
+    from tests.test_xlsx_parser import _book
+
+    book = _book([
+        ["Data", "Descrizione", "Importo"],
+        [date(2026, 12, 1), "CANONE MENSILE", -2], [date(2026, 12, 3), "ESSELUNGA MILANO", -30],
+        [date(2026, 12, 4), "FARMACIA", -9.5],
+    ])
+    excel = {"file": ("Movimenti.XLSX", book, "application/octet-stream")}
+    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as client:
+        client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
+        account = client.post("/api/accounts", json={"name": "Hype"}).json()["account"]["account_id"]
+        staged = _events(client.post("/api/upload", files=_file(STATEMENT), data={"account_id": account}).text)[-1]
+        client.post("/api/confirm", json={"job_id": staged["job_id"], "transactions": staged["transactions"]})
+
+        assert client.post("/api/upload/inspect", files=excel).json()["transactions"] == 3
+        staged = _events(client.post("/api/upload", files=excel, data={"account_id": account}).text)[-1]
+        assert [row["amount"] for row in staged["transactions"]] == [-9.5]
+        client.post("/api/confirm", json={"job_id": staged["job_id"], "transactions": staged["transactions"]})
+        assert client.get("/api/transactions").json()["total"] == 3
+        assert client.post("/api/upload/inspect", files=excel).json()["suggested_account_id"] == account
+        old = {"file": ("old.xls", b"x", "application/vnd.ms-excel")}
+        assert client.post("/api/upload", files=old).status_code == 400

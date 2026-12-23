@@ -55,11 +55,11 @@ _AMOUNT_ALIASES = {
     "net amount",
 }
 _CREDIT_ALIASES = {
-    "accredito", "credit", "entrate", "income", "in", "avere",
+    "accredito", "accrediti", "credit", "entrate", "income", "in", "avere",
     "entrata", "versamento",
 }
 _DEBIT_ALIASES = {
-    "addebito", "debit", "uscite", "expense", "out", "dare",
+    "addebito", "addebiti", "debit", "uscite", "expense", "out", "dare",
     "uscita", "prelievo", "pagamento",
 }
 _CURRENCY_ALIASES = {
@@ -340,8 +340,18 @@ def _map_columns(headers: list[str]) -> dict[str, int]:
     return mapping
 
 
+def _has_statement_columns(col: dict[str, int]) -> bool:
+    return "date" in col and "description" in col and not {"amount", "credit", "debit"}.isdisjoint(col)
+
+
 def _locate_header_row(rows: list[list[str]]) -> tuple[int, list[str], list[list[str]], dict[str, int]]:
     """Find the most likely header row and return headers, data rows, and mapped columns."""
+    # A complete header wins over earlier lines such as "Data export | Conto corrente".
+    for i, row in enumerate(rows):
+        col_candidate = _map_columns(row)
+        if _has_statement_columns(col_candidate):
+            return i, row, rows[i + 1 :], col_candidate
+
     for i, row in enumerate(rows):
         col_candidate = _map_columns(row)
         if "date" in col_candidate and (
@@ -357,7 +367,7 @@ def _locate_header_row(rows: list[list[str]]) -> tuple[int, list[str], list[list
             headers = row
             return i, headers, rows[i + 1 :], _map_columns(headers)
 
-    raise ValueError("CSV file is empty or does not contain a usable header row.")
+    raise ValueError("The file is empty or does not contain a usable header row.")
 
 
 def _clean_cell_text(value: str) -> str:
@@ -561,7 +571,11 @@ def parse_csv(
     logger.info("Detected CSV delimiter: %r", delimiter)
 
     reader = csv.reader(io.StringIO(raw), delimiter=delimiter)
-    rows = list(reader)
+    return parse_rows(list(reader), currency)
+
+
+def parse_rows(rows: list[list[str]], currency: str = "EUR") -> list[ParsedTransaction]:
+    """Turn the rows of a statement, header included, into transactions."""
     if not rows:
         return []
 
@@ -573,16 +587,16 @@ def parse_csv(
 
     if "date" not in col:
         raise ValueError(
-            f"Cannot find date column in CSV headers: {headers}\n"
-            "Please check that your CSV has a date column."
+            f"Cannot find date column in headers: {headers}\n"
+            "Please check that your file has a date column."
         )
     if "description" not in col:
         raise ValueError(
-            f"Cannot find description column in CSV headers: {headers}"
+            f"Cannot find description column in headers: {headers}"
         )
     if "amount" not in col and ("credit" not in col and "debit" not in col):
         raise ValueError(
-            f"Cannot find amount column in CSV headers: {headers}"
+            f"Cannot find amount column in headers: {headers}"
         )
 
     names = [_normalize_header_name(header) for header in headers]
@@ -701,7 +715,7 @@ def parse_csv(
                 )
             )
         except (ValueError, IndexError):
-            logger.warning("Skipping malformed CSV row %d", row_num)
+            logger.warning("Skipping malformed row %d", row_num)
             skipped += 1
 
     logger.info(

@@ -693,7 +693,7 @@ def _build_summary_insights(
                         "href": "/budget",
                     }
                 )
-            elif projected_total > total_budget * 0.9:
+            elif projected_total > total_budget * Decimal("0.9"):
                 insights.append(
                     {
                         "type": "budget_watch",
@@ -891,7 +891,7 @@ def page_accounts(request: Request):
 
 
 @app.get("/api/summary")
-def api_summary(scope: str = Query("cycle")):
+def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
     """Return dashboard-level stats."""
     scope = (scope or "cycle").strip().lower()
     if scope not in _VALID_SUMMARY_SCOPES:
@@ -922,14 +922,15 @@ def api_summary(scope: str = Query("cycle")):
 
     with _get_db() as db:
         base_currency = _resolve_base_currency(load_settings(), db)
-        rows = db.read_model("summary_rows", currency=base_currency)
+        rows = db.read_model("summary_rows", currency=base_currency, account_id=account_id)
         non_base_currency_count = int(db.read_model(
             "summary_non_base_count", start=period_start.isoformat(),
-            end=period_end.isoformat(), currency=base_currency,
+            end=period_end.isoformat(), currency=base_currency, account_id=account_id,
         ))
-        budget_limits = db.get_budget_limits_exact(base_currency)
-        needs_review_count = db.count_review_queue()
-        confirmed_internal_transfers_count = db.count_confirmed_transfer_groups()
+        # Limits cover all accounts, so one account cannot be judged against them.
+        budget_limits = {} if account_id else db.get_budget_limits_exact(base_currency)
+        needs_review_count = db.count_review_queue(account_id)
+        confirmed_internal_transfers_count = db.count_confirmed_transfer_groups(account_id)
 
     rows = [
         (tx_date, merchant, as_decimal(amount), category)
@@ -1232,6 +1233,7 @@ def api_review(
     reason: str = Query(""),
     transfer_status: str = Query(""),
     import_batch_id: str = Query(""),
+    account_id: str = Query(""),
 ):
     """Return review-queue items ordered by newest first."""
     with _get_db() as db:
@@ -1241,6 +1243,7 @@ def api_review(
             reason=reason,
             transfer_status=transfer_status,
             import_batch_id=import_batch_id,
+            account_id=account_id,
         )
 
 
@@ -1249,6 +1252,7 @@ def api_export_review(
     reason: str = Query(""),
     transfer_status: str = Query(""),
     import_batch_id: str = Query(""),
+    account_id: str = Query(""),
 ):
     """Download the current review queue as CSV."""
     with _get_db() as db:
@@ -1256,6 +1260,7 @@ def api_export_review(
             reason=reason,
             transfer_status=transfer_status,
             import_batch_id=import_batch_id,
+            account_id=account_id,
         )
 
     csv_text = _transactions_to_csv(rows)
@@ -1943,7 +1948,7 @@ def page_trends(request: Request):
 
 
 @app.get("/api/budget")
-def api_budget():
+def api_budget(account_id: str = Query("")):
     """Return per-category budget status for the current month."""
     preferences = _load_app_preferences()
     current_cycle = _build_cycle_payload(preferences["cycle_rule"])
@@ -1953,7 +1958,7 @@ def api_budget():
         # All expense rows for the current financial cycle
         rows = db.read_model(
             "budget_expense_rows", start=current_cycle["start"],
-            end=current_cycle["end"], currency=base_currency,
+            end=current_cycle["end"], currency=base_currency, account_id=account_id,
         )
         spent_totals: dict[str, Decimal] = {}
         for category, amount_text, legacy_amount in rows:
@@ -1962,7 +1967,7 @@ def api_budget():
             )
         non_base_currency_count = int(db.read_model(
             "currency_count", start=current_cycle["start"], end=current_cycle["end"],
-            currency=base_currency,
+            currency=base_currency, account_id=account_id,
         ))
 
         limits = db.get_budget_limits(base_currency)
@@ -1970,7 +1975,7 @@ def api_budget():
         non_base_budget_count = db.count_non_base_budget_limits(base_currency)
 
         # All-time categories so we can show unspent ones too
-        all_cats = db.read_model("budget_categories", currency=base_currency)
+        all_cats = db.read_model("budget_categories", currency=base_currency, account_id=account_id)
 
     spent_by_cat: dict[str, Decimal] = spent_totals
     categories = sorted(set(all_cats) | set(limits.keys()))
@@ -2045,7 +2050,7 @@ def api_update_budget(category: str, body: dict[str, Any]):
 
 
 @app.get("/api/trends")
-def api_trends():
+def api_trends(account_id: str = Query("")):
     """Return year-over-year financial data for the Trends page."""
     from collections import defaultdict
 
@@ -2054,9 +2059,9 @@ def api_trends():
 
     with _get_db() as db:
         base_currency = _resolve_base_currency(load_settings(), db)
-        rows = db.read_model("trend_rows", currency=base_currency)
+        rows = db.read_model("trend_rows", currency=base_currency, account_id=account_id)
         non_base_currency_count = int(db.read_model(
-            "all_time_currency_count", currency=base_currency,
+            "all_time_currency_count", currency=base_currency, account_id=account_id,
         ))
 
     if not rows:
@@ -2136,7 +2141,7 @@ def api_trends():
 
 
 @app.get("/api/subscriptions")
-def api_subscriptions():
+def api_subscriptions(account_id: str = Query("")):
     """Return recurring subscriptions with monthly and annual projections."""
     from collections import defaultdict
     from datetime import date, timedelta
@@ -2147,9 +2152,9 @@ def api_subscriptions():
 
     with _get_db() as db:
         base_currency = _resolve_base_currency(load_settings(), db)
-        rows = db.read_model("subscription_rows", currency=base_currency)
+        rows = db.read_model("subscription_rows", currency=base_currency, account_id=account_id)
         non_base_currency_count = int(db.read_model(
-            "all_time_currency_count", currency=base_currency,
+            "all_time_currency_count", currency=base_currency, account_id=account_id,
         ))
 
     buckets: dict[str, dict[str, Any]] = defaultdict(

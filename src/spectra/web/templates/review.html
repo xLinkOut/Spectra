@@ -14,54 +14,46 @@
     </div>
 </div>
 
-<div class="cards review-summary-cards">
-    <div class="card">
-        <div class="card-label">{{ _("Review Items") }}</div>
-        <div class="card-value warning" id="reviewTotalCount">—</div>
-    </div>
-    <div class="card">
-        <div class="card-label">{{ _("Transfer Suggestions") }}</div>
-        <div class="card-value neutral" id="reviewTransferCount">—</div>
-    </div>
-    <div class="card">
-        <div class="card-label">{{ _("Current Batch") }}</div>
-        <div class="card-value" id="reviewBatchCount">—</div>
-    </div>
+<div class="dashboard-controls account-filter">
+    <label class="dashboard-controls-label" for="pageAccount">{{ _("Account") }}</label>
+    <select id="pageAccount" class="settings-select"><option value="">{{ _("All accounts") }}</option></select>
 </div>
 
-<div class="table-container">
-    <div class="table-toolbar">
-        <select id="reasonFilter">
-            <option value="">{{ _("Any reason") }}</option>
-            <option value="low_confidence_category">{{ _("Low confidence") }}</option>
-            <option value="ambiguous_merchant">{{ _("Ambiguous merchant") }}</option>
-            <option value="transfer_candidate">{{ _("Transfer candidate") }}</option>
-        </select>
-        <select id="transferStatusFilter">
-            <option value="">{{ _("Any transfer state") }}</option>
-            <option value="suggested">{{ _("Suggested") }}</option>
-            <option value="confirmed">{{ _("Confirmed") }}</option>
-            <option value="dismissed">{{ _("Dismissed") }}</option>
-        </select>
-        <span class="account-filter"><select id="pageAccount" aria-label="{{ _("Account") }}"><option value="">{{ _("All accounts") }}</option></select></span>
-        <input type="text" id="batchFilter" placeholder="{{ _("Import batch...") }}" style="max-width: 220px;">
-        <button class="btn btn-secondary btn-sm" type="button" onclick="resetReviewFilters()">{{ _("Reset filters") }}</button>
-    </div>
-    <div class="results-summary">
-        <div class="results-summary-badges">
-            <span class="settings-badge local" id="reviewCountBadge">{{ _("Loading…") }}</span>
-            <span class="settings-badge" id="reviewFilterBadge">{{ _("No filters") }}</span>
+<section class="table-container review-section" id="transfers" hidden>
+    <div class="review-section-head">
+        <div>
+            <h2>{{ _("Transfer Suggestions") }} <span class="settings-badge" id="transferCount"></span></h2>
+            <p class="table-cell-muted">{{ _("Money moved between your own accounts. It is left out of spending and income until you decide.") }}</p>
         </div>
-        <div class="table-cell-muted" id="reviewSummaryText">{{ _("Loading review queue…") }}</div>
+        <button class="btn btn-primary btn-sm" id="confirmSelected" type="button" onclick="confirmSelectedTransfers()"></button>
     </div>
-    <div id="reviewList" class="review-list">
+    <div id="transferList"></div>
+</section>
+
+<section class="table-container review-section">
+    <div class="review-section-head">
+        <div>
+            <h2>{{ _("Categories to check") }} <span class="settings-badge" id="reviewCount"></span></h2>
+            <p class="table-cell-muted">{{ _("Save a row to accept its category. Select several rows to save them together.") }}</p>
+        </div>
+        <div class="review-section-actions">
+            <select id="reasonFilter" class="settings-select" aria-label="{{ _("Reason") }}">
+                <option value="">{{ _("Any reason") }}</option>
+                <option value="low_confidence_category">{{ _("Low confidence") }}</option>
+                <option value="ambiguous_merchant">{{ _("Ambiguous merchant") }}</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" id="selectAllReview" type="button" onclick="toggleAllReview()"></button>
+            <button class="btn btn-primary btn-sm" id="saveSelected" type="button" onclick="saveSelectedReview()"></button>
+        </div>
+    </div>
+    <div id="reviewList">
         <div class="empty-state">
             <div class="icon" aria-hidden="true"><span class="loading-indicator"></span></div>
             <h3>{{ _("Loading…") }}</h3>
         </div>
     </div>
     <div class="pagination" id="reviewPagination"></div>
-</div>
+</section>
 {% endblock %}
 
 {% block scripts %}
@@ -87,220 +79,204 @@
             .join('');
     }
 
-    function filterCount(filters) {
-        let count = 0;
-        if (filters.reason) count += 1;
-        if (filters.transferStatus) count += 1;
-        if (filters.accountId) count += 1;
-        if (filters.batch) count += 1;
-        return count;
-    }
-
-    function currentFilters() {
-        return {
-            reason: document.getElementById('reasonFilter').value,
-            transferStatus: document.getElementById('transferStatusFilter').value,
-            batch: document.getElementById('batchFilter').value.trim(),
-            accountId: document.getElementById('pageAccount').value,
-        };
-    }
-
-    function buildReviewParams(includePagination = true) {
-        const filters = currentFilters();
+    function reviewParams() {
         const params = new URLSearchParams();
-        if (includePagination) {
-            params.set('page', String(reviewPage));
-            params.set('per_page', '50');
-        }
-        if (filters.reason) params.set('reason', filters.reason);
-        if (filters.transferStatus) params.set('transfer_status', filters.transferStatus);
-        if (filters.batch) params.set('import_batch_id', filters.batch);
-        if (filters.accountId) params.set('account_id', filters.accountId);
+        const reason = document.getElementById('reasonFilter').value;
+        const account = document.getElementById('pageAccount').value;
+        if (reason) params.set('reason', reason);
+        if (account) params.set('account_id', account);
         return params;
     }
 
-    function resetReviewFilters() {
-        document.getElementById('reasonFilter').value = '';
-        document.getElementById('transferStatusFilter').value = '';
-        document.getElementById('batchFilter').value = '';
-        document.getElementById('pageAccount').value = '';
-        history.replaceState(null, '', location.pathname);
-        loadReview(1);
-    }
-
-    function updateSummary(data, filters) {
-        const total = Number(data.total || 0);
-        const countBadge = document.getElementById('reviewCountBadge');
-        const filterBadge = document.getElementById('reviewFilterBadge');
-        const summaryText = document.getElementById('reviewSummaryText');
-        if (!countBadge || !filterBadge || !summaryText) {
-            return;
-        }
-
-        countBadge.textContent = (total === 1 ? {{ _js("1 item") }} : {{ _js("{n} items", n="total") }});
-        const count = filterCount(filters);
-        filterBadge.textContent = count ? (count === 1 ? {{ _js("1 filter active") }} : {{ _js("{n} filters active", n="count") }}) : {{ _js("No filters") }};
-        summaryText.textContent = total
-            ? {{ _js("Triage items newest-first. Confirm transfer pairs or fix categories and merchants in one place.") }}
-            : {{ _js("No review items are currently pending.") }};
-
-        const batchCount = new Set((data.items || []).map(item => item.import_batch_id).filter(Boolean)).size;
-        document.getElementById('reviewBatchCount').textContent = batchCount.toLocaleString(UI_LOCALE);
-        document.getElementById('reviewTotalCount').textContent = total.toLocaleString(UI_LOCALE);
-        const transferCount = (data.items || []).filter(item => item.transfer_status === 'suggested').length;
-        document.getElementById('reviewTransferCount').textContent = transferCount.toLocaleString(UI_LOCALE);
-    }
-
-    function renderSuggestions(item, index) {
-        const suggestions = Array.isArray(item.category_suggestions) ? item.category_suggestions.slice(0, 3) : [];
-        if (!suggestions.length) {
-            return '';
-        }
-        return `<div class="review-suggestions">
-            ${suggestions.map(suggestion => `
-                <button class="btn btn-secondary btn-sm review-suggestion" type="button" onclick="applySuggestion(${index}, ${jsArg(String(suggestion.category))})">
-                    ${escapeHtml(labelOf(suggestion.category))}${suggestion.score != null ? ` · ${Math.round(Number(suggestion.score) * 100)}%` : ''}
-                </button>
-            `).join('')}
-        </div>`;
-    }
-
-    function formatReviewAmount(item) {
-        if (item.currency) return formatCurrency(item.amount, item.currency);
-        return `${escapeHtml(item.amount_decimal ?? String(item.amount))} · {{ _("unknown currency") }}`;
-    }
-
-    function renderReviewItems(items) {
-        const container = document.getElementById('reviewList');
-        if (!items.length) {
-            container.innerHTML = `
-                <div class="empty-state">
-                    <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg></div>
-                    <h3>{{ _("All caught up") }}</h3>
-                    <p>{{ _("No items currently need review.") }}</p>
-                    <a href="/transactions" class="btn btn-primary" style="margin-top:16px;">{{ _("Open Transactions") }}</a>
-                </div>`;
-            return;
-        }
-
-        container.innerHTML = items.map((item, index) => `
-            <article class="review-item">
-                <div class="review-item-head">
-                    <div>
-                        <div class="review-title">${escapeHtml(item.merchant)}</div>
-                        <div class="review-meta">
-                            <span class="settings-badge ${item.needs_review ? 'warning' : ''}">${escapeHtml(labelOf(item.review_reason || 'review'))}</span>
-                            ${item.transfer_status && item.transfer_status !== 'none' ? `<span class="settings-badge">${escapeHtml(labelOf(item.transfer_status))}</span>` : ''}
-                            ${item.classification_source ? `<span class="settings-badge local">${escapeHtml(labelOf(item.classification_source))}</span>` : ''}
-                            ${item.account_name ? `<span class="settings-badge">${escapeHtml(item.account_name)}</span>` : ''}
-                            ${item.import_batch_id ? `<span class="settings-badge">${escapeHtml(item.import_batch_id)}</span>` : ''}
-                        </div>
-                    </div>
-                    <div class="review-amount ${item.amount < 0 ? 'expense' : 'income'}">${formatReviewAmount(item)}</div>
-                </div>
-                <div class="review-grid">
-                    <label class="review-field">
-                        <span>{{ _("Merchant") }}</span>
-                        <input class="settings-input" value="${escapeHtml(item.merchant)}" data-review-merchant="${index}">
-                    </label>
-                    <label class="review-field">
-                        <span>{{ _("Category") }}</span>
-                        <select class="settings-select" data-review-category="${index}">
-                            ${categoryOptionsHtml(item.category)}
-                        </select>
-                    </label>
-                    <label class="review-field">
-                        <span>{{ _("Learn") }}</span>
-                        <div class="review-toggle">
-                            <input type="checkbox" ${item.apply_to_future === false ? '' : 'checked'} data-review-learn="${index}">
-                            <span>{{ _("Apply to future") }}</span>
-                        </div>
-                    </label>
-                </div>
-                ${renderSuggestions(item, index)}
-                <div class="table-cell-muted review-description">${escapeHtml(item.original_description || '')}</div>
-                <div class="review-actions">
-                    <button class="btn btn-primary btn-sm" type="button" onclick="saveReview(${index}, true)">{{ _("Save review") }}</button>
-                    <button class="btn btn-secondary btn-sm" type="button" onclick="saveReview(${index}, false)">{{ _("Mark reviewed") }}</button>
-                    ${item.transfer_status === 'suggested' && item.transfer_group_id ? `
-                        <button class="btn btn-success btn-sm" type="button" onclick="confirmTransfer(${jsArg(item.transfer_group_id)})">{{ _("Confirm transfer") }}</button>
-                        <button class="btn btn-secondary btn-sm" type="button" onclick="dismissTransfer(${jsArg(item.transfer_group_id)})">{{ _("Dismiss transfer") }}</button>
-                    ` : ''}
-                </div>
-            </article>
-        `).join('');
-    }
-
-    function getRowValue(index, selector) {
-        const el = document.querySelector(`[${selector}="${index}"]`);
-        return el;
-    }
-
-    function applySuggestion(index, category) {
-        const select = document.querySelector(`[data-review-category="${index}"]`);
-        if (select) {
-            select.value = category;
-        }
-    }
-
-    async function saveReview(index, applyToFuture = true) {
-        const merchant = document.querySelector(`[data-review-merchant="${index}"]`)?.value?.trim() || '';
-        const category = document.querySelector(`[data-review-category="${index}"]`)?.value?.trim() || '';
-        const learn = document.querySelector(`[data-review-learn="${index}"]`)?.checked ?? applyToFuture;
-        const item = lastItems[index];
-        if (!item) {
-            return;
-        }
-
-        const body = {
-            merchant: merchant || item.merchant,
-            category: category || item.category,
-            apply_to_future: learn,
-            mark_reviewed: true,
-        };
-
-        const res = await fetch(`/api/review/${encodeURIComponent(item.id)}`, {
-            method: 'PATCH',
+    async function postJson(url, method, body) {
+        const res = await fetch(url, {
+            method,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
         });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-            showToast(data.error || {{ _js("Review update failed") }}, 'error');
-            return;
-        }
-        showToast({{ _js("Review saved") }});
-        loadReview(reviewPage);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || {{ _js("Review update failed") }});
+        return data;
     }
 
-    async function confirmTransfer(groupId) {
-        const res = await fetch('/api/transfers/confirm', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ transfer_group_id: groupId, action: 'confirm' }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-            showToast(data.error || {{ _js("Transfer confirmation failed") }}, 'error');
-            return;
+    // ── Suggested transfers ──
+
+    async function loadTransfers() {
+        const res = await fetch(`/api/transfers/suggested?account_id=${selectedAccount()}`);
+        const { items = [] } = await res.json();
+        document.getElementById('transfers').hidden = !items.length;
+        document.getElementById('transferCount').textContent = items.length.toLocaleString(UI_LOCALE);
+        document.getElementById('transferList').innerHTML = items.map(transferRowHtml).join('');
+        updateTransferButton();
+        return items.length;
+    }
+
+    function transferRowHtml(item) {
+        const unknown = {{ _js("Account unknown") }};
+        const description = side => side ? `${formatSpectraDate(side.date)} · ${side.original_description || side.merchant}` : '';
+        const route = `${item.from?.account_name || unknown} → ${item.to?.account_name || unknown}`;
+        const amount = item.currency ? formatCurrency(item.amount, item.currency) : String(item.amount);
+        return `<div class="review-row transfer-row">
+            <input type="checkbox" class="transfer-check" value="${escapeHtml(item.transfer_group_id)}" checked
+                aria-label="${escapeHtml(`${route}, ${amount}`)}" onchange="updateTransferButton()">
+            <div class="review-row-text">
+                <strong>${escapeHtml(route)}</strong>
+                ${[item.from, item.to].filter(Boolean).map(side => `<div class="table-cell-muted">${escapeHtml(description(side))}</div>`).join('')}
+            </div>
+            <div class="review-amount">${escapeHtml(amount)}</div>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="dismissTransfer(${jsArg(item.transfer_group_id)})">{{ _("Not a transfer") }}</button>
+        </div>`;
+    }
+
+    function selectedTransfers() {
+        return Array.from(document.querySelectorAll('.transfer-check:checked'), check => check.value);
+    }
+
+    function updateTransferButton() {
+        const count = selectedTransfers().length;
+        const button = document.getElementById('confirmSelected');
+        button.disabled = !count;
+        button.textContent = {{ _js("Confirm selected ({n})", n="count") }};
+    }
+
+    async function confirmSelectedTransfers() {
+        const button = document.getElementById('confirmSelected');
+        button.disabled = true;
+        try {
+            const data = await postJson('/api/transfers/confirm-many', 'POST', { transfer_group_ids: selectedTransfers() });
+            showToast({{ _js("Transfers confirmed: {n}", n="data.confirmed") }});
+        } catch (err) {
+            showToast(err.message, 'error');
         }
-        showToast({{ _js("Transfer confirmed") }});
-        loadReview(reviewPage);
+        loadAll(reviewPage);
     }
 
     async function dismissTransfer(groupId) {
-        const res = await fetch('/api/transfers/confirm', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ transfer_group_id: groupId, action: 'dismiss' }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-            showToast(data.error || {{ _js("Transfer dismissal failed") }}, 'error');
+        try {
+            await postJson('/api/transfers/confirm', 'POST', { transfer_group_id: groupId, action: 'dismiss' });
+            showToast({{ _js("Transfer dismissed") }});
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+        loadAll(reviewPage);
+    }
+
+    // ── Categories ──
+
+    function renderSuggestions(item, index) {
+        const suggestions = Array.isArray(item.category_suggestions) ? item.category_suggestions.slice(0, 3) : [];
+        return suggestions.map(suggestion => `
+            <button class="btn btn-secondary btn-sm review-suggestion" type="button" onclick="applySuggestion(${index}, ${jsArg(String(suggestion.category))})">
+                ${escapeHtml(labelOf(suggestion.category))}${suggestion.score != null ? ` · ${Math.round(Number(suggestion.score) * 100)}%` : ''}
+            </button>`).join('');
+    }
+
+    function formatReviewAmount(item) {
+        if (item.currency) return escapeHtml(formatCurrency(item.amount, item.currency));
+        return `${escapeHtml(item.amount_decimal ?? String(item.amount))} · {{ _("unknown currency") }}`;
+    }
+
+    function reviewRowHtml(item, index) {
+        const details = [formatSpectraDate(item.date), item.account_name, item.original_description].filter(Boolean).join(' · ');
+        const suggestions = renderSuggestions(item, index);
+        return `<article class="review-row" data-index="${index}">
+            <input type="checkbox" class="review-check" aria-label="{{ _("Select {name}", name="${escapeHtml(item.merchant)}") }}" onchange="updateReviewButtons()">
+            <div class="review-row-text">
+                <strong>${escapeHtml(item.merchant)}</strong>
+                <span class="settings-badge warning tx-meta-badge">${escapeHtml(labelOf(item.review_reason || 'review'))}</span>
+                <div class="table-cell-muted">${escapeHtml(details)}</div>
+                <details class="review-more">
+                    <summary>{{ _("Rename or do not learn") }}</summary>
+                    <input class="settings-input review-merchant" value="${escapeHtml(item.merchant)}" aria-label="{{ _("Merchant") }}">
+                    <label class="review-toggle"><input type="checkbox" class="review-learn" checked> {{ _("Apply to future") }}</label>
+                </details>
+            </div>
+            <div class="review-row-category">
+                <select class="settings-select review-category" aria-label="{{ _("Category") }}" onchange="updateReviewButtons()">${categoryOptionsHtml(item.category)}</select>
+                ${suggestions ? `<div class="review-suggestions">${suggestions}</div>` : ''}
+            </div>
+            <div class="review-amount">${formatReviewAmount(item)}</div>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="saveReviewRows([${index}])">{{ _("Save review") }}</button>
+        </article>`;
+    }
+
+    function renderReviewItems(items, transferCount) {
+        const container = document.getElementById('reviewList');
+        if (items.length) {
+            container.innerHTML = items.map(reviewRowHtml).join('');
             return;
         }
-        showToast({{ _js("Transfer dismissed") }});
-        loadReview(reviewPage);
+        container.innerHTML = `
+            <div class="empty-state">
+                <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg></div>
+                <h3>${transferCount ? {{ _js("No categories to check") }} : {{ _js("All caught up") }}}</h3>
+                ${transferCount ? '' : '<p>{{ _("No items currently need review.") }}</p>'}
+            </div>`;
+    }
+
+    function reviewRow(index) {
+        return document.querySelector(`.review-row[data-index="${index}"]`);
+    }
+
+    function applySuggestion(index, category) {
+        reviewRow(index).querySelector('.review-category').value = category;
+        updateReviewButtons();
+    }
+
+    // A row without a category has nothing to accept.
+    function selectableRows() {
+        return Array.from(document.querySelectorAll('.review-row[data-index]'))
+            .filter(row => row.querySelector('.review-category').value !== 'Uncategorized');
+    }
+
+    function updateReviewButtons() {
+        const selectable = selectableRows();
+        document.querySelectorAll('.review-row[data-index]').forEach(row => {
+            const check = row.querySelector('.review-check');
+            check.disabled = !selectable.includes(row);
+            if (check.disabled) check.checked = false;
+        });
+        const checked = document.querySelectorAll('.review-check:checked').length;
+        const save = document.getElementById('saveSelected');
+        const all = document.getElementById('selectAllReview');
+        save.hidden = all.hidden = !lastItems.length;
+        save.disabled = !checked;
+        save.textContent = {{ _js("Save selected ({n})", n="checked") }};
+        all.disabled = !selectable.length;
+        all.textContent = checked && checked === selectable.length ? {{ _js("Clear selection") }} : {{ _js("Select all visible") }};
+    }
+
+    function toggleAllReview() {
+        const checks = selectableRows().map(row => row.querySelector('.review-check'));
+        const select = checks.some(check => !check.checked);
+        checks.forEach(check => { check.checked = select; });
+        updateReviewButtons();
+    }
+
+    function saveSelectedReview() {
+        saveReviewRows(Array.from(document.querySelectorAll('.review-check:checked'), check => Number(check.closest('.review-row').dataset.index)));
+    }
+
+    async function saveReviewRows(indexes) {
+        document.getElementById('saveSelected').disabled = true;
+        let saved = 0;
+        try {
+            for (const index of indexes) {
+                const item = lastItems[index];
+                const row = reviewRow(index);
+                await postJson(`/api/review/${encodeURIComponent(item.id)}`, 'PATCH', {
+                    merchant: row.querySelector('.review-merchant').value.trim() || item.merchant,
+                    category: row.querySelector('.review-category').value,
+                    apply_to_future: row.querySelector('.review-learn').checked,
+                    mark_reviewed: true,
+                });
+                saved += 1;
+            }
+            showToast(saved === 1 ? {{ _js("Review saved") }} : {{ _js("Rows saved: {n}", n="saved") }});
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+        loadAll(reviewPage);
     }
 
     function renderPagination(page, total) {
@@ -309,39 +285,38 @@
             container.innerHTML = '';
             return;
         }
-        let html = `<button ${page <= 1 ? 'disabled' : ''} onclick="loadReview(${page - 1})">← {{ _("Prev") }}</button>`;
+        let html = `<button ${page <= 1 ? 'disabled' : ''} onclick="loadAll(${page - 1})">← {{ _("Prev") }}</button>`;
         html += `<span class="pagination-info">{{ _("Page {page} of {total}", page="${page}", total="${total}") }}</span>`;
-        html += `<button ${page >= total ? 'disabled' : ''} onclick="loadReview(${page + 1})">{{ _("Next") }} →</button>`;
+        html += `<button ${page >= total ? 'disabled' : ''} onclick="loadAll(${page + 1})">{{ _("Next") }} →</button>`;
         container.innerHTML = html;
     }
 
     let lastItems = [];
 
-    async function loadReview(page = 1) {
+    async function loadAll(page = 1) {
+        const params = reviewParams();
+        params.set('page', String(page));
+        params.set('per_page', '50');
+        params.set('exclude_transfers', 'true');
+        const [transferCount, data] = await Promise.all([
+            loadTransfers(), fetch(`/api/review?${params}`).then(res => res.json()),
+        ]);
+        // The last rows of the last page may just have been saved.
+        if (page > data.pages) return loadAll(data.pages);
         reviewPage = page;
-        const filters = currentFilters();
-        const params = buildReviewParams(true);
-
-        const res = await fetch(`/api/review?${params}`);
-        const data = await res.json();
         lastItems = Array.isArray(data.items) ? data.items : [];
-        renderReviewItems(lastItems);
+        document.getElementById('reviewCount').textContent = Number(data.total || 0).toLocaleString(UI_LOCALE);
+        renderReviewItems(lastItems, transferCount);
         renderPagination(data.page, data.pages);
-        updateSummary(data, filters);
+        updateReviewButtons();
     }
 
-    document.getElementById('reasonFilter').addEventListener('change', () => loadReview(1));
-    document.getElementById('transferStatusFilter').value = new URLSearchParams(location.search).get('transfer_status') || '';
-    document.getElementById('transferStatusFilter').addEventListener('change', () => loadReview(1));
-    document.getElementById('batchFilter').addEventListener('input', () => {
-        clearTimeout(window.__reviewBatchTimer);
-        window.__reviewBatchTimer = setTimeout(() => loadReview(1), 250);
-    });
+    document.getElementById('reasonFilter').addEventListener('change', () => loadAll());
 
     function exportReviewQueue() {
-        window.location = `/api/exports/review?${buildReviewParams(false)}`;
+        window.location = `/api/exports/review?${reviewParams()}`;
     }
 
-    Promise.all([loadReviewCategories(), initAccountFilter('pageAccount', () => loadReview(1))]).then(() => loadReview());
+    Promise.all([loadReviewCategories(), initAccountFilter('pageAccount', () => loadAll()), loadCurrency()]).then(() => loadAll());
 </script>
 {% endblock %}

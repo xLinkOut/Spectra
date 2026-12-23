@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Review** shows each suggested transfer once, confirms several at once, and saves several categories together
 - Automatic backups of the database, daily by default, with frequency, number of copies, and **Back up now** in **Settings → Backups**; the dashboard warns when one fails
 - Interface in Italian, following the browser or chosen in **Settings → Language**; stored categories, exports, and command-line messages stay in English
 - Dashboard reminder for accounts without a new statement for a while (30 days by default)
@@ -22,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- On phones, tables are shown as cards, so amounts, categories, and balances are visible without scrolling sideways
 - Budget warnings compare each category with its own limit, instead of all spending with the sum of the limits
 - The cycle forecast counts rent, subscriptions, and other once-per-cycle payments once, instead of multiplying them by the days left
 - Suggested transfers no longer count as spending and income while they wait for a review

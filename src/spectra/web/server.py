@@ -1382,10 +1382,12 @@ def api_review(
     transfer_status: str = Query(""),
     import_batch_id: str = Query(""),
     account_id: str = Query(""),
+    exclude_transfers: bool = Query(False),
 ):
     """Return review-queue items ordered by newest first."""
     with _get_db() as db:
         return db.get_review_queue(
+            exclude_transfers=exclude_transfers,
             page=page,
             per_page=per_page,
             reason=reason,
@@ -1531,6 +1533,57 @@ def api_mark_transfer(tx_id: str, body: dict[str, Any]):
         refreshed = db.get_transaction(tx_id)
 
     return {"ok": True, "transaction": refreshed, "paired": len(rows) > 1}
+
+
+@app.get("/api/transfers/suggested")
+def api_suggested_transfers(account_id: str = Query("")):
+    """List suggested transfers, one entry for both sides."""
+    with _get_db() as db:
+        rows = db.list_all_review_queue(transfer_status=TRANSFER_STATUS_SUGGESTED)
+        names = {item["account_id"]: item["name"] for item in db.list_accounts()}
+
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        if row["transfer_group_id"]:
+            groups.setdefault(row["transfer_group_id"], []).append(row)
+
+    def side(row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": row["id"], "date": row["date"], "merchant": row["merchant"],
+            "original_description": row["original_description"],
+            "account_name": names.get(row["account_id"]) or row["account_name"] or "",
+        }
+
+    items = []
+    for group_id, sides in groups.items():
+        if account_id and all(row["account_id"] != account_id for row in sides):
+            continue
+        sides.sort(key=lambda row: row["amount"])
+        items.append({
+            "transfer_group_id": group_id,
+            "amount": abs(sides[0]["amount"]),
+            "currency": sides[0]["currency"],
+            "from": side(sides[0]) if sides[0]["amount"] < 0 else None,
+            "to": side(sides[-1]) if sides[-1]["amount"] > 0 else None,
+        })
+    return {"items": items}
+
+
+@app.post("/api/transfers/confirm-many")
+def api_confirm_transfer_groups(body: dict[str, Any]):
+    """Confirm several suggested transfers; ones already decided are skipped."""
+    group_ids = body.get("transfer_group_ids")
+    if not isinstance(group_ids, list) or not group_ids or not all(isinstance(item, str) for item in group_ids):
+        return JSONResponse({"error": "transfer_group_ids must be a list of ids"}, status_code=400)
+
+    confirmed = 0
+    with _get_db() as db:
+        for group_id in dict.fromkeys(group_ids):
+            rows = db.get_transactions_by_transfer_group(group_id) if group_id else []
+            if rows and all(row["transfer_status"] == TRANSFER_STATUS_SUGGESTED for row in rows):
+                _set_transfer_state(db, rows, confirmed=True)
+                confirmed += 1
+    return {"ok": True, "confirmed": confirmed}
 
 
 @app.post("/api/transfers/confirm")

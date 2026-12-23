@@ -16,6 +16,7 @@ from spectra.ai import CategorisedTransaction
 from spectra.backup import create_backup
 from spectra.config import load_settings
 from spectra.db import BookmarkDB
+from spectra.request_guard import install_request_guard
 from spectra.services.contracts import (
     CommitImportRequest,
     LEDGER_OPERATIONS,
@@ -25,6 +26,7 @@ from spectra.services.contracts import (
 
 logger = logging.getLogger("spectra.services.ledger")
 app = FastAPI(title="Spectra Ledger", version="1.0", docs_url=None, redoc_url=None)
+install_request_guard(app)
 
 
 def _wire(value: Any) -> Any:

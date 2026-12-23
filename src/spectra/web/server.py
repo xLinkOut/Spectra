@@ -43,6 +43,7 @@ from spectra.services.clients import (
 from spectra.ml_classifier import build_seed_data
 from spectra.money import as_decimal, currency_exponent, decimal_text, quantize_money
 from spectra.recurring import detect_recurring_kind
+from spectra.request_guard import install_request_guard
 from spectra.review import (
     TRANSFER_STATUS_CONFIRMED,
     TRANSFER_STATUS_DISMISSED,
@@ -59,6 +60,7 @@ _TEMPLATES = _HERE / "templates"
 _STATIC = _HERE / "static"
 
 app = FastAPI(title="Spectra Dashboard", docs_url=None, redoc_url=None)
+install_request_guard(app)
 app.mount("/static", StaticFiles(directory=str(_STATIC)), name="static")
 templates = Jinja2Templates(directory=str(_TEMPLATES))
 
@@ -1758,6 +1760,10 @@ async def api_confirm(request: Request):
     """Confirm and atomically save reviewed transactions off the event loop."""
     import asyncio
 
+    # Browsers may send other content types cross-site without a preflight.
+    content_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if content_type != "application/json":
+        return JSONResponse({"error": "Content-Type must be application/json"}, status_code=415)
     body = await request.json()
     transactions = body.get("transactions", [])
     if not isinstance(transactions, list) or not transactions:

@@ -54,6 +54,14 @@ def provider_status() -> dict[str, Any]:
 def categorize(request: CategorizeRequest) -> list[dict[str, Any]]:
     settings = load_settings()
     provider = str(request.provider or "local").strip().lower()
+    if provider != "local" and provider != settings.ai_provider:
+        # The server configuration is authoritative: a caller may always fall
+        # back to local, but can never opt statement data into a cloud provider.
+        logger.warning("Rejected a cloud categorization request that is not enabled")
+        raise HTTPException(
+            status_code=403,
+            detail="The requested categorization provider is not enabled on this server",
+        )
     sources = [dict(row) for row in request.transactions]
     try:
         if provider == "local":

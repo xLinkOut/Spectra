@@ -51,7 +51,7 @@ from spectra.review import (
     TRANSFER_STATUS_SUGGESTED,
     apply_review_state,
 )
-from spectra.rules import VALID_RULE_TYPES, normalize_rule_type
+from spectra.rules import VALID_RULE_TYPES, normalize_rule_type, validate_pattern
 from spectra.spreadsheet import spreadsheet_safe
 
 logger = logging.getLogger("spectra.web")
@@ -1531,13 +1531,10 @@ def api_create_category_rule(body: dict[str, Any]):
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
-    if rule_type == "regex":
-        import re
-
-        try:
-            re.compile(pattern)
-        except re.error as exc:
-            return JSONResponse({"error": f"Invalid regex: {exc}"}, status_code=400)
+    try:
+        validate_pattern(rule_type, pattern)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
 
     with _get_db() as db:
         rule = db.add_category_rule(rule_type=rule_type, pattern=pattern, category=category)
@@ -1585,13 +1582,10 @@ def api_test_category_rule(body: dict[str, Any]):
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
-    if rule_type == "regex":
-        import re
-
-        try:
-            re.compile(pattern)
-        except re.error as exc:
-            return JSONResponse({"error": f"Invalid regex: {exc}"}, status_code=400)
+    try:
+        validate_pattern(rule_type, pattern)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
 
     with _get_db() as db:
         preview = _simulate_rule_impact(

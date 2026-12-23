@@ -852,9 +852,12 @@ class BookmarkDB(AccountStore, ContributionStore):
         transfer_status: str = "",
         import_batch_id: str = "",
         account_id: str = "",
+        exclude_transfers: bool = False,
     ) -> dict[str, Any]:
         """Return paginated transactions that still need review."""
         where = ["needs_review = 1"]
+        if exclude_transfers:
+            where.append("NOT (transfer_status = 'suggested' AND transfer_group_id != '')")
         params: list[Any] = []
 
         if reason:
@@ -1600,7 +1603,10 @@ class BookmarkDB(AccountStore, ContributionStore):
 
     def count_review_queue(self, account_id: str = "") -> int:
         row = self._conn.execute(
-            "SELECT COUNT(*) FROM tx_history WHERE needs_review = 1 AND (? = '' OR account_id = ?)",
+            # Both sides of a suggested transfer are one decision.
+            """SELECT COUNT(DISTINCT CASE WHEN transfer_status = 'suggested' AND transfer_group_id != ''
+                                          THEN 'group:' || transfer_group_id ELSE 'tx:' || tx_id END)
+               FROM tx_history WHERE needs_review = 1 AND (? = '' OR account_id = ?)""",
             (account_id, account_id),
         ).fetchone()
         return int(row[0] if row else 0)

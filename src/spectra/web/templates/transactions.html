@@ -259,7 +259,7 @@
             return;
         }
 
-        let html = `<table>
+        let html = `<table class="tx-table">
         <thead><tr>
             <th style="width:40px"><span class="sr-only">{{ _("Select") }}</span></th>
             <th>{{ _("Date") }}</th>
@@ -304,13 +304,13 @@
                 : '';
 
             html += `<tr>
-            <td>${checkbox}</td>
+            <td class="tx-select">${checkbox}</td>
             <td class="date-cell">${formatSpectraDate(t.date)}</td>
-            <td>
+            <td class="tx-merchant">
                 <span class="editable" onclick="editField(this, ${jsArg(t.id)}, 'merchant')">${escapeHtml(t.merchant)}</span>
                 ${extraBadges.length ? `<div class="tx-meta-row">${extraBadges.join('')}</div>` : ''}
             </td>
-            <td>
+            <td class="tx-category">
                 <span class="${badgeClass}" onclick="editField(this, ${jsArg(t.id)}, 'category')">
                     <span class="badge-dot" style="${dotColor}"></span>
                     ${escapeHtml(labelOf(t.category))}
@@ -320,7 +320,7 @@
             <td class="amount ${amountClass}" style="text-align:right">${t.currency
                 ? formatCurrency(t.amount, t.currency)
                 : `${escapeHtml(t.amount_decimal ?? String(t.amount))} · {{ _("unknown currency") }}`}</td>
-            <td>${transferSelectHtml(t)}</td>
+            <td class="tx-transfer">${transferSelectHtml(t)}</td>
         </tr>`;
         }
 

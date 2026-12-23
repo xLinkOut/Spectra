@@ -63,7 +63,7 @@
         applyTheme(getThemePreference());
     </script>
     <link rel="stylesheet" href="/static/styles.css?v=20261223e">
-    <link rel="stylesheet" href="/static/apple.css?v=20261011b">
+    <link rel="stylesheet" href="/static/apple.css?v=20261223a">
 </head>
 
 <body data-page="{{ request.url.path }}">
@@ -410,6 +410,21 @@
             return Number.isNaN(moment.getTime()) ? value
                 : moment.toLocaleString(UI_LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
         }
+
+        // On phones each table row becomes a card, so every cell needs its column name.
+        function labelTableCells() {
+            document.querySelectorAll('table').forEach(table => {
+                const names = Array.from(table.tHead?.rows[0]?.cells || [], cell => cell.dataset.label ?? cell.textContent.replace(/[↕↑↓]/g, '').trim());
+                for (const body of table.tBodies) {
+                    for (const row of body.rows) {
+                        if (row.cells.length === names.length) {
+                            Array.from(row.cells).forEach((cell, index) => { if (cell.dataset.label !== names[index]) cell.dataset.label = names[index]; });
+                        }
+                    }
+                }
+            });
+        }
+        new MutationObserver(labelTableCells).observe(document.body, { childList: true, subtree: true });
 
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');

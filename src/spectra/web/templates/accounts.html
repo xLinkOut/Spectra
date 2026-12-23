@@ -210,7 +210,10 @@
                 <td style="text-align:right">${item.transaction_count}</td>
                 <td><div class="account-actions">
                     <button class="btn btn-secondary btn-sm" type="button" onclick="openAccountForm(${id})">{{ _("Edit") }}</button>
-                    ${move}${remove}
+                    ${move ? `<details class="row-menu">
+                        <summary aria-label="{{ _("Actions for {name}", name="${escapeHtml(item.name)}") }}">⋯</summary>
+                        <div class="row-menu-panel">${move}${remove}</div>
+                    </details>` : remove}
                 </div></td>
             </tr>`;
         }).join('') || '<tr><td colspan="6">{{ _("No accounts yet. Create one for each bank account or card you export.") }}</td></tr>';

@@ -979,7 +979,7 @@ td.amount.income {
 }
 
 .tx-meta-badge {
-    font-size: 10px;
+    font-size: 11px;
     padding: 3px 7px;
 }
 
@@ -1702,7 +1702,7 @@ td.amount.income {
 }
 
 .day-stepper-ord {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--text-muted);
     vertical-align: super;
@@ -2556,7 +2556,7 @@ td.amount.income {
 }
 
 .burn-rate-label {
-    font-size: 10px;
+    font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.1em;
     font-weight: 700;

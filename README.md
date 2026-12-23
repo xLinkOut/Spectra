@@ -349,6 +349,10 @@ The dashboard reminds you when an account has had no new statement for 30 days. 
 statement, even without new movements, or choosing **Nothing new** clears the reminder. Change the
 interval or turn it off in **Settings → Reminders**.
 
+The interface is in English or Italian. It follows the browser unless you choose one in
+**Settings → Language**. Built-in categories are only shown translated: the database, CSV exports, and
+command-line messages keep the English names. Translations are in `src/spectra/web/locales/`.
+
 For an account marked as **Joint**, add the people who pay into it and, if you like, what each is
 expected to pay per cycle; the amounts can differ. Payments are matched by the name in the bank
 transfer, and can be corrected by hand. Unclear ones are left unassigned.

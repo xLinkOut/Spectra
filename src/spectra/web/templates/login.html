@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language() }}">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign in — Spectra</title>
+    <title>{{ _("Sign in — Spectra") }}</title>
     <script>
         const themePreference = {{ theme_preference|tojson }};
         const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.dataset.theme =
             themePreference === 'auto' ? (systemDark ? 'dark' : 'light') : themePreference;
     </script>
-    <link rel="stylesheet" href="/static/styles.css?v=20261223c">
+    <link rel="stylesheet" href="/static/styles.css?v=20261223d">
     <link rel="stylesheet" href="/static/apple.css?v=20261011b">
 </head>
 
@@ -19,11 +19,11 @@
     <main class="login-card">
         <h1>Spectra</h1>
         <form id="loginForm">
-            <label for="password">Password</label>
+            <label for="password">{{ _("Password") }}</label>
             <input class="settings-input" id="password" name="password" type="password" required autofocus
                 autocomplete="current-password" maxlength="200">
             <p class="login-error" id="loginError" role="alert"></p>
-            <button class="btn btn-primary" type="submit">Sign in</button>
+            <button class="btn btn-primary" type="submit">{{ _("Sign in") }}</button>
         </form>
     </main>
     <script>
@@ -44,10 +44,10 @@
                     location.replace({{ next_path|tojson }});
                     return;
                 }
-                error.textContent = (await res.json()).error || 'Sign-in failed';
+                error.textContent = (await res.json()).error || {{ _js("Sign-in failed") }};
                 field.select();
             } catch (_err) {
-                error.textContent = 'Spectra is not reachable';
+                error.textContent = {{ _js("Spectra is not reachable") }};
             }
             button.disabled = false;
         });

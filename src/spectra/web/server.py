@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse as PlainJSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -55,6 +56,10 @@ from spectra.review import (
 )
 from spectra.rules import VALID_RULE_TYPES, normalize_rule_type, validate_pattern
 from spectra.spreadsheet import spreadsheet_safe
+from spectra.web.i18n import (
+    AUTO_LANGUAGE, LANGUAGES, BrowserLanguageMiddleware, install_template_helpers, set_language,
+    translate_dates, translate_message,
+)
 from spectra.web.login import (
     MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, SESSION_COOKIE, Login, LoginMiddleware, TooManyAttempts,
     safe_next_path, set_session_cookie,
@@ -66,13 +71,36 @@ _HERE = Path(__file__).parent
 _TEMPLATES = _HERE / "templates"
 _STATIC = _HERE / "static"
 
+
+class JSONResponse(PlainJSONResponse):
+    """JSON whose readable ``error`` and ``message`` are in the user's language."""
+
+    def render(self, content: Any) -> bytes:
+        return super().render(_translate_fields(content, "error", "message"))
+
+
+def _translate_fields(content: Any, *fields: str) -> Any:
+    if not isinstance(content, dict):
+        return content
+    return {
+        key: translate_message(value) if key in fields and isinstance(value, str) else value
+        for key, value in content.items()
+    }
+
+
+def _cycle_label(start: date, end_exclusive: date) -> str:
+    return translate_dates(format_cycle_label(start, end_exclusive))
+
+
 app = FastAPI(title="Spectra Dashboard", docs_url=None, redoc_url=None)
 login = Login(lambda: _get_db())
 # Added last, the request guard runs first.
 app.add_middleware(LoginMiddleware, login=login)
+app.add_middleware(BrowserLanguageMiddleware)
 install_request_guard(app)
 app.mount("/static", StaticFiles(directory=str(_STATIC)), name="static")
 templates = Jinja2Templates(directory=str(_TEMPLATES))
+install_template_helpers(templates.env)
 
 _THEME_SETTING_KEY = "theme_preference"
 _CYCLE_RULE_SETTING_KEY = "cycle_start_day"
@@ -80,6 +108,8 @@ _BASE_CURRENCY_SETTING_KEY = "base_currency"
 _REMINDER_SETTING_KEY = "account_reminder_days"
 _DEFAULT_REMINDER_DAYS = 30
 _VALID_REMINDER_DAYS = {0, 14, 30, 45, 60, 90}
+_LANGUAGE_SETTING_KEY = "language"
+_VALID_LANGUAGES = {AUTO_LANGUAGE, *LANGUAGES}
 _VALID_THEME_PREFERENCES = {"auto", "light", "dark"}
 _VALID_SUMMARY_SCOPES = {"cycle", "90d", "ytd"}
 _CURRENCY_CODE_RE = re.compile(r"^[A-Z]{3}$")
@@ -198,6 +228,10 @@ def _load_app_preferences(db: LedgerClient | None = None) -> dict[str, Any]:
         raw_theme = (db.get_app_setting(_THEME_SETTING_KEY, "auto") or "auto").strip().lower()
         theme_preference = raw_theme if raw_theme in _VALID_THEME_PREFERENCES else "auto"
 
+        raw_language = str(db.get_app_setting(_LANGUAGE_SETTING_KEY, "") or "")
+        language = raw_language if raw_language in _VALID_LANGUAGES else AUTO_LANGUAGE
+        set_language(language)
+
         raw_reminder = str(db.get_app_setting(_REMINDER_SETTING_KEY, "") or "")
         reminder_days = int(raw_reminder) if raw_reminder.isdigit() else _DEFAULT_REMINDER_DAYS
 
@@ -219,6 +253,7 @@ def _load_app_preferences(db: LedgerClient | None = None) -> dict[str, Any]:
     return {
         "theme_preference": theme_preference,
         "account_reminder_days": reminder_days,
+        "language": language,
         "cycle_mode": cycle_mode,
         "cycle_rule": cycle_rule,
         "fixed_cycle_start_day": fixed_cycle_start_day,
@@ -236,7 +271,7 @@ def _build_cycle_payload(cycle_rule: str):
     return {
         "start": cycle_start.isoformat(),
         "end": cycle_end.isoformat(),
-        "label": format_cycle_label(cycle_start, cycle_end),
+        "label": _cycle_label(cycle_start, cycle_end),
         "cycle_mode": cycle_mode,
         "cycle_rule": cycle_rule,
         "fixed_cycle_start_day": fixed_cycle_start_day,
@@ -387,7 +422,7 @@ def _build_setup_status(settings: Settings, db: LedgerClient) -> dict[str, Any]:
         "has_existing_transactions": has_existing_transactions,
         "can_start_import": can_start_import,
         "recommended_next_action": recommended_next_action,
-        "steps": steps,
+        "steps": [_translate_fields(step, "label", "detail", "action_label") for step in steps],
         "settings_url": _SETUP_SETTINGS_URL,
     }
 
@@ -740,7 +775,7 @@ def _build_summary_insights(
         )
 
     if scope != "cycle":
-        return insights[:4]
+        return [_translate_fields(item, "title", "detail") for item in insights[:4]]
 
     current_by_category: dict[str, Decimal] = defaultdict(Decimal)
     previous_by_category: dict[str, Decimal] = defaultdict(Decimal)
@@ -858,7 +893,7 @@ def _build_summary_insights(
             }
         )
 
-    return insights[:4]
+    return [_translate_fields(item, "title", "detail") for item in insights[:4]]
 
 
 # ── Pages ────────────────────────────────────────────────────────
@@ -996,15 +1031,15 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
     today = date.today()
     if scope == "cycle":
         period_start, period_end = cycle_window_for(today, cycle_rule)
-        scope_label = format_cycle_label(period_start, period_end)
+        scope_label = _cycle_label(period_start, period_end)
     elif scope == "90d":
         period_end = today + timedelta(days=1)
         period_start = period_end - timedelta(days=90)
-        scope_label = f"Last 90 days ({format_cycle_label(period_start, period_end)})"
+        scope_label = translate_message(f"Last 90 days ({_cycle_label(period_start, period_end)})")
     else:  # ytd
         period_start = date(today.year, 1, 1)
         period_end = today + timedelta(days=1)
-        scope_label = f"Year to date ({format_cycle_label(period_start, period_end)})"
+        scope_label = translate_message(f"Year to date ({_cycle_label(period_start, period_end)})")
 
     burn_rate = None
 
@@ -1553,9 +1588,9 @@ def api_accounts():
                     totals.get(item["currency"], Decimal(0)) + as_decimal(item["computed_balance"])
                 )
         return {
-            "accounts": accounts,
+            "accounts": [_translate_fields(item, "account_type_label") for item in accounts],
             "totals": {code: decimal_text(value, code) for code, value in sorted(totals.items())},
-            "account_types": ACCOUNT_TYPES,
+            "account_types": {key: translate_message(label) for key, label in ACCOUNT_TYPES.items()},
             "unassigned_count": db.count_unassigned_transactions(),
             "base_currency": _resolve_base_currency(load_settings(), db),
         }
@@ -1659,7 +1694,7 @@ def api_account_contributions(account_id: str):
         "members": data["members"],
         "periods": [
             {
-                "label": format_cycle_label(start, next_cycle_start(start, cycle_rule)),
+                "label": _cycle_label(start, next_cycle_start(start, cycle_rule)),
                 "is_current": start == current, **wire(periods[start]),
             }
             for start in sorted(periods, reverse=True)[:12]
@@ -1800,6 +1835,13 @@ def api_update_preferences(body: dict[str, Any]):
                 status_code=400,
             )
         updates[_THEME_SETTING_KEY] = theme_preference
+
+    if "language" in body:
+        if body["language"] not in _VALID_LANGUAGES:
+            return JSONResponse(
+                {"error": f"language must be one of {', '.join(sorted(_VALID_LANGUAGES))}"}, status_code=400,
+            )
+        updates[_LANGUAGE_SETTING_KEY] = body["language"]
 
     if "account_reminder_days" in body:
         reminder_days = body["account_reminder_days"]
@@ -2019,7 +2061,7 @@ def api_reset_db(body: dict[str, Any]):
     logger.warning("Local DB reset requested from settings page: %s", deleted)
     return {
         "ok": True,
-        "message": "Local database reset completed",
+        "message": translate_message("Local database reset completed"),
         "deleted": deleted,
     }
 
@@ -2096,20 +2138,34 @@ async def api_upload(
 
     async def events():
         try:
-            yield f"data: {_json.dumps({'pct': 5, 'step': 'Upload received'})}\n\n"
+            yield f"data: {_json.dumps({'pct': 5, 'step': translate_message('Upload received')})}\n\n"
             async for event in ImportClient(settings).create_job_stream(
                 file.filename or f"statement{suffix}", content, base_currency,
                 account_id=account_id, account_map=account_map,
             ):
-                yield event
+                yield _translate_event(event)
         except ServiceUnavailable:
-            yield f"data: {_json.dumps({'pct': 0, 'step': 'Import service is unavailable. Start the local Spectra services and retry.', 'error': True})}\n\n"
+            yield f"data: {_json.dumps({'pct': 0, 'step': translate_message('Import service is unavailable. Start the local Spectra services and retry.'), 'error': True})}\n\n"
         finally:
             release_slot()
 
     return _SR(events(), media_type="text/event-stream", headers={
         "Cache-Control": "no-cache", "X-Accel-Buffering": "no-cache",
     }, background=BackgroundTask(release_slot))
+
+
+def _translate_event(event: str) -> str:
+    """Translate the progress text of one importer event."""
+    import json as _json
+
+    prefix = "data: "
+    if not event.startswith(prefix):
+        return event
+    try:
+        payload = _json.loads(event[len(prefix):])
+    except ValueError:
+        return event
+    return f"{prefix}{_json.dumps(_translate_fields(payload, 'step', 'message'))}\n\n"
 
 
 def _confirm_import_payload(
@@ -2125,7 +2181,8 @@ def _confirm_import_payload(
             setup = _build_setup_status(settings, ledger)
         if setup["requires_base_currency_setup"]:
             return _base_currency_setup_response(include_ok=True)
-        return asyncio.run(ImportClient(settings).confirm(job_id, payloads))
+        result = asyncio.run(ImportClient(settings).confirm(job_id, payloads))
+        return _translate_fields(result, "message")
     except ServiceUnavailable:
         return JSONResponse(
             {"ok": False, "message": "Import service is unavailable. Retry without changing this review."},
@@ -2154,7 +2211,7 @@ async def api_confirm(request: Request):
     body = await request.json()
     transactions = body.get("transactions", [])
     if not isinstance(transactions, list) or not transactions:
-        return {"ok": False, "message": "No transactions to save"}
+        return JSONResponse({"ok": False, "message": "No transactions to save"})
     if any(not isinstance(item, dict) for item in transactions):
         return JSONResponse({"error": "transactions must be a list of transaction objects"}, status_code=400)
 
@@ -2495,7 +2552,7 @@ def api_subscriptions(account_id: str = Query("")):
         "current_cycle": {
             "start": cycle_start.isoformat(),
             "end": cycle_end.isoformat(),
-            "label": format_cycle_label(cycle_start, cycle_end),
+            "label": _cycle_label(cycle_start, cycle_end),
         },
     }
 

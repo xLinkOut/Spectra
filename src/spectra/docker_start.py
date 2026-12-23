@@ -120,6 +120,13 @@ def main() -> None:
         cmd.append("--build")
     env = os.environ.copy()
     env["SPECTRA_PORT"] = str(args.port)
+    # Create the bind-mounted folders first: Docker would create them as root,
+    # and the containers run as the current user.
+    for name in ("import-staging", "enrichment-cache"):
+        (repo_root / "data" / name).mkdir(parents=True, exist_ok=True)
+    if sys.platform.startswith("linux") and os.getuid() != 0:
+        env.setdefault("SPECTRA_UID", str(os.getuid()))
+        env.setdefault("SPECTRA_GID", str(os.getgid()))
 
     try:
         _run(cmd, cwd=repo_root, env=env)

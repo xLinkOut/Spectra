@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_SYSTEM_PYTHON=1
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 
@@ -16,7 +16,11 @@ RUN uv sync --locked --no-dev
 
 ENV PATH="/app/.venv/bin:${PATH}"
 
-RUN mkdir -p /app/data /app/staging /app/fx-cache
+# The application files stay owned by root; only the data directories are writable.
+RUN mkdir -p /app/data /app/staging /app/fx-cache \
+    && chown 1000:1000 /app/data /app/staging /app/fx-cache
+
+USER 1000:1000
 
 EXPOSE 8080
 

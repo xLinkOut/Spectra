@@ -40,6 +40,8 @@ def test_main_passes_port_to_docker_compose(
     assert calls[1][1] == str(tmp_path)
     assert calls[1][2] is not None
     assert calls[1][2]["SPECTRA_PORT"] == "3000"
+    assert (tmp_path / "data" / "import-staging").is_dir()
+    assert (tmp_path / "data" / "enrichment-cache").is_dir()
     assert opened_urls == ["http://localhost:3000"]
 
 

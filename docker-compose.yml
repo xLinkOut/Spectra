@@ -11,8 +11,19 @@ x-spectra-env: &spectra-env
   INTERNAL_API_TIMEOUT_SECONDS: ${INTERNAL_API_TIMEOUT_SECONDS:-120}
   MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
 
+x-spectra-hardening: &spectra-hardening
+  user: "${SPECTRA_UID:-1000}:${SPECTRA_GID:-1000}"
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
 services:
   gateway:
+    <<: *spectra-hardening
     build: .
     image: spectra-local:latest
     container_name: spectra-gateway
@@ -38,6 +49,7 @@ services:
     restart: unless-stopped
 
   importer:
+    <<: *spectra-hardening
     build: .
     image: spectra-local:latest
     container_name: spectra-importer
@@ -63,6 +75,7 @@ services:
     restart: unless-stopped
 
   ledger:
+    <<: *spectra-hardening
     build: .
     image: spectra-local:latest
     container_name: spectra-ledger
@@ -81,6 +94,7 @@ services:
     restart: unless-stopped
 
   enrichment:
+    <<: *spectra-hardening
     build: .
     image: spectra-local:latest
     container_name: spectra-enrichment

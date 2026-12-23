@@ -6,7 +6,7 @@ import csv
 import io
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclass_field
 from datetime import date as calendar_date
 from pathlib import Path
 from spectra.money import decimal_text
@@ -109,6 +109,9 @@ class ParsedTransaction:
     legacy_account_name: str = ""
     account_balance: float | None = None
     account_balance_date: str = ""
+    source_id: str = ""             # stable id assigned by the bank, when present
+    file_account_key: str = ""      # account identity found in the file
+    prior_ids: list[str] = dataclass_field(default_factory=list)
 
 
 def _normalize(s: str) -> str:
@@ -391,7 +394,7 @@ def _safe_account_label(value: str) -> str:
     """Avoid persisting raw account numbers while keeping a useful label."""
     cleaned = re.sub(r"\s+", " ", str(value or "").strip())
     compact = re.sub(r"\s+", "", cleaned)
-    if re.fullmatch(r"[A-Z]{2}\d{13,32}", compact, re.IGNORECASE) or re.fullmatch(r"\d{8,}", compact):
+    if re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", compact, re.IGNORECASE) or re.fullmatch(r"\d{8,}", compact):
         return f"Account ••••{compact[-4:]}"
     return cleaned
 

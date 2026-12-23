@@ -47,7 +47,7 @@
             <option value="confirmed">Confirmed transfer</option>
             <option value="dismissed">Dismissed transfer</option>
         </select>
-        <input type="text" id="accountFilter" placeholder="Account..." style="max-width: 180px;">
+        <select id="accountFilter" aria-label="Account"><option value="">All accounts</option></select>
         <input type="date" id="dateFrom" title="From date">
         <input type="date" id="dateTo" title="To date">
         <button class="btn btn-secondary btn-sm" type="button" onclick="resetTransactionFilters()">Reset filters</button>
@@ -118,7 +118,7 @@
         if (filters.recurring) params.set('recurring', filters.recurring);
         if (filters.source) params.set('classification_source', filters.source);
         if (filters.transferStatus) params.set('transfer_status', filters.transferStatus);
-        if (filters.accountName) params.set('account_name', filters.accountName);
+        if (filters.accountId) params.set('account_id', filters.accountId);
         if (filters.uncategorizedOnly) params.set('uncategorized_only', 'true');
         return params;
     }
@@ -180,7 +180,7 @@
             recurring: document.getElementById('recurringFilter').value,
             source: document.getElementById('sourceFilter').value,
             transferStatus: document.getElementById('transferFilter').value,
-            accountName: document.getElementById('accountFilter').value.trim(),
+            accountId: document.getElementById('accountFilter').value,
             uncategorizedOnly,
         };
     }
@@ -195,7 +195,7 @@
         if (filters.recurring) count += 1;
         if (filters.source) count += 1;
         if (filters.transferStatus) count += 1;
-        if (filters.accountName) count += 1;
+        if (filters.accountId) count += 1;
         return count;
     }
 
@@ -486,10 +486,7 @@
     document.getElementById('recurringFilter').addEventListener('change', () => loadTransactions(1));
     document.getElementById('sourceFilter').addEventListener('change', () => loadTransactions(1));
     document.getElementById('transferFilter').addEventListener('change', () => loadTransactions(1));
-    document.getElementById('accountFilter').addEventListener('input', () => {
-        clearTimeout(searchTimeout);
-        searchTimeout = setTimeout(() => loadTransactions(1), 300);
-    });
+    document.getElementById('accountFilter').addEventListener('change', () => loadTransactions(1));
     document.getElementById('dateFrom').addEventListener('change', () => loadTransactions(1));
     document.getElementById('dateTo').addEventListener('change', () => loadTransactions(1));
 
@@ -497,7 +494,19 @@
         loadTransactions(currentPage);
     });
 
+    async function loadAccountOptions() {
+        const res = await fetch('/api/accounts');
+        if (!res.ok) return;
+        const { accounts, unassigned_count: unassigned } = await res.json();
+        const select = document.getElementById('accountFilter');
+        const options = accounts.map(item => [item.account_id, item.name]);
+        if (unassigned) options.push(['none', 'No account']);
+        options.forEach(([value, label]) => select.add(new Option(label, value)));
+        select.value = new URLSearchParams(location.search).get('account_id') || '';
+        if (select.selectedIndex < 0) select.value = '';
+    }
+
     loadCategories();
-    loadTransactions();
+    loadAccountOptions().finally(() => loadTransactions());
 </script>
 {% endblock %}

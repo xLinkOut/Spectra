@@ -24,7 +24,10 @@ LEDGER_OPERATIONS = frozenset({
     "list_all_review_queue", "list_transactions", "list_all_transactions",
     "get_transaction", "get_transactions_by_transfer_group", "update_transaction",
     "update_transactions", "save_merchant_category", "save_merchant_categories_batch",
-    "list_known_categories",
+    "list_known_categories", "get_account", "create_account", "update_account",
+    "delete_account", "move_account_transactions", "count_unassigned_transactions",
+    "get_account_aliases", "last_account_for_format", "known_import_ids",
+    "list_imports", "undo_import",
 })
 
 
@@ -48,6 +51,8 @@ class CommitImportRequest(BaseModel):
     merchant_mappings: dict[str, str] = Field(default_factory=dict)
     overrides: dict[str, dict[str, str]] = Field(default_factory=dict)
     existing_transfer_updates: list[dict[str, Any]] = Field(default_factory=list)
+    account_links: dict[str, str] = Field(default_factory=dict)
+    import_format: dict[str, str] = Field(default_factory=dict)
 
 
 class CommitImportResponse(BaseModel):

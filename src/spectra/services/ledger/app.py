@@ -114,6 +114,8 @@ def commit_import(request: CommitImportRequest) -> dict[str, Any]:
                 merchant_mappings=request.merchant_mappings,
                 overrides=request.overrides,
                 existing_transfer_updates=request.existing_transfer_updates,
+                account_links=request.account_links,
+                import_format=request.import_format,
             )
     except (TypeError, ValueError, KeyError) as exc:
         raise HTTPException(status_code=400, detail="Invalid import commit") from exc

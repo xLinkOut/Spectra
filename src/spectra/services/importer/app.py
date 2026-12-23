@@ -9,13 +9,19 @@ import logging
 import tempfile
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
+from spectra.accounts import (
+    AccountSelectionError,
+    assign_accounts,
+    statement_identities,
+    statement_signature,
+)
 from spectra.ai import CategorisedTransaction
 from spectra.config import load_settings
 from spectra.import_service import parse_file, prepare_import
@@ -79,7 +85,10 @@ def _prepare(
     persist_fx: bool = True,
     include_sheets_categories: bool = False,
     import_batch_id: str | None = None,
+    account_id: str = "",
+    account_map: dict[str, str] | None = None,
 ):
+    """Prepare one statement and the account facts to remember once it is saved."""
     settings = load_settings()
     with tempfile.TemporaryDirectory(prefix="spectra-import-") as directory:
         path = Path(directory) / f"statement{suffix}"
@@ -100,6 +109,10 @@ def _prepare(
                     type(exc).__name__,
                 )
         with LedgerClient(settings) as ledger, EnrichmentClient(settings) as enrichment:
+            links = assign_accounts(
+                parsed, accounts=ledger.list_accounts(), aliases=ledger.get_account_aliases(),
+                account_id=account_id, account_map=account_map,
+            )
             prepared = prepare_import(
                 parsed,
                 settings=settings,
@@ -111,7 +124,24 @@ def _prepare(
                 enrichment_client=enrichment,
                 persist_fx_cache=persist_fx,
             )
-    return prepared
+    context = {
+        "account_links": links,
+        "import_format": (
+            {"signature": statement_signature(content, suffix), "account_id": account_id}
+            if account_id else {}
+        ),
+    }
+    return prepared, context
+
+
+def _parse_account_map(value: str) -> dict[str, str]:
+    try:
+        parsed = json.loads(value) if value else {}
+    except ValueError:
+        parsed = None
+    if not isinstance(parsed, dict):
+        raise HTTPException(status_code=400, detail="Invalid account selection")
+    return {str(key): str(target) for key, target in parsed.items() if target}
 
 
 def _sync_sheets(settings, transactions: list[CategorisedTransaction], currency: str) -> bool:
@@ -157,9 +187,67 @@ def ready() -> dict[str, Any]:
     return {"service": "importer", "status": "ready", "dependencies": states}
 
 
+@app.post("/internal/v1/imports/inspect")
+async def inspect_statement(
+    file: UploadFile = File(...), base_currency: str = Form(...),
+) -> dict[str, Any]:
+    """Report which accounts a statement names and suggest where it belongs."""
+    settings = load_settings()
+    content = await file.read(settings.max_upload_bytes + 1)
+    suffix = _validate_file(file.filename or "statement.csv", content, settings.max_upload_bytes)
+
+    def work() -> dict[str, Any]:
+        with tempfile.TemporaryDirectory(prefix="spectra-inspect-") as directory:
+            path = Path(directory) / f"statement{suffix}"
+            path.write_bytes(content)
+            parsed = parse_file(path, currency=base_currency)
+        signature = statement_signature(content, suffix)
+        with LedgerClient(settings) as ledger:
+            accounts = {
+                item["account_id"]: item for item in ledger.list_accounts() if not item["is_archived"]
+            }
+            aliases = ledger.get_account_aliases()
+            suggested = ledger.last_account_for_format(signature) if signature else ""
+        identities = statement_identities(parsed)
+        for identity in identities:
+            key = identity["key"]
+            known = aliases.get(key) or key
+            identity["known"] = known in accounts
+            identity["account_id"] = known if known in accounts else ""
+            if not identity["known"]:
+                matches = [
+                    item["account_id"] for item in accounts.values()
+                    if len(item["last_digits"]) == 4 and identity["label"].endswith(item["last_digits"])
+                ]
+                identity["account_id"] = matches[0] if len(matches) == 1 else ""
+        return {
+            "transactions": len(parsed),
+            "unidentified": sum(not row.account_id for row in parsed),
+            "identities": identities,
+            "suggested_account_id": suggested,
+        }
+
+    if not _IMPORT_SLOTS.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Another import is in progress. Try again shortly.")
+    try:
+        return await asyncio.to_thread(work)
+    except ServiceUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.warning("Statement inspection failed (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=400, detail="The statement could not be read. Check its format.",
+        ) from exc
+    finally:
+        _IMPORT_SLOTS.release()
+
+
 @app.post("/internal/v1/imports")
 async def create_review_job(
-    file: UploadFile = File(...), base_currency: str = Form(...),
+    file: UploadFile = File(...),
+    base_currency: str = Form(...),
+    account_id: Annotated[str, Form()] = "",
+    account_map: Annotated[str, Form()] = "",
 ):
     settings = load_settings()
     content = await file.read(settings.max_upload_bytes + 1)
@@ -167,6 +255,7 @@ async def create_review_job(
     currency = str(base_currency).strip().upper()
     if len(currency) != 3 or not currency.isalpha():
         raise HTTPException(status_code=400, detail="A valid base currency is required")
+    chosen_accounts = _parse_account_map(account_map)
     if not _IMPORT_SLOTS.acquire(blocking=False):
         raise HTTPException(status_code=429, detail="Another import is in progress. Try again shortly.")
 
@@ -202,13 +291,16 @@ async def create_review_job(
                 pass
 
         def work():
-            prepared = _prepare(content, suffix, currency, report)
+            prepared, context = _prepare(
+                content, suffix, currency, report,
+                account_id=account_id, account_map=chosen_accounts,
+            )
             rows = [
                 _preview_transaction(tx, settings.ai_provider)
                 for tx in prepared.transactions
             ]
             if rows:
-                _store().create(prepared.import_batch_id, currency, rows)
+                _store().create(prepared.import_batch_id, currency, rows, context)
             return prepared, rows
 
         def event(pct: int, step: str, **extra) -> str:
@@ -253,7 +345,7 @@ async def create_review_job(
 
                 task.add_done_callback(release_when_finished)
             raise
-        except ServiceUnavailable as exc:
+        except (AccountSelectionError, ServiceUnavailable) as exc:
             yield event(0, str(exc), error=True)
         except Exception as exc:
             logger.warning("Import preparation failed (%s)", type(exc).__name__)
@@ -291,6 +383,7 @@ def confirm_review_job(job_id: str, request: ImportConfirmRequest) -> dict[str, 
                 submitted,
                 base_currency=job["base_currency"],
                 idempotency_key=job_id,
+                context=job["context"],
             )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -329,6 +422,7 @@ async def cli_import(
     file: UploadFile = File(...),
     base_currency: str = Form(...),
     dry_run: bool = Form(False),
+    account_id: Annotated[str, Form()] = "",
 ) -> dict[str, Any]:
     settings = load_settings()
     content = await file.read(settings.max_upload_bytes + 1)
@@ -338,9 +432,10 @@ async def cli_import(
         raise HTTPException(status_code=429, detail="Another import is in progress. Try again shortly.")
     try:
         import_key = "cli-" + hashlib.sha256(
-            currency.encode("ascii") + b"\0" + content
+            currency.encode("ascii") + b"\0"
+            + (account_id.encode("utf-8") + b"\0" if account_id else b"") + content
         ).hexdigest()
-        prepared = await asyncio.to_thread(
+        prepared, context = await asyncio.to_thread(
             _prepare,
             content,
             suffix,
@@ -349,6 +444,7 @@ async def cli_import(
             persist_fx=not dry_run,
             include_sheets_categories=not dry_run,
             import_batch_id=import_key,
+            account_id=account_id,
         )
         if dry_run:
             return {
@@ -368,6 +464,7 @@ async def cli_import(
                             if tx.category != "Uncategorized"
                         },
                         existing_transfer_updates=prepared.transfer_updates,
+                        **context,
                     )
                 )
 
@@ -386,6 +483,8 @@ async def cli_import(
             "skipped_duplicates": prepared.skipped_duplicates,
             "sheets_synced": sheets_synced,
         }
+    except AccountSelectionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ServiceUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     finally:

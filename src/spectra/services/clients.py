@@ -36,6 +36,17 @@ class ServiceResponseError(RuntimeError):
         self.status_code = status_code
 
 
+def _raise_for_client_error(response: httpx.Response) -> None:
+    """Keep the importer's own explanation when it rejects a request."""
+    if not 400 <= response.status_code < 500:
+        return
+    try:
+        detail = response.json().get("detail")
+    except (ValueError, AttributeError):
+        detail = None
+    raise ServiceResponseError(response.status_code, str(detail or "The import was rejected"))
+
+
 def _json_value(value: Any) -> Any:
     if isinstance(value, Decimal):
         return format(value, "f")
@@ -194,13 +205,33 @@ class ImportClient:
         self.base_url = self.settings.import_service_url.rstrip("/")
         self.timeout = self.settings.internal_api_timeout_seconds
 
-    async def create_job_stream(self, filename: str, content: bytes, base_currency: str):
+    async def inspect(self, filename: str, content: bytes, base_currency: str) -> dict[str, Any]:
+        async with httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout) as client:
+            try:
+                response = await client.post(
+                    "/internal/v1/imports/inspect",
+                    data={"base_currency": base_currency},
+                    files={"file": (filename, content, "application/octet-stream")},
+                )
+                _raise_for_client_error(response)
+                response.raise_for_status()
+                return response.json()
+            except (httpx.HTTPError, ValueError) as exc:
+                raise ServiceUnavailable("Import service is unavailable") from exc
+
+    async def create_job_stream(
+        self, filename: str, content: bytes, base_currency: str,
+        *, account_id: str = "", account_map: str = "",
+    ):
         async with httpx.AsyncClient(base_url=self.base_url, timeout=None) as client:
             try:
                 async with client.stream(
                     "POST",
                     "/internal/v1/imports",
-                    data={"base_currency": base_currency},
+                    data={
+                        "base_currency": base_currency, "account_id": account_id,
+                        "account_map": account_map,
+                    },
                     files={"file": (filename, content, "application/octet-stream")},
                 ) as response:
                     response.raise_for_status()
@@ -240,14 +271,19 @@ class ImportClient:
 
     async def cli_import(
         self, filename: str, content: bytes, base_currency: str, dry_run: bool,
+        *, account_id: str = "",
     ) -> dict[str, Any]:
         async with httpx.AsyncClient(base_url=self.base_url, timeout=None) as client:
             try:
                 response = await client.post(
                     "/internal/v1/imports/cli",
-                    data={"base_currency": base_currency, "dry_run": str(dry_run).lower()},
+                    data={
+                        "base_currency": base_currency, "dry_run": str(dry_run).lower(),
+                        "account_id": account_id,
+                    },
                     files={"file": (filename, content, "application/octet-stream")},
                 )
+                _raise_for_client_error(response)
                 response.raise_for_status()
                 return response.json()
             except (httpx.HTTPError, ValueError) as exc:

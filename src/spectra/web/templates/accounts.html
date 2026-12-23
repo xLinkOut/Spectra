@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}Accounts — Spectra{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Accounts</h1>
+        <p class="page-subtitle">One entry per bank account or card you export. Each statement you import belongs to one of these.</p>
+    </div>
+    <div class="page-header-actions">
+        <button class="btn btn-primary btn-sm" type="button" onclick="openAccountForm()">New account</button>
+    </div>
+</div>
+
+<div class="inline-banner" id="unassignedBanner" style="display:none;">
+    <strong id="unassignedText"></strong>
+    <label class="sr-only" for="unassignedTarget">Assign to</label>
+    <select class="settings-select" id="unassignedTarget"></select>
+    <button class="btn btn-secondary btn-sm" type="button" onclick="assignUnassigned()">Assign</button>
+</div>
+
+<form class="settings-group account-panel" id="accountForm" style="display:none;">
+    <h2 class="account-panel-title" id="accountFormTitle">New account</h2>
+    <div class="account-form-grid">
+        <label>Name <input class="settings-input" name="name" required maxlength="60" autocomplete="off"></label>
+        <label>Type <select class="settings-select" name="account_type"></select></label>
+        <label>Currency <input class="settings-input" name="currency" required maxlength="3" pattern="[A-Za-z]{3}"></label>
+        <label>Last 4 digits <input class="settings-input" name="last_digits" maxlength="4" pattern="\d{0,4}" inputmode="numeric" placeholder="Optional"></label>
+        <label class="mini-checkbox"><input type="checkbox" name="is_joint"> <span>Joint account</span></label>
+    </div>
+    <div class="page-header-actions">
+        <button class="btn btn-secondary" type="button" onclick="closeAccountForm()">Cancel</button>
+        <button class="btn btn-primary" type="submit">Save</button>
+    </div>
+</form>
+
+<div class="table-container">
+    <table>
+        <thead><tr>
+            <th>Account</th><th>Type</th><th>Latest transaction</th>
+            <th style="text-align:right">Transactions</th><th style="text-align:right">Actions</th>
+        </tr></thead>
+        <tbody id="accountRows"><tr><td colspan="5">Loading…</td></tr></tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let accountData = { accounts: [], account_types: {} };
+    let editingId = null;
+    const accountForm = document.getElementById('accountForm');
+
+    async function accountRequest(url, method, body) {
+        const res = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showToast(data.error || `Server error ${res.status}`, 'error');
+            return null;
+        }
+        return data;
+    }
+
+    async function loadAccounts() {
+        const data = await accountRequest('/api/accounts', 'GET');
+        if (!data) return;
+        accountData = data;
+        accountForm.elements.account_type.innerHTML = Object.entries(data.account_types)
+            .map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('');
+        renderAccounts();
+    }
+
+    function renderAccounts() {
+        const active = accountData.accounts.filter(item => !item.is_archived);
+        document.getElementById('unassignedBanner').style.display =
+            accountData.unassigned_count && active.length ? '' : 'none';
+        document.getElementById('unassignedText').textContent =
+            `${accountData.unassigned_count} transaction(s) have no account.`;
+        document.getElementById('unassignedTarget').innerHTML = active
+            .map(item => `<option value="${escapeHtml(item.account_id)}">${escapeHtml(item.name)}</option>`).join('');
+
+        document.getElementById('accountRows').innerHTML = accountData.accounts.map(item => {
+            const id = jsArg(item.account_id);
+            const others = active.filter(other => other.account_id !== item.account_id && other.currency === item.currency);
+            const move = item.transaction_count && others.length
+                ? `<select class="settings-select" aria-label="Move transactions of ${escapeHtml(item.name)}" onchange="moveTransactions(${id}, this)">
+                       <option value="">Move all to…</option>
+                       ${others.map(other => `<option value="${escapeHtml(other.account_id)}">${escapeHtml(other.name)}</option>`).join('')}
+                   </select>` : '';
+            const remove = item.transaction_count
+                ? `<button class="btn btn-secondary btn-sm" type="button" onclick="setArchived(${id}, ${!item.is_archived})">${item.is_archived ? 'Restore' : 'Archive'}</button>`
+                : `<button class="btn btn-secondary btn-sm" type="button" onclick="deleteAccount(${id})">Delete</button>`;
+            return `<tr>
+                <td>
+                    <a href="/transactions?account_id=${encodeURIComponent(item.account_id)}">${escapeHtml(item.name)}</a>
+                    <div class="tx-meta-row">
+                        <span class="settings-badge tx-meta-badge">${escapeHtml(item.currency)}</span>
+                        ${item.last_digits ? `<span class="settings-badge tx-meta-badge">•••• ${escapeHtml(item.last_digits)}</span>` : ''}
+                        ${item.is_joint ? '<span class="settings-badge tx-meta-badge">Joint</span>' : ''}
+                        ${item.is_archived ? '<span class="settings-badge warning tx-meta-badge">Archived</span>' : ''}
+                    </div>
+                </td>
+                <td>${escapeHtml(item.account_type_label)}</td>
+                <td>${escapeHtml(item.last_date || '—')}</td>
+                <td style="text-align:right">${item.transaction_count}</td>
+                <td><div class="account-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" onclick="openAccountForm(${id})">Edit</button>
+                    ${move}${remove}
+                </div></td>
+            </tr>`;
+        }).join('') || '<tr><td colspan="5">No accounts yet. Create one for each bank account or card you export.</td></tr>';
+    }
+
+    function openAccountForm(accountId = null) {
+        editingId = accountId;
+        const item = accountData.accounts.find(account => account.account_id === accountId);
+        const fields = accountForm.elements;
+        document.getElementById('accountFormTitle').textContent = item ? "Edit " + item.name : "New account";
+        fields.name.value = item?.name || '';
+        fields.account_type.value = item?.account_type || 'checking';
+        fields.currency.value = item?.currency || accountData.base_currency || 'EUR';
+        fields.currency.disabled = Boolean(item?.transaction_count);
+        fields.last_digits.value = item?.last_digits || '';
+        fields.is_joint.checked = Boolean(item?.is_joint);
+        accountForm.style.display = '';
+        fields.name.focus();
+    }
+
+    function closeAccountForm() {
+        accountForm.style.display = 'none';
+        editingId = null;
+    }
+
+    accountForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const fields = accountForm.elements;
+        const body = {
+            name: fields.name.value,
+            account_type: fields.account_type.value,
+            last_digits: fields.last_digits.value,
+            is_joint: fields.is_joint.checked,
+        };
+        if (!fields.currency.disabled) body.currency = fields.currency.value;
+        const saved = editingId
+            ? await accountRequest(`/api/accounts/${encodeURIComponent(editingId)}`, 'PATCH', body)
+            : await accountRequest('/api/accounts', 'POST', body);
+        if (!saved) return;
+        showToast('Account saved');
+        closeAccountForm();
+        loadAccounts();
+    });
+
+    async function setArchived(accountId, archived) {
+        if (await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}`, 'PATCH', { is_archived: archived })) loadAccounts();
+    }
+
+    async function deleteAccount(accountId) {
+        if (!confirm('Delete this account?')) return;
+        if (await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}`, 'DELETE')) loadAccounts();
+    }
+
+    async function moveTransactions(sourceId, select) {
+        const target = select.value;
+        select.value = '';
+        if (!target || !confirm('Move all transactions to the other account? Future statements of this account will go there too.')) return;
+        const data = await accountRequest(`/api/accounts/${encodeURIComponent(target)}/receive`, 'POST', { from_account_id: sourceId });
+        if (data) { showToast(`${data.moved} transaction(s) moved`); loadAccounts(); }
+    }
+
+    async function assignUnassigned() {
+        const target = document.getElementById('unassignedTarget').value;
+        const data = await accountRequest(`/api/accounts/${encodeURIComponent(target)}/receive`, 'POST', { from_account_id: '' });
+        if (data) { showToast(`${data.moved} transaction(s) assigned`); loadAccounts(); }
+    }
+
+    loadAccounts();
+</script>
+{% endblock %}

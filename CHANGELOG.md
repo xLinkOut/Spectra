@@ -8,10 +8,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Accounts: create one per bank account or card, choose it when importing (web, `--account`, or one inbox subfolder per account), and check duplicates inside each account
+- Recent imports can be undone from the Upload page
 - Launcher auto-update on `start` for clean Git clones with fast-forwardable upstream changes; updated launches rebuild the Docker image automatically
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- Saving an import from the browser no longer fails when a transaction has a whole amount such as `-30.00`
+- Italian IBANs in a statement are now masked before they are stored as an account name
+- Resetting the database also clears import receipts, so the same file can be imported again
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed

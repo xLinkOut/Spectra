@@ -28,21 +28,28 @@ class ImportJobStore:
                     expires_at TEXT NOT NULL
                 )"""
             )
+            columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(import_jobs)")}
+            if "context_json" not in columns:
+                connection.execute("ALTER TABLE import_jobs ADD COLUMN context_json TEXT NOT NULL DEFAULT ''")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_import_jobs_expiry ON import_jobs(expires_at)"
             )
 
-    def create(self, job_id: str, currency: str, transactions: list[dict[str, Any]]) -> None:
+    def create(
+        self, job_id: str, currency: str, transactions: list[dict[str, Any]],
+        context: dict[str, Any] | None = None,
+    ) -> None:
         now = datetime.now(timezone.utc)
         with sqlite3.connect(self.path, timeout=10) as connection:
             connection.execute("DELETE FROM import_jobs WHERE expires_at < ?", (now.isoformat(),))
             connection.execute(
                 """INSERT OR REPLACE INTO import_jobs
-                   (job_id, base_currency, status, transactions_json, created_at, expires_at)
-                   VALUES (?, ?, 'ready', ?, ?, ?)""",
+                   (job_id, base_currency, status, transactions_json, created_at, expires_at, context_json)
+                   VALUES (?, ?, 'ready', ?, ?, ?, ?)""",
                 (
                     job_id, currency.upper(), json.dumps(transactions, separators=(",", ":")),
                     now.isoformat(), (now + timedelta(days=7)).isoformat(),
+                    json.dumps(context or {}, separators=(",", ":")),
                 ),
             )
 
@@ -50,7 +57,7 @@ class ImportJobStore:
         now = datetime.now(timezone.utc).isoformat()
         with sqlite3.connect(self.path, timeout=10) as connection:
             row = connection.execute(
-                """SELECT base_currency, status, transactions_json, result_json
+                """SELECT base_currency, status, transactions_json, result_json, context_json
                    FROM import_jobs WHERE job_id = ? AND expires_at >= ?""",
                 (job_id, now),
             ).fetchone()
@@ -61,6 +68,7 @@ class ImportJobStore:
             "status": str(row[1]),
             "transactions": json.loads(str(row[2])),
             "result": json.loads(str(row[3])) if row[3] else None,
+            "context": json.loads(str(row[4])) if row[4] else {},
         }
 
     def mark_committed(self, job_id: str, result: dict[str, Any]) -> None:

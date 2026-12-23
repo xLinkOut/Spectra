@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from spectra.account_store import AccountStore
 from spectra.money import as_decimal, decimal_text, minor_units
 from spectra.private_files import prepare_private_file
 
@@ -188,7 +189,7 @@ account_id
 """
 
 
-class BookmarkDB:
+class BookmarkDB(AccountStore):
     """Thin wrapper around a SQLite database for dedup tracking."""
 
     def __init__(self, db_path: Path | str) -> None:
@@ -266,6 +267,7 @@ class BookmarkDB:
                 created_at           TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        self._migrate_accounts()
         self._conn.executescript(
             """
             CREATE INDEX IF NOT EXISTS idx_tx_history_date_desc ON tx_history(date DESC);
@@ -404,7 +406,7 @@ class BookmarkDB:
                     else None
                 )
                 account_rows[account_id] = (
-                    account_id, account_name, amount_currency,
+                    account_id, account_name, str(original_currency or amount_currency).upper(),
                     float(account_balance) if account_balance is not None else None,
                     balance_text, account_balance_date or None,
                     "statement" if account_balance is not None else "",
@@ -449,8 +451,7 @@ class BookmarkDB:
                     balance_as_of, balance_source
                 ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(account_id) DO UPDATE SET
-                    display_name = CASE WHEN excluded.display_name != '' THEN excluded.display_name ELSE accounts.display_name END,
-                    currency = excluded.currency,
+                    display_name = CASE WHEN accounts.display_name != '' THEN accounts.display_name ELSE excluded.display_name END,
                     balance = CASE WHEN excluded.balance IS NOT NULL THEN excluded.balance ELSE accounts.balance END,
                     balance_decimal = CASE WHEN excluded.balance_decimal IS NOT NULL THEN excluded.balance_decimal ELSE accounts.balance_decimal END,
                     balance_as_of = CASE WHEN excluded.balance_as_of IS NOT NULL THEN excluded.balance_as_of ELSE accounts.balance_as_of END,
@@ -535,6 +536,8 @@ class BookmarkDB:
         merchant_mappings: dict[str, str] | None = None,
         overrides: dict[str, dict[str, str]] | None = None,
         existing_transfer_updates: list[dict[str, Any]] | None = None,
+        account_links: dict[str, str] | None = None,
+        import_format: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Atomically commit financial rows and an idempotent retry receipt."""
         key = str(idempotency_key).strip()
@@ -554,6 +557,7 @@ class BookmarkDB:
                 overrides=overrides,
                 existing_transfer_updates=existing_transfer_updates,
             )
+            self._remember_import(account_links or {}, import_format or {})
             result = {"ok": True, "transaction_count": len(transactions)}
             self._conn.execute(
                 "INSERT INTO import_commits (idempotency_key, result_json) VALUES (?, ?)",
@@ -683,6 +687,7 @@ class BookmarkDB:
         needs_review: bool | None = None,
         recurring: str = "",
         account_name: str = "",
+        account_id: str = "",
         classification_source: str = "",
         transfer_status: str = "",
     ) -> dict[str, Any]:
@@ -716,6 +721,9 @@ class BookmarkDB:
         if account_name:
             where.append("LOWER(account_name) = LOWER(?)")
             params.append(account_name)
+        if account_id:
+            where.append("account_id = ?")
+            params.append("" if account_id == "none" else account_id)
         if classification_source:
             where.append("LOWER(classification_source) = LOWER(?)")
             params.append(classification_source)
@@ -772,6 +780,7 @@ class BookmarkDB:
         needs_review: bool | None = None,
         recurring: str = "",
         account_name: str = "",
+        account_id: str = "",
         classification_source: str = "",
         transfer_status: str = "",
     ) -> list[dict[str, Any]]:
@@ -787,6 +796,7 @@ class BookmarkDB:
             needs_review=needs_review,
             recurring=recurring,
             account_name=account_name,
+            account_id=account_id,
             classification_source=classification_source,
             transfer_status=transfer_status,
         )
@@ -804,6 +814,7 @@ class BookmarkDB:
             needs_review=needs_review,
             recurring=recurring,
             account_name=account_name,
+            account_id=account_id,
             classification_source=classification_source,
             transfer_status=transfer_status,
         )["transactions"]
@@ -1172,22 +1183,6 @@ class BookmarkDB:
                     ),
                 )
         return len(normalized)
-
-    def list_accounts(self) -> list[dict[str, Any]]:
-        rows = self._conn.execute(
-            """SELECT account_id, display_name, currency, balance,
-                      balance_decimal, balance_as_of, balance_source
-               FROM accounts ORDER BY display_name, account_id"""
-        ).fetchall()
-        return [
-            {
-                "account_id": row[0], "name": row[1], "currency": row[2],
-                "balance": float(row[3]) if row[3] is not None else None,
-                "balance_decimal": row[4], "balance_as_of": row[5],
-                "balance_source": row[6],
-            }
-            for row in rows
-        ]
 
     # ── Category Rules ─────────────────────────────────────────
 
@@ -1586,6 +1581,9 @@ class BookmarkDB:
             "tx_history",
             "seen_transactions",
             "accounts",
+            "account_aliases",
+            "account_import_formats",
+            "import_commits",
             "merchant_categories",
             "user_overrides",
             "budget_limits",

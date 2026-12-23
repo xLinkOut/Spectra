@@ -1141,7 +1141,7 @@ td.amount.income {
 
 .workflow-steps {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     margin: -6px 0 22px;
 }
@@ -2845,6 +2845,14 @@ thead {
 .account-choice { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding: 12px 0; }
 .account-choice-new { display: flex; flex-wrap: wrap; gap: 8px; }
 .account-choice-new[hidden] { display: none; }
+.column-choice { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); gap: 6px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border-light); font-size: 13px; }
+#columnChoices { margin: 12px 0; }
+.column-choice select + span { margin-top: 4px; }
+.column-choice-file label { display: block; font-weight: 600; }
+.column-choice span { display: block; overflow-wrap: anywhere; }
+.column-choice select { width: 100%; }
+#columnPanelTitle:focus { outline: none; }
+@media (max-width: 600px) { .column-choice { grid-template-columns: minmax(0, 1fr); } }
 .account-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .transfer-select { max-width: 150px; }
 #tableBody td.amount { white-space: nowrap; }

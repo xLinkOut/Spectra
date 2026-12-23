@@ -15,6 +15,8 @@ def isolate_spectra_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path) -> MagicM
     monkeypatch.setenv("IMPORT_DB_PATH", str(tmp_path / "runtime" / "imports.sqlite"))
     monkeypatch.setenv("FX_DB_PATH", str(tmp_path / "runtime" / "fx-rates.sqlite"))
     monkeypatch.setenv("SPECTRA_SERVICE_ROLE", "gateway")
+    # Starlette's TestClient sends "Host: testserver".
+    monkeypatch.setenv("SPECTRA_ALLOWED_HOSTS", "testserver")
     monkeypatch.setenv("AI_PROVIDER", "local")
     monkeypatch.setenv("AI_PrOVIDER", "local")
     monkeypatch.setenv("OPENAI_API_KEY", "")

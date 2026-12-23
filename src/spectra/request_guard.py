@@ -6,12 +6,15 @@ These checks stop other websites from using that browser to reach Spectra.
 
 from __future__ import annotations
 
+from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from spectra.config import Settings, load_settings
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -50,17 +53,65 @@ def is_cross_site_write(method: str, headers: Headers) -> bool:
     return False
 
 
+def _hostname(value: str) -> str:
+    try:
+        return (urlsplit(f"//{value.strip()}").hostname or "").rstrip(".")
+    except ValueError:
+        return ""
+
+
+def allowed_hostnames(settings: Settings) -> frozenset[str]:
+    """Names this installation answers to, besides localhost and IP addresses."""
+    internal = (settings.ledger_url, settings.import_service_url, settings.enrichment_url)
+    names = {_hostname(urlsplit(url).netloc) for url in internal}
+    names.update(
+        "*" if entry.strip() == "*" else _hostname(entry)
+        for entry in settings.allowed_hosts.split(",")
+    )
+    return frozenset({"localhost", *names} - {""})
+
+
+def is_allowed_host(host: str, allowed: frozenset[str]) -> bool:
+    """Reject unknown domain names, which is how DNS rebinding reaches Spectra.
+
+    IP addresses are always accepted: rebinding needs a domain name that the
+    attacker controls, and the browser puts that name in the Host header.
+    """
+    if "*" in allowed:
+        return True
+    name = _hostname(host)
+    if not name:
+        return False
+    if name in allowed:
+        return True
+    try:
+        ip_address(name)
+    except ValueError:
+        return False
+    return True
+
+
 class RequestGuardMiddleware:
     """Reject browser requests that another website should not be able to make."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
+        self._allowed: frozenset[str] | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         headers = Headers(scope=scope)
+        if self._allowed is None:
+            self._allowed = allowed_hostnames(load_settings())
+        if not is_allowed_host(headers.get("host", ""), self._allowed):
+            response = JSONResponse(
+                {"error": "Unknown host name. Add it to SPECTRA_ALLOWED_HOSTS to allow it."},
+                status_code=400,
+            )
+            await response(scope, receive, send)
+            return
         if is_cross_site_write(scope["method"], headers):
             response = JSONResponse({"error": "Cross-site request rejected"}, status_code=403)
             await response(scope, receive, send)

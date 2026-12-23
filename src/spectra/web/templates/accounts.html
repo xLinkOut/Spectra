@@ -118,7 +118,7 @@
             <td style="text-align:right">${money(period.other)}</td><td style="text-align:right">${money(period.spent)}</td>
         </tr>`).join('');
         const payments = data.payments.map(payment => `<tr>
-            <td>${escapeHtml(payment.date)}</td>
+            <td class="date-cell">${formatSpectraDate(payment.date)}</td>
             <td>${escapeHtml(payment.merchant)}<div class="table-cell-muted">${escapeHtml(payment.original_description)}</div></td>
             <td style="text-align:right">${money(payment.amount)}</td>
             <td><select class="settings-select" aria-label="{{ _("Paid by") }}" onchange="setContributor(${jsArg(payment.id)}, this.value)">
@@ -204,8 +204,8 @@
                     </div>
                 </td>
                 <td>${escapeHtml(item.account_type_label)}</td>
-                <td>${escapeHtml(item.last_date || '—')}
-                    ${item.last_updated_on > (item.last_date || '') ? `<div class="table-cell-muted">{{ _("Checked on {date}", date="${escapeHtml(item.last_updated_on)}") }}</div>` : ''}</td>
+                <td>${item.last_date ? formatSpectraDate(item.last_date) : '—'}
+                    ${item.last_updated_on > (item.last_date || '') ? `<div class="table-cell-muted">{{ _("Checked on {date}", date="${formatSpectraDate(item.last_updated_on)}") }}</div>` : ''}</td>
                 <td style="text-align:right">${balanceHtml(item)}</td>
                 <td style="text-align:right">${item.transaction_count}</td>
                 <td><div class="account-actions">
@@ -220,7 +220,7 @@
         const money = value => escapeHtml(formatCurrency(Number(value), item.currency));
         const notes = [];
         if (item.bank_difference !== null) {
-            const day = escapeHtml(item.balance_as_of);
+            const day = formatSpectraDate(item.balance_as_of);
             notes.push(Number(item.bank_difference) === 0
                 ? `{{ _("Matches the bank on {date}", date="${day}") }}`
                 : `{{ _("Bank: {amount} on {date}, difference {difference}", amount="${money(item.balance_decimal)}", date="${day}", difference="${money(item.bank_difference)}") }}

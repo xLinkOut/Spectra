@@ -156,7 +156,7 @@
 
         const sign = item.change_amount > 0 ? '+' : '';
         const cls = item.price_change_direction === 'up' ? 'warning' : 'local';
-        return `<span class="settings-badge ${cls}">${sign}${formatCurrency(item.change_amount)} · ${sign}${item.change_pct}%</span>`;
+        return `<span class="settings-badge ${cls}">${sign}${formatCurrency(item.change_amount)} · ${sign}${formatPercent(item.change_pct)}</span>`;
     }
 
     async function loadSubscriptions() {

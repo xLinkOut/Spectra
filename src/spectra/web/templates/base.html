@@ -62,7 +62,7 @@
 
         applyTheme(getThemePreference());
     </script>
-    <link rel="stylesheet" href="/static/styles.css?v=20261223d">
+    <link rel="stylesheet" href="/static/styles.css?v=20261223e">
     <link rel="stylesheet" href="/static/apple.css?v=20261011b">
 </head>
 
@@ -234,6 +234,8 @@
         }
 
         const UI_LANGUAGE = {{ ui_language()|tojson }};
+        // The regional variant of the browser, when it matches the interface language.
+        const UI_LOCALE = navigator.language?.split('-')[0] === UI_LANGUAGE ? navigator.language : UI_LANGUAGE;
         // Built-in categories and states are stored in English and only shown translated.
         const UI_LABELS = {{ ui_labels()|tojson }};
         const CATEGORY_LABELS = {{ category_labels()|tojson }};
@@ -358,13 +360,13 @@
         }
 
         function formatSpectraDate(dateString, options = { day: 'numeric', month: 'short', year: 'numeric' }) {
-            return parseSpectraDate(dateString).toLocaleDateString(UI_LANGUAGE, options);
+            return parseSpectraDate(dateString).toLocaleDateString(UI_LOCALE, options);
         }
 
         function formatCycleRange(startDate, endExclusiveDate, options = { day: 'numeric', month: 'short', year: 'numeric' }) {
             const endDate = parseSpectraDate(endExclusiveDate);
             endDate.setDate(endDate.getDate() - 1);
-            return `${parseSpectraDate(startDate).toLocaleDateString(UI_LANGUAGE, options)} -> ${endDate.toLocaleDateString(UI_LANGUAGE, options)}`;
+            return `${parseSpectraDate(startDate).toLocaleDateString(UI_LOCALE, options)} – ${endDate.toLocaleDateString(UI_LOCALE, options)}`;
         }
 
         function showToast(message, type = 'success') {
@@ -393,8 +395,20 @@
         }
 
         function formatCurrency(amount, currency = undefined) {
-            const options = { style: 'currency', currency: currency || defaultCurrency };
-            return new Intl.NumberFormat(navigator.language || 'it-IT', options).format(amount);
+            // Without "always", Italian writes 1234,00 next to 12.345,00.
+            const options = { style: 'currency', currency: currency || defaultCurrency, useGrouping: 'always' };
+            return new Intl.NumberFormat(UI_LOCALE, options).format(amount);
+        }
+
+        function formatPercent(value) {
+            return `${Number(value).toLocaleString(UI_LOCALE, { maximumFractionDigits: 1 })}%`;
+        }
+
+        // A stored UTC time such as "2026-12-23 16:45:10".
+        function formatTimestamp(value) {
+            const moment = new Date(/[Z+]/.test(value) ? value : `${value.replace(' ', 'T')}Z`);
+            return Number.isNaN(moment.getTime()) ? value
+                : moment.toLocaleString(UI_LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
         }
 
         function toggleSidebar() {

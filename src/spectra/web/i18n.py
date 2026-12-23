@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 from contextvars import ContextVar
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,7 @@ AUTO_LANGUAGE = "auto"
 _LOCALES = Path(__file__).parent / "locales"
 _PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
 _ENGLISH_DAY_RE = re.compile(
-    r"\b(\d{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})\b"
+    r"\b0?(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})\b"
 )
 
 _browser_language: ContextVar[str] = ContextVar("browser_language", default=SOURCE_LANGUAGE)
@@ -98,6 +99,19 @@ def translate_dates(text: str) -> str:
     """Translate the month names in a cycle label."""
     months = load_catalog(current_language())["months"]
     return _ENGLISH_DAY_RE.sub(lambda found: f"{found[1]} {months.get(found[2], found[2])} {found[3]}", text)
+
+
+_CURRENCY_SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£", "JPY": "¥"}
+
+
+def format_money(amount: Decimal, currency: str) -> str:
+    """Write an already rounded amount the way the pages do."""
+    text = f"{abs(amount):,f}"
+    sign = "-" if amount < 0 else ""
+    symbol = _CURRENCY_SYMBOLS.get(currency, currency)
+    if current_language() == "it":
+        return f"{sign}{text.translate(str.maketrans(',.', '.,'))}\u00a0{symbol}"
+    return f"{sign}{symbol}{text}" if symbol != currency else f"{sign}{currency}\u00a0{text}"
 
 
 def _ui_text(text: str) -> str:

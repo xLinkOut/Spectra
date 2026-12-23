@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Automatic backups of the database, daily by default, with frequency, number of copies, and **Back up now** in **Settings → Backups**; the dashboard warns when one fails
 - Interface in Italian, following the browser or chosen in **Settings → Language**; stored categories, exports, and command-line messages stay in English
 - Dashboard reminder for accounts without a new statement for a while (30 days by default)
 - Optional password login, turned on in **Settings → Login**; `spectra --reset-login` turns it off after a lost password

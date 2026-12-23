@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import tempfile
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from decimal import Decimal
 from typing import Any
@@ -13,6 +15,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from spectra.ai import CategorisedTransaction
+from spectra.auto_backup import AutoBackup, run_periodically
 from spectra.backup import create_backup
 from spectra.config import load_settings
 from spectra.db import BookmarkDB
@@ -25,7 +28,20 @@ from spectra.services.contracts import (
 )
 
 logger = logging.getLogger("spectra.services.ledger")
-app = FastAPI(title="Spectra Ledger", version="1.0", docs_url=None, redoc_url=None)
+auto_backup = AutoBackup()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    stop = threading.Event()
+    threading.Thread(
+        target=run_periodically, args=(auto_backup, load_settings, stop), name="auto-backup", daemon=True,
+    ).start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title="Spectra Ledger", version="1.0", docs_url=None, redoc_url=None, lifespan=_lifespan)
 install_request_guard(app)
 
 
@@ -124,6 +140,16 @@ def commit_import(request: CommitImportRequest) -> dict[str, Any]:
         logger.exception("Atomic import commit failed")
         raise HTTPException(status_code=500, detail="Import commit failed") from exc
     return result
+
+
+@app.get("/internal/v1/ledger/auto-backup")
+def auto_backup_status() -> dict[str, Any]:
+    return auto_backup.status(_settings())
+
+
+@app.post("/internal/v1/ledger/auto-backup")
+def run_auto_backup() -> dict[str, Any]:
+    return auto_backup.run(_settings())
 
 
 @app.get("/internal/v1/ledger/backup")

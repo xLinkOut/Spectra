@@ -241,9 +241,14 @@
         const box = document.getElementById('reminders');
         try {
             const res = await fetch('/api/reminders');
-            const { accounts = [] } = await res.json();
-            box.hidden = !accounts.length;
-            box.innerHTML = accounts.map(item => `
+            const { accounts = [], backup_error: backupError = '' } = await res.json();
+            box.hidden = !accounts.length && !backupError;
+            const backupBanner = backupError ? `
+                <div class="inline-banner">
+                    <span><strong>{{ _("Automatic backup failed.") }}</strong> ${escapeHtml(backupError)}</span>
+                    <span class="reminder-actions"><a class="btn btn-secondary btn-sm" href="/settings#settings-backups">{{ _("Settings") }}</a></span>
+                </div>` : '';
+            box.innerHTML = backupBanner + accounts.map(item => `
                 <div class="inline-banner">
                     <span>{{ _("{account} was last updated {days} days ago.", account="<strong>${escapeHtml(item.name)}</strong>", days="${Number(item.days)}") }}</span>
                     <span class="reminder-actions">

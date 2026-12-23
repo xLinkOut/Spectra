@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     # ── Database ─────────────────────────────────────────────────
     db_path: Path = Field(default=_PROJECT_ROOT / "data" / "spectra.db")
 
+    # Folder of the automatic ledger copies; by default next to the database.
+    backup_dir: Path | None = None
+
     # Internal service endpoints. Local defaults work for native multi-process
     # runs; Docker Compose overrides them with service DNS names.
     service_role: str = Field(default="gateway", validation_alias="SPECTRA_SERVICE_ROLE")
@@ -141,7 +144,10 @@ class Settings(BaseSettings):
         elif not self.db_path.is_absolute():
             self.db_path = (_PROJECT_ROOT / self.db_path).resolve()
 
-        for field_name in ("import_db_path", "fx_db_path"):
+        if self.backup_dir is None or not str(self.backup_dir).strip():
+            self.backup_dir = self.db_path.parent / "backups"
+
+        for field_name in ("import_db_path", "fx_db_path", "backup_dir"):
             path = getattr(self, field_name)
             if not path.is_absolute():
                 setattr(self, field_name, (_PROJECT_ROOT / path).resolve())

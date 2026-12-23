@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 PORT=8080
@@ -165,6 +165,19 @@ case "$cmd" in
 
     require_docker
     maybe_update_repo
+
+    # Create the bind-mounted folders first: Docker would create them as root,
+    # and the containers run as the current user.
+    mkdir -p data/import-staging data/enrichment-cache
+    if [[ "$(uname -s)" == "Linux" && "$(id -u)" -ne 0 ]]; then
+      export SPECTRA_UID="${SPECTRA_UID:-$(id -u)}" SPECTRA_GID="${SPECTRA_GID:-$(id -g)}"
+      for dir in data data/import-staging data/enrichment-cache; do
+        if [[ ! -w "$dir" ]]; then
+          echo "Error: $dir is not writable. Run: sudo chown -R $(id -u):$(id -g) data" >&2
+          exit 1
+        fi
+      done
+    fi
 
     args=(compose up -d)
     if [[ "$DO_BUILD" -eq 1 ]]; then

@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
-from spectra.pdf_parser import _extract_from_text_with_pypdf, _rows_to_transactions
+import pytest
+
+from spectra.pdf_parser import _extract_from_text_with_pypdf, _rows_to_transactions, parse_pdf, read_pdf
 
 
 def test_extract_from_text_with_pypdf_parses_valid_lines(tmp_path: Path) -> None:
@@ -161,3 +163,61 @@ def test_text_identity_includes_currency_and_repeated_rows(tmp_path: Path) -> No
     assert transactions[0].id != transactions[1].id
     assert transactions[0].currency == "EUR"
     assert transactions[0].legacy_id == transactions[1].legacy_id
+
+
+def _pdf(path: Path, rows: list[list[str]], ruled: bool = True) -> Path:
+    """Write a one-page PDF with a table, with or without its lines."""
+    left, content = [40, 140, 340, 440], []
+    for line, row in enumerate(rows):
+        bottom = 680 - 20 * line
+        for column, text in enumerate(row):
+            if ruled:
+                content.append(f"{left[column]} {bottom} {left[column + 1] - left[column]} 20 re S")
+            content.append(f"BT /F1 9 Tf {left[column] + 4} {bottom + 6} Td ({text}) Tj ET")
+    stream = "\n".join(content).encode()
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%b\nendstream" % (len(stream), stream),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    data, offsets = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(data))
+        data += b"%d 0 obj\n%b\nendobj\n" % (number, body)
+    table = b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    path.write_bytes(
+        data + b"xref\n0 6\n0000000000 65535 f \n" + table
+        + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % len(data)
+    )
+    return path
+
+
+HEADER = ["Data", "Causale", "Importo"]
+ROWS = [["01/12/2026", "BAR", "-1,00"], ["02/12/2026", "PANE", "-2,50"]]
+
+
+def test_the_most_complete_reading_of_a_pdf_is_used(tmp_path: Path) -> None:
+    path = tmp_path / "statement.pdf"
+    # Both readings are complete: the text one is used, which has no columns.
+    transactions, table = read_pdf(_pdf(path, [HEADER, *ROWS]))
+    assert [(row.date, row.amount) for row in transactions] == [("2026-12-01", -1), ("2026-12-02", -2.5)]
+    assert table == []
+    transactions, table = read_pdf(_pdf(path, [HEADER, *ROWS], ruled=False))
+    assert len(transactions) == 2 and table == []
+    # Text rows start with a date: with another first column only the table is read.
+    turned = [["Causale", "Data", "Importo"], *([name, day, amount] for day, name, amount in ROWS)]
+    transactions, table = read_pdf(_pdf(path, turned))
+    assert [row.raw_description for row in transactions] == ["BAR", "PANE"] and table == turned
+    # One row out of two is readable as text.
+    mixed = [["Data", "Causale", "Importo"], ROWS[0], ["2 12 2026", "PANE", "-2,50"]]
+    transactions, table = read_pdf(_pdf(path, mixed))
+    assert len(transactions) == 2 and table == mixed
+
+
+def test_a_pdf_without_transactions_shows_its_table(tmp_path: Path) -> None:
+    unknown = [["Negozio", "Quando", "Somma"], ["BAR", "01/12/2026", "-1,00"]]
+    assert read_pdf(_pdf(tmp_path / "unknown.pdf", unknown)) == ([], unknown)
+    assert parse_pdf(_pdf(tmp_path / "empty.pdf", [["Buongiorno"]])) == []
+    with pytest.raises(FileNotFoundError):
+        parse_pdf(tmp_path / "missing.pdf")

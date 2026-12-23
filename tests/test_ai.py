@@ -1,8 +1,15 @@
 """Tests for the AI categoriser — prompt building and JSON parsing."""
 
+import json
+import sys
+from types import SimpleNamespace
+
+import pytest
+
 from spectra.ai import (
     _build_user_prompt,
     _extract_json,
+    _normalize_recurring,
     categorise,
 )
 
@@ -176,3 +183,59 @@ def test_incomplete_ai_output_is_visible_and_parse_errors_do_not_log_financial_t
     with caplog.at_level("ERROR", logger="spectra.ai"):
         assert _extract_json("sensitive account detail 998877 cannot parse") == []
     assert "998877" not in caplog.text
+
+
+SOURCES = [
+    {"id": str(number), "raw_description": f"ROW {number}", "amount": amount, "currency": "EUR", "date": "2026-02-22"}
+    for number, amount in enumerate((-5, 900, -7, -8))
+]
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+def test_provider_answers_are_matched_to_their_rows(monkeypatch, provider: str) -> None:
+    answer = json.dumps({"transactions": [
+        {"id": "0", "original": "ROW 0", "clean_name": "Gym", "category": "Health", "recurring": True},
+        {"id": "0", "original": "ROW 0", "clean_name": "Again", "category": "Health"},
+        {"original": "ROW 1", "clean_name": "Acme", "category": "Salary", "recurring": "monthly income"},
+        {"id": "2", "original": "ROW 3", "clean_name": "Swapped", "category": "Food"},
+        {"id": "9", "original": "ROW 9", "clean_name": "Invented", "category": "Food"},
+        {"id": "3", "original": "ROW 3", "clean_name": "", "category": "Food"},
+        "noise",
+    ]})
+    sent: dict[str, object] = {}
+    # The real libraries take seconds to import.
+    if provider == "gemini":
+        def model(**options):
+            sent.update(options)
+            return SimpleNamespace(generate_content=lambda prompt: sent.update(prompt=prompt) or SimpleNamespace(text=answer))
+
+        library = SimpleNamespace(configure=lambda **options: sent.update(options), GenerativeModel=model)
+        monkeypatch.setitem(sys.modules, "google.generativeai", library)
+    else:
+        def create(**options):
+            sent.update(options, prompt=options["messages"][1]["content"])
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=answer))])
+
+        def connect(**options):
+            sent.update(options)
+            return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+        monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=connect))
+    rows = {row.id: row for row in categorise(SOURCES, ["Health"], provider=provider, api_key="key", model="m")}
+    assert sent["api_key"] == "key" and "ROW 3" in str(sent["prompt"])
+    assert [(rows[key].clean_name, rows[key].recurring) for key in "01"] == [
+        ("Gym", "Subscription"), ("Acme", "Salary/Income"),
+    ]
+    # Rows without a usable answer stay, with their own amount, to be reviewed.
+    assert [(rows[key].category, rows[key].amount, rows[key].needs_review) for key in "23"] == [
+        ("Uncategorized", -7, True), ("Uncategorized", -8, True),
+    ]
+    assert len(rows) == 4
+
+
+@pytest.mark.parametrize(("value", "amount", "expected"), [
+    (False, 1, ""), (True, 1, "Salary/Income"), ("no", -1, ""), ("yes", -1, "Subscription"),
+    ("yes", 1, "Salary/Income"), ("A subscription", -1, "Subscription"), (" Rent ", -1, "Rent"), (None, 1, ""),
+])
+def test_recurring_answers_are_normalized(value, amount, expected) -> None:
+    assert _normalize_recurring(value, amount) == expected

@@ -432,7 +432,9 @@ uv run python -m spectra --serve
 Run tests:
 
 ```bash
-uv run pytest
+uv run pytest          # in parallel, one worker per core
+uv run pytest -n 0     # one at a time, to debug
+uv run pytest --cov    # with coverage, which CI keeps above 88%
 ```
 
 See also:

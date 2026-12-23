@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Dashboard reminder for accounts without a new statement for a while (30 days by default)
 - Optional password login, turned on in **Settings → Login**; `spectra --reset-login` turns it off after a lost password
 - Joint accounts: list who pays in, with an expected amount per person and cycle, and see contributions, other income, and spending
 - Account balances and the total per currency, with an optional check against the balance shown by the bank

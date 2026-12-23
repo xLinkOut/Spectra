@@ -24,6 +24,8 @@
     </label>
 </div>
 
+<div class="reminders" id="reminders" hidden></div>
+
 <div class="cards" id="cards">
     <div class="card">
         <div class="card-label" id="spentLabel">Cycle Spend</div>
@@ -235,6 +237,31 @@
         meta.textContent = `${formatCurrency(burn.daily_spend)}/day · ${burn.elapsed_days}/${burn.total_days} days elapsed · ${burn.remaining_days} days left`;
     }
 
+    async function loadReminders() {
+        const box = document.getElementById('reminders');
+        try {
+            const res = await fetch('/api/reminders');
+            const { accounts = [] } = await res.json();
+            box.hidden = !accounts.length;
+            box.innerHTML = accounts.map(item => `
+                <div class="inline-banner">
+                    <span><strong>${escapeHtml(item.name)}</strong> was last updated ${Number(item.days)} days ago.</span>
+                    <span class="reminder-actions">
+                        <a class="btn btn-primary btn-sm" href="/upload?account_id=${encodeURIComponent(item.account_id)}">Import statement</a>
+                        <button class="btn btn-secondary btn-sm" type="button" onclick="markUpToDate(${jsArg(item.account_id)})">Nothing new</button>
+                    </span>
+                </div>`).join('');
+        } catch (err) {
+            console.error('Reminders load error:', err);
+        }
+    }
+
+    async function markUpToDate(accountId) {
+        const res = await fetch(`/api/accounts/${encodeURIComponent(accountId)}/up-to-date`, { method: 'POST' });
+        if (!res.ok) showToast((await res.json()).error || 'Update failed', 'error');
+        loadReminders();
+    }
+
     function renderInsights(data) {
         const panel = document.getElementById('insightsPanel');
         const list = document.getElementById('insightsList');
@@ -333,6 +360,7 @@
         loadDashboard(scope);
     });
 
+    loadReminders();
     initAccountFilter('pageAccount', () => loadDashboard()).then(() => loadDashboard());
 </script>
 {% endblock %}

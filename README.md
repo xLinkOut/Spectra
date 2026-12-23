@@ -345,6 +345,10 @@ yourself in the **Transfer** column of **Transactions**; the other side is linke
 shown by the bank and its date to check it. A difference usually means a missing statement; once
 you are sure none is missing, **Adjust opening balance** absorbs it.
 
+The dashboard reminds you when an account has had no new statement for 30 days. Importing its latest
+statement, even without new movements, or choosing **Nothing new** clears the reminder. Change the
+interval or turn it off in **Settings → Reminders**.
+
 For an account marked as **Joint**, add the people who pay into it and, if you like, what each is
 expected to pay per cycle; the amounts can differ. Payments are matched by the name in the bank
 transfer, and can be corrected by hand. Unclear ones are left unassigned.

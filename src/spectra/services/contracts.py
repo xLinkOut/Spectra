@@ -28,7 +28,7 @@ LEDGER_OPERATIONS = frozenset({
     "delete_account", "move_account_transactions", "count_unassigned_transactions",
     "get_account_aliases", "last_account_for_format", "known_import_ids",
     "list_imports", "undo_import", "account_balances", "align_opening_balance",
-    "save_member", "delete_member", "set_contributor", "account_movements",
+    "mark_accounts_updated", "save_member", "delete_member", "set_contributor", "account_movements",
 })
 
 
@@ -54,6 +54,7 @@ class CommitImportRequest(BaseModel):
     existing_transfer_updates: list[dict[str, Any]] = Field(default_factory=list)
     account_links: dict[str, str] = Field(default_factory=dict)
     import_format: dict[str, str] = Field(default_factory=dict)
+    statement_dates: dict[str, str] = Field(default_factory=dict)
 
 
 class CommitImportResponse(BaseModel):

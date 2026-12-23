@@ -142,3 +142,11 @@ def test_service_settings_confine_dotenv_credentials(
     assert settings.spreadsheet_id == ("synthetic-sheet-id" if service_role == "importer" else "")
     if service_role != "importer":
         assert settings.google_sheets_credentials_file.endswith("/credentials.json")
+
+
+def test_internal_timeout_default_matches_docker_compose(monkeypatch) -> None:
+    monkeypatch.delenv("INTERNAL_API_TIMEOUT_SECONDS", raising=False)
+    compose = (Path(__file__).parents[1] / "docker-compose.yml").read_text(encoding="utf-8")
+    default = Settings(_env_file=None).internal_api_timeout_seconds
+    assert default == 120
+    assert f"${{INTERNAL_API_TIMEOUT_SECONDS:-{default:.0f}}}" in compose

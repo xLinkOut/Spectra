@@ -3,15 +3,26 @@
     "data",
     "date",
     "data operazione",
-    "data contabile",
-    "data valuta",
-    "booking date",
     "transaction date",
     "data movimento",
+    "data esecuzione",
+    "datum",
+    "started date",
+    "data e ora"
+  ],
+  "booking_date": [
+    "data contabile",
+    "booking date",
     "data addebito",
     "data accredito",
-    "data esecuzione",
-    "datum"
+    "data registrazione",
+    "data contabilizzazione",
+    "posting date",
+    "completed date"
+  ],
+  "value_date": [
+    "data valuta",
+    "value date"
   ],
   "description": [
     "descrizione",

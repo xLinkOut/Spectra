@@ -267,8 +267,23 @@
     <div class="settings-group" id="settings-columns">
         <h3>{{ _("Column names in statements") }}</h3>
         <p class="settings-group-copy">{{ _("How Spectra finds each value in CSV, XLSX, and PDF tables. Capital letters and punctuation do not matter, and extra words before or after a name are accepted. Changes apply to the next import.") }}</p>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Date to use") }}
+                <small>{{ _("When a statement has several dates. If a row lacks this one, Spectra uses the transaction date, then the booking date, then the value date.") }}</small>
+                <small>{{ _("Choose it before your first import: with another date, transactions already saved can be imported again.") }}</small>
+            </div>
+            <div class="settings-control-group">
+                <select class="settings-select" id="statementDate" aria-label="{{ _("Date to use") }}" onchange="saveStatementDate(this)">
+                    {% for value, title in [("date", _("Transaction date")), ("booking_date", _("Booking date")), ("value_date", _("Value date"))] %}<option value="{{ value }}" {% if value == statement_date %}selected{% endif %}>{{ title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
         {% for field, title, hint in [
-            ("date", _("Date"), _("If several columns match, the first one is used.")),
+            ("date", _("Transaction date"), _("The day you paid. Also for statements with a single date.")),
+            ("booking_date", _("Booking date"), _("The day the bank recorded it.")),
+            ("value_date", _("Value date"), _("The day it counts for interest.")),
             ("description", _("Description"), ""),
             ("amount", _("Amount"), _("One column with positive and negative values.")),
             ("debit", _("Money out"), _("Used with “Money in” when there is no amount column.")),
@@ -891,6 +906,15 @@
             });
         });
         fetch('/api/settings/column-labels').then(res => res.json()).then(data => renderColumnLabels(data.labels || {}));
+    }
+
+    async function saveStatementDate(select) {
+        const res = await fetch('/api/settings/preferences', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ statement_date: select.value }),
+        });
+        showToast(res.ok ? {{ _js("Date saved. It applies to the next import.") }} : {{ _js("The date was not saved") }}, res.ok ? 'success' : 'error');
     }
 
     async function resetColumnLabels() {

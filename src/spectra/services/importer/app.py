@@ -25,8 +25,7 @@ from spectra.accounts import (
 from spectra.ai import CategorisedTransaction
 from spectra.column_labels import DATE_SETTING, ColumnLabels
 from spectra.config import load_settings
-from spectra.csv_parser import MissingColumnError
-from spectra.import_service import STATEMENT_SUFFIXES, parse_file, prepare_import
+from spectra.import_service import STATEMENT_SUFFIXES, parse_file, prepare_import, read_statement
 from spectra.dashboard import refresh_dashboard
 from spectra.request_guard import install_request_guard
 from spectra.sheets import SheetsClient
@@ -79,7 +78,9 @@ def _sheets_configured(settings) -> bool:
 
 
 def _column_labels(ledger: LedgerClient) -> ColumnLabels:
-    return ColumnLabels(ledger.list_column_labels(), ledger.get_app_setting(DATE_SETTING))
+    return ColumnLabels(
+        ledger.list_column_labels(), ledger.get_app_setting(DATE_SETTING), ledger.column_label_priorities(),
+    )
 
 
 def _prepare(
@@ -147,6 +148,16 @@ def _prepare(
     return prepared, context
 
 
+def _parse_columns(value: str) -> dict[str, str]:
+    try:
+        parsed = json.loads(value) if value else {}
+    except ValueError:
+        parsed = None
+    if not isinstance(parsed, dict) or len(parsed) > 200:
+        raise HTTPException(status_code=400, detail="Invalid column selection")
+    return {str(header): str(field or "") for header, field in parsed.items()}
+
+
 def _parse_account_map(value: str) -> dict[str, str]:
     try:
         parsed = json.loads(value) if value else {}
@@ -202,12 +213,16 @@ def ready() -> dict[str, Any]:
 
 @app.post("/internal/v1/imports/inspect")
 async def inspect_statement(
-    file: UploadFile = File(...), base_currency: str = Form(...),
+    file: UploadFile = File(...), base_currency: str = Form(...), columns: Annotated[str, Form()] = "",
 ) -> dict[str, Any]:
-    """Report which accounts a statement names and suggest where it belongs."""
+    """Report how a statement is read, which accounts it names, and where it belongs.
+
+    ``columns`` maps headers to the fields the user chose; nothing is saved.
+    """
     settings = load_settings()
     content = await file.read(settings.max_upload_bytes + 1)
     suffix = _validate_file(file.filename or "statement.csv", content, settings.max_upload_bytes)
+    choices = _parse_columns(columns)
 
     def work() -> dict[str, Any]:
         with tempfile.TemporaryDirectory(prefix="spectra-inspect-") as directory:
@@ -215,8 +230,9 @@ async def inspect_statement(
             path.write_bytes(content)
             with LedgerClient(settings) as ledger:
                 labels = _column_labels(ledger)
-            parsed = parse_file(path, currency=base_currency, labels=labels)
-        signature = statement_signature(content, suffix, labels)
+            reading = read_statement(path, base_currency, labels, choices)
+        parsed = reading.transactions
+        signature = statement_signature(content, suffix, reading.labels)
         with LedgerClient(settings) as ledger:
             accounts = {
                 item["account_id"]: item for item in ledger.list_accounts() if not item["is_archived"]
@@ -240,6 +256,9 @@ async def inspect_statement(
             "unidentified": sum(not row.account_id for row in parsed),
             "identities": identities,
             "suggested_account_id": suggested,
+            "columns": reading.columns,
+            "fields": reading.fields,
+            "learn": reading.learn,
         }
 
     if not _IMPORT_SLOTS.acquire(blocking=False):
@@ -248,13 +267,6 @@ async def inspect_statement(
         return await asyncio.to_thread(work)
     except ServiceUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except MissingColumnError as exc:
-        columns = ", ".join(header.strip()[:40] for header in exc.headers[:20])
-        raise HTTPException(
-            status_code=400,
-            detail=f"No {exc.field} column was found. Columns in the file: {columns}. "
-            "Add the right name in Settings → Import.",
-        ) from exc
     except Exception as exc:
         logger.warning("Statement inspection failed (%s)", type(exc).__name__)
         raise HTTPException(

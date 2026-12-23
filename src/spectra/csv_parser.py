@@ -9,7 +9,11 @@ import re
 from dataclasses import dataclass, field as dataclass_field
 from datetime import date as calendar_date
 from pathlib import Path
-from spectra.column_labels import MAPPED_FIELDS, ColumnLabels, default_labels, normalize_label
+from typing import Any
+
+from spectra.column_labels import (
+    COLUMN_FIELDS, IGNORED_FIELD, MAPPED_FIELDS, ColumnLabels, default_labels, is_learnable, normalize_label,
+)
 from spectra.money import decimal_text
 
 logger = logging.getLogger("spectra.csv_parser")
@@ -228,6 +232,16 @@ class MissingColumnError(ValueError):
         self.headers = [header for header in headers if header.strip()]
 
 
+def _by_priority(names: list[str], labels: ColumnLabels) -> list[int]:
+    """Column positions, from the left, after those chosen by the user."""
+    return sorted(range(len(names)), key=lambda index: -labels.priority(names[index]))
+
+
+def _exact_column(headers: list[str], field: str, labels: ColumnLabels) -> int | None:
+    names = [normalize_label(header) for header in headers]
+    return next((index for index in _by_priority(names, labels) if labels.exact_field(names[index]) == field), None)
+
+
 def _map_columns(headers: list[str], labels: ColumnLabels | None = None) -> dict[str, int]:
     """Find the column of each field from the known labels.
 
@@ -242,9 +256,9 @@ def _map_columns(headers: list[str], labels: ColumnLabels | None = None) -> dict
     dates = labels.date_columns(names)
     if dates:
         mapping["date"] = dates[0]
-    for index, field in enumerate(exact):
-        if field in MAPPED_FIELDS:
-            mapping.setdefault(field, index)
+    for index in _by_priority(names, labels):
+        if exact[index] in MAPPED_FIELDS:
+            mapping.setdefault(exact[index], index)
 
     for index, name in enumerate(names):
         # Another date column ("Value date") must not fall through to the
@@ -297,11 +311,11 @@ def _currency_columns(headers: list[str], labels: ColumnLabels | None = None) ->
     labels = labels or default_labels()
     names = [normalize_label(header) for header in headers]
     return [
-        index for index, name in enumerate(names)
-        if labels.exact_field(name) == "currency"
+        index for index in _by_priority(names, labels)
+        if labels.exact_field(names[index]) == "currency"
         or (
-            not labels.exact_field(name)
-            and labels.matches("currency", name) and not labels.is_date(name)
+            not labels.exact_field(names[index])
+            and labels.matches("currency", names[index]) and not labels.is_date(names[index])
         )
     ]
 
@@ -336,6 +350,82 @@ def _locate_header_row(
             return i, headers, rows[i + 1 :], _map_columns(headers, labels)
 
     raise ValueError("The file is empty or does not contain a usable header row.")
+
+
+def _column_uses(headers: list[str], labels: ColumnLabels) -> list[tuple[str, int | None]]:
+    """The field of each column, and the column read before it when there is one."""
+    names = [normalize_label(header) for header in headers]
+    mapping = _map_columns(headers, labels)
+    uses: list[tuple[str, int | None]] = [
+        ("balance" if labels.is_balance(name) and labels.exact_field(name) in ("", "balance") else "", None)
+        for name in names
+    ]
+    for field in ("state", "fee"):
+        index = _exact_column(headers, field, labels)
+        if index is not None:
+            uses[index] = (field, None)
+    currencies = _currency_columns(headers, labels)
+    for index in currencies:
+        uses[index] = ("currency", None if index == currencies[0] else currencies[0])
+    for field, index in mapping.items():
+        if field not in ("date", "currency"):
+            replaced = mapping.get("amount") if field in ("credit", "debit") else None
+            uses[index] = (field, replaced)
+    dates = _date_columns(headers, labels)
+    for index in dates:
+        uses[index] = (labels.date_field(names[index]), None if index == dates[0] else dates[0])
+    return uses
+
+
+def _choices_to_learn(headers: list[str], labels: ColumnLabels, choices: dict[str, str]) -> dict[str, str]:
+    """Keep only the choices that change how these headers are read."""
+    names = [normalize_label(header) for header in headers]
+    choices = {
+        header: field for header, field in choices.items()
+        if (field in COLUMN_FIELDS or not field) and header in headers
+        and is_learnable(header) and names.count(normalize_label(header)) == 1
+    }
+    learn = {header: field for header, field in choices.items() if field}
+    for header in list(learn):
+        without = {other: field for other, field in learn.items() if other != header}
+        if _column_uses(headers, labels.learning(without)) == _column_uses(headers, labels.learning(learn)):
+            learn = without
+    # A column replaced by another one is already unused: its name stays known.
+    for header, field in choices.items():
+        if not field and _column_uses(headers, labels.learning(learn))[headers.index(header)][0]:
+            learn[header] = IGNORED_FIELD
+    return learn
+
+
+def choices_to_learn(rows: list[list[str]], labels: ColumnLabels, choices: dict[str, str]) -> dict[str, str]:
+    """The names to remember for the columns the user changed in a statement."""
+    if not rows or not choices:
+        return {}
+    return _choices_to_learn(_locate_header_row(rows, labels)[1], labels, choices)
+
+
+def describe_columns(rows: list[list[str]], labels: ColumnLabels) -> list[dict[str, Any]]:
+    """Show how each column of a statement is read, with a few of its values."""
+    if not rows:
+        return []
+    _index, headers, data_rows, _columns = _locate_header_row(rows, labels)
+    names = [normalize_label(header) for header in headers]
+    columns = []
+    for index, (field, replaced_by) in enumerate(_column_uses(headers, labels)):
+        values: list[str] = []
+        for row in data_rows:
+            value = _clean_cell_text(row[index]) if index < len(row) else ""
+            if value and value[:60] not in values:
+                values.append(value[:60])
+                if len(values) == 3:
+                    break
+        if headers[index].strip() or values:
+            columns.append({
+                "name": headers[index], "position": index + 1, "field": field, "samples": values,
+                "replaced_by": headers[replaced_by] if replaced_by is not None else "",
+                "editable": is_learnable(headers[index]) and names.count(names[index]) == 1,
+            })
+    return columns
 
 
 def _clean_cell_text(value: str) -> str:
@@ -526,6 +616,11 @@ def parse_csv(
     - Amount format (Italian/English number format, debit/credit split)
     - Date format (ISO, European, compact)
     """
+    return parse_rows(read_csv_rows(file_path, encoding), currency, labels)
+
+
+def read_csv_rows(file_path: str | Path, encoding: str = "utf-8-sig") -> list[list[str]]:
+    """Read the cells of a CSV file, whatever its delimiter."""
     path = Path(file_path)
     if not path.exists():
         raise FileNotFoundError(f"CSV file not found: {path}")
@@ -539,8 +634,7 @@ def parse_csv(
     delimiter = _detect_delimiter(raw[:2000])
     logger.info("Detected CSV delimiter: %r", delimiter)
 
-    reader = csv.reader(io.StringIO(raw), delimiter=delimiter)
-    return parse_rows(list(reader), currency, labels)
+    return list(csv.reader(io.StringIO(raw), delimiter=delimiter))
 
 
 def parse_rows(
@@ -563,10 +657,9 @@ def parse_rows(
     if {"amount", "credit", "debit"}.isdisjoint(col):
         raise MissingColumnError("amount", headers)
 
-    exact = [labels.exact_field(normalize_label(header)) for header in headers]
-    state_index = exact.index("state") if "state" in exact else None
+    state_index = _exact_column(headers, "state", labels)
     # A fee listed apart from the amount also leaves the balance.
-    fee_index = exact.index("fee") if "fee" in exact else None
+    fee_index = _exact_column(headers, "fee", labels)
     currency_columns = _currency_columns(headers, labels)
     dates = _date_columns(headers, labels)
     width = _row_width(col, dates)

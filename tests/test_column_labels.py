@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sqlite3
 from pathlib import Path
@@ -9,11 +10,14 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import Workbook
 
 from spectra.column_labels import DATE_FIELDS, FIELDS, ColumnLabels, default_label_lists, normalize_label
-from spectra.csv_parser import MissingColumnError, _map_columns, parse_csv
+from spectra.csv_parser import (
+    MissingColumnError, _choices_to_learn, _column_uses, _map_columns, describe_columns, parse_csv,
+)
 from spectra.db import BookmarkDB
-from spectra.pdf_parser import _rows_to_transactions
+from spectra.pdf_parser import _first_table, _rows_to_transactions, _table_rows
 from tests.test_services_integration import LocalServiceStack, _events, service_stack  # noqa: F401
 from tests.test_web_server import client, web_settings  # noqa: F401
 
@@ -31,7 +35,7 @@ def _statement(tmp_path: Path, text: str) -> Path:
 
 def test_defaults_cover_every_field_without_conflicts() -> None:
     lists = default_label_lists()
-    assert set(lists) == set(FIELDS) and all(lists.values())
+    assert set(lists) == set(FIELDS) and all(names for field, names in lists.items() if field != "ignored")
     names = [normalize_label(label) for field in FIELDS if field != "skipped_state" for label in lists[field]]
     assert len(names) == len(set(names))
 
@@ -117,21 +121,119 @@ def test_settings_api(client: TestClient, web_settings) -> None:  # noqa: F811
     assert all(f'data-field="{field}"' in page for field in FIELDS)
 
 
-def test_saved_names_are_used_by_imports(service_stack: LocalServiceStack) -> None:  # noqa: F811
-    text = "Quando;Negozio;Somma\n01/12/2026;ESSELUNGA;-30,00\n"
-    files = {"file": ("statement.csv", text.encode(), "text/csv")}
+def _uses(headers: list[str], labels: ColumnLabels) -> list[str]:
+    return [field for field, _replaced in _column_uses(headers, labels)]
+
+
+def test_choices_keep_only_what_changes_the_reading() -> None:
+    headers = ["Data", "Causale", "Importo", "Importo EUR", "Saldo"]
+    labels = ColumnLabels(default_label_lists())
+    assert _uses(headers, labels) == ["date", "description", "amount", "", "balance"]
+    # The replaced column needs no rule: other files may only have that one.
+    assert _choices_to_learn(headers, labels, {"Importo EUR": "amount"}) == {"Importo EUR": "amount"}
+    assert _choices_to_learn(headers, labels, {"Importo": "", "Importo EUR": "amount"}) == {"Importo EUR": "amount"}
+    assert _choices_to_learn(headers, labels, {"Importo EUR": "amount", "Importo": "amount"}) == {}
+    assert _choices_to_learn(headers, labels, {"Importo": "amount", "Other": "date", "Saldo": "bogus"}) == {}
+    assert _choices_to_learn(headers, labels, {"Saldo": ""}) == {"Saldo": "ignored"}
+    learned = labels.learning({"Importo EUR": "amount"})
+    assert _uses(headers, learned) == ["date", "description", "", "amount", "balance"]
+    assert _map_columns(["Data", "Causale", "Importo"], learned)["amount"] == 2
+    # Two columns with one name cannot be told apart.
+    assert _choices_to_learn(["Data", "Nota", "nota"], labels, {"Nota": "detail"}) == {}
+
+
+def test_learned_names_are_saved_like_the_preview(tmp_path: Path) -> None:
+    headers = ["Data", "Causale", "Note", "Importo", "Importo EUR"]
+    choices = {"Note": "detail", "Importo EUR": "amount", "Causale": "ignored"}
+    path = tmp_path / "ledger.db"
+    with BookmarkDB(path) as db:
+        before = db.list_column_labels()
+        for wrong in ({"Note": "detail", "Data": "bogus"}, {"Note": "detail", "12/12/2026": "date"}):
+            with pytest.raises(ValueError):
+                db.learn_column_labels(wrong)
+        assert db.list_column_labels() == before and db.column_label_priorities() == {}
+        db.learn_column_labels(choices)
+    with BookmarkDB(path) as db:
+        saved = ColumnLabels(db.list_column_labels(), None, db.column_label_priorities())
+        preview = ColumnLabels(before).learning(choices)
+        assert _uses(headers, saved) == _uses(headers, preview) == ["date", "", "description", "", "amount"]
+        db.reset_column_labels()
+        assert db.column_label_priorities() == {}
+    # A database from the previous version has no priorities.
+    with sqlite3.connect(path) as connection:
+        connection.execute("ALTER TABLE column_labels DROP COLUMN priority")
+    with BookmarkDB(path) as db:
+        db.learn_column_labels({"Importo EUR": "amount"})
+        assert db.column_label_priorities() == {"importo eur": 1}
+
+
+def test_columns_that_are_only_a_fallback_say_so() -> None:
+    rows = [
+        ["Data contabile", "Data operazione", "Causale", "Importo", "Uscite", ""],
+        ["02/12/2026", "01/12/2026", "BAR", "-1,00", "1,00", "x"],
+        ["03/12/2026", "01/12/2026", "BAR", "-2,00", "2,00", ""],
+    ]
+    columns = describe_columns(rows, ColumnLabels(default_label_lists()))
+    assert [(item["field"], item["replaced_by"]) for item in columns] == [
+        ("booking_date", "Data operazione"), ("date", ""), ("description", ""), ("amount", ""), ("debit", "Importo"), ("", ""),
+    ]
+    assert columns[1]["samples"] == ["01/12/2026"] and columns[0]["samples"] == ["02/12/2026", "03/12/2026"]
+    assert [item["editable"] for item in columns] == [True] * 5 + [False]
+
+
+@pytest.mark.parametrize("excel", [False, True])
+def test_columns_are_chosen_while_importing(service_stack: LocalServiceStack, excel: bool) -> None:  # noqa: F811
+    rows = [["Quando", "Negozio", "Somma"], ["01/12/2026", "ESSELUNGA", "-30,00"]]
+    if excel:
+        workbook = Workbook()
+        for row in rows:
+            workbook.active.append(row)
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+        files = {"file": ("statement.xlsx", buffer.getvalue(), "application/octet-stream")}
+    else:
+        files = {"file": ("statement.csv", "\n".join(";".join(row) for row in rows).encode(), "text/csv")}
     url = "/api/settings/column-labels"
     with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as web:
         web.patch("/api/settings/preferences", json={"base_currency": "EUR"})
         account = web.post("/api/accounts", json={"name": "Example"}).json()["account"]["account_id"]
-        refused = web.post("/api/upload/inspect", files=files, headers={"accept-language": "it"})
-        assert refused.status_code == 400
-        assert refused.json()["error"].startswith("Non trovo la colonna della data. Colonne nel file: Quando, Negozio, Somma.")
-        for field, label in (("date", "Quando"), ("description", "Negozio"), ("amount", "Somma")):
-            assert web.post(url, json={"field": field, "label": label}).status_code == 200
-        assert web.post("/api/upload/inspect", files=files).json()["transactions"] == 1
+
+        def inspect(choices: dict[str, str]) -> dict:
+            return web.post("/api/upload/inspect", files=files, data={"columns": json.dumps(choices)}).json()
+
+        first = inspect({})
+        assert first["transactions"] == 0 and [item["field"] for item in first["columns"]] == ["", "", ""]
+        choices = {"Quando": "date", "Negozio": "description", "Somma": "amount"}
+        preview = inspect(choices)
+        assert preview["transactions"] == 1 and preview["learn"] == choices
+        # Nothing is remembered until the user continues.
+        assert web.get(url).json()["labels"] == default_label_lists()
+        assert web.post("/api/upload/inspect", files=files, data={"columns": "[1]"}).status_code == 400
+        assert web.post(f"{url}/learn", json={"columns": [1]}).status_code == 400
+        assert web.post(f"{url}/learn", json={"columns": {"Quando": "bogus"}}).status_code == 400
+        # The reason of a refusal reaches the page.
+        refused = web.post(url, json={"field": "amount", "label": "Causale"}, headers={"accept-language": "it"})
+        assert (refused.status_code, refused.json()["error"]) == (400, "“causale” è già presente. Prima rimuovilo.")
+        assert web.post(f"{url}/learn", json={"columns": preview["learn"]}).status_code == 200
+        again = inspect({})
+        assert again["columns"] == preview["columns"] and again["learn"] == {}
         staged = _events(web.post("/api/upload", files=files, data={"account_id": account}).text)[-1]
         assert [row["amount"] for row in staged["transactions"]] == [-30], json.dumps(staged)
+
+
+class _Pdf:
+    def __init__(self, *tables: list[list[str]]) -> None:
+        self.pages = [self]
+        self.extract_tables = lambda: list(tables)
+
+
+def test_pdf_tables_offer_their_columns() -> None:
+    known = [["Data", "Causale", "Importo"], ["01/12/2026", "BAR", "-1,00"]]
+    unknown = [["Quando", "Negozio", "Somma"], ["01/12/2026", "BAR", "-1,00"]]
+    assert _table_rows(_Pdf([["a", "b"], ["c", "d"]], known)) == known
+    assert _table_rows(_Pdf(unknown)) == [] and _first_table(_Pdf(unknown)) == unknown
+    learned = ColumnLabels(default_label_lists()).learning({"Quando": "date", "Negozio": "description", "Somma": "amount"})
+    assert _table_rows(_Pdf(unknown), learned) == unknown
 
 
 @pytest.mark.parametrize(("headers", "preferred", "expected"), [

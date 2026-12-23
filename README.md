@@ -333,7 +333,12 @@ In `CSV` and `XLSX` files Spectra looks for the first row with a date, a descrip
 by name, in Italian and English, whatever their order: for example `Data operazione`, `Causale`,
 `Importo`, or `Dare` and `Avere`. When two columns fit the same field, the first one is used; balance
 columns are never read as amounts. A header equal to a name wins over one
-that only contains it. If a required column is missing, the page lists the ones in the file.
+that only contains it.
+
+After an upload, the page shows how each column is read, with a few of its values. Pick another
+meaning, or **Not used**, and Spectra remembers that name for every later file. If two columns of a file
+have the same meaning, the one you chose last is read, and the other name stays known for other banks.
+PDF files read as plain text and OFX files have no columns to check.
 
 A statement can have a transaction, a booking, and a value date. Spectra saves one per transaction: the
 transaction date, or the one chosen in **Settings → Import**, whatever the column order. A row without it

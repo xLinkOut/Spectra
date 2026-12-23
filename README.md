@@ -335,6 +335,11 @@ by name, in Italian and English, whatever their order: for example `Data operazi
 columns are never read as amounts. A header equal to a name wins over one
 that only contains it. If a required column is missing, the page lists the ones in the file.
 
+A statement can have a transaction, a booking, and a value date. Spectra saves one per transaction: the
+transaction date, or the one chosen in **Settings → Import**, whatever the column order. A row without it
+uses the next one available. Choose before the first import: the date is part of what identifies a
+transaction, so after a change the ones already saved can be imported again.
+
 The names are stored in the database. Add or remove them in **Settings → Import**, where you
 can also restore the original ones (`src/spectra/defaults/column_labels.json`).
 

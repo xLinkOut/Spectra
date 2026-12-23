@@ -23,7 +23,7 @@ from spectra.accounts import (
     statement_signature,
 )
 from spectra.ai import CategorisedTransaction
-from spectra.column_labels import ColumnLabels
+from spectra.column_labels import DATE_SETTING, ColumnLabels
 from spectra.config import load_settings
 from spectra.csv_parser import MissingColumnError
 from spectra.import_service import STATEMENT_SUFFIXES, parse_file, prepare_import
@@ -78,6 +78,10 @@ def _sheets_configured(settings) -> bool:
     )
 
 
+def _column_labels(ledger: LedgerClient) -> ColumnLabels:
+    return ColumnLabels(ledger.list_column_labels(), ledger.get_app_setting(DATE_SETTING))
+
+
 def _prepare(
     content: bytes,
     suffix: str,
@@ -96,7 +100,7 @@ def _prepare(
         path = Path(directory) / f"statement{suffix}"
         path.write_bytes(content)
         with LedgerClient(settings) as ledger:
-            labels = ColumnLabels(ledger.list_column_labels())
+            labels = _column_labels(ledger)
         parsed = parse_file(path, currency=base_currency, labels=labels)
         existing_categories = None
         if include_sheets_categories and _sheets_configured(settings):
@@ -210,7 +214,7 @@ async def inspect_statement(
             path = Path(directory) / f"statement{suffix}"
             path.write_bytes(content)
             with LedgerClient(settings) as ledger:
-                labels = ColumnLabels(ledger.list_column_labels())
+                labels = _column_labels(ledger)
             parsed = parse_file(path, currency=base_currency, labels=labels)
         signature = statement_signature(content, suffix, labels)
         with LedgerClient(settings) as ledger:

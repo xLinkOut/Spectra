@@ -10,9 +10,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from spectra.column_labels import FIELDS, ColumnLabels, default_label_lists, normalize_label
+from spectra.column_labels import DATE_FIELDS, FIELDS, ColumnLabels, default_label_lists, normalize_label
 from spectra.csv_parser import MissingColumnError, _map_columns, parse_csv
 from spectra.db import BookmarkDB
+from spectra.pdf_parser import _rows_to_transactions
 from tests.test_services_integration import LocalServiceStack, _events, service_stack  # noqa: F401
 from tests.test_web_server import client, web_settings  # noqa: F401
 
@@ -105,8 +106,9 @@ def test_settings_api(client: TestClient, web_settings) -> None:  # noqa: F811
     def delete(field: str, label: str) -> int:
         return client.request("DELETE", url, json={"field": field, "label": label}).status_code
 
-    dates = default_label_lists()["date"]
-    assert [delete("date", label) for label in dates] == [200] * (len(dates) - 1) + [400]
+    # One kind of date is enough.
+    dates = [(field, label) for field in DATE_FIELDS for label in default_label_lists()[field]]
+    assert [delete(field, label) for field, label in dates] == [200] * (len(dates) - 1) + [400]
     # One way to read amounts is enough.
     assert {delete("amount", label) for label in default_label_lists()["amount"]} == {200}
     assert client.post(f"{url}/reset", json={}).json()["labels"] == default_label_lists()
@@ -130,3 +132,93 @@ def test_saved_names_are_used_by_imports(service_stack: LocalServiceStack) -> No
         assert web.post("/api/upload/inspect", files=files).json()["transactions"] == 1
         staged = _events(web.post("/api/upload", files=files, data={"account_id": account}).text)[-1]
         assert [row["amount"] for row in staged["transactions"]] == [-30], json.dumps(staged)
+
+
+@pytest.mark.parametrize(("headers", "preferred", "expected"), [
+    (["Data contabile", "Data operazione"], None, 1),
+    (["Data operazione", "Data contabile"], "booking_date", 1),
+    (["Data valuta", "Data contabile"], None, 1),
+    (["Data contabile", "Data valuta"], "value_date", 1),
+    # The chosen date is missing: transaction, booking, then value.
+    (["Data valuta", "Data contabile", "Data"], "other", 2),
+    (["Data valuta", "Data contabile"], "date", 1),
+    (["Data contabile (gg/mm/aaaa)", "Data operazione (gg/mm/aaaa)"], None, 1),
+    (["Completed Date", "Started Date"], None, 1),
+    (["Started Date", "Completed Date"], "booking_date", 1),
+    # "Data scadenza" only contains a name.
+    (["Data scadenza", "Data contabile"], None, 1),
+    (["Data scadenza", "Data chiusura"], None, 0),
+])
+def test_the_date_does_not_depend_on_the_column_order(headers, preferred, expected) -> None:
+    labels = ColumnLabels(default_label_lists(), preferred)
+    mapping = _map_columns([*headers, "Causale", "Importo"], labels)
+    assert mapping == {"date": expected, "description": len(headers), "amount": len(headers) + 1}
+
+
+def test_a_row_without_the_preferred_date_uses_the_next_one(tmp_path: Path) -> None:
+    path = _statement(
+        tmp_path,
+        "Data valuta;Data contabile;Causale;Importo;Data operazione\n"
+        "03/12/2026;02/12/2026;BAR;-1,00;01/12/2026\n"
+        "03/12/2026;02/12/2026;PANE;-2,00;\n"
+        "03/12/2026;;LATTE;-3,00\n"
+        "03/12/2026;02/12/2026;CAFFE;-4,00;n.d.\n"
+        ";;SALDO;-5,00;\n",
+    )
+
+    def dates(preferred: str) -> list[str]:
+        return [row.date[-2:] for row in parse_csv(path, labels=ColumnLabels(default_label_lists(), preferred))]
+
+    assert dates("date") == ["01", "02", "03", "02"]
+    assert dates("booking_date") == ["02", "02", "03", "02"]
+    assert dates("value_date") == ["03"] * 4
+
+
+def test_pdf_tables_follow_the_same_dates() -> None:
+    header = ["Data contabile", "Data operazione", "Causale", "Importo"]
+    rows = [["02/12/2026", "01/12/2026", "BAR", "-1,00"], ["02/12/2026", "", "PANE", "-2,00"]]
+    assert [row.date for row in _rows_to_transactions(header, rows, "EUR")] == ["2026-12-01", "2026-12-02"]
+
+
+def test_a_single_date_list_is_split_once(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.db"
+    with BookmarkDB(path) as db:
+        db.add_column_label("date", "Quando")
+        db.delete_column_label("booking_date", "posting date")
+        db.add_column_label("description", "Posting date")
+        db.delete_column_label("date", "data operazione")
+    with sqlite3.connect(path) as connection:
+        connection.execute("DELETE FROM app_settings WHERE key = 'statement_date'")
+        connection.execute("DELETE FROM column_labels WHERE name IN ('started date', 'value date')")
+        connection.execute("UPDATE column_labels SET field = 'date' WHERE field IN ('booking_date', 'value_date')")
+    with BookmarkDB(path) as db:
+        labels = db.list_column_labels()
+        assert "Quando" in labels["date"] and "started date" in labels["date"]
+        assert "data operazione" not in labels["date"] and "data contabile" not in labels["date"]
+        assert "data contabile" in labels["booking_date"] and "posting date" not in labels["booking_date"]
+        assert "Posting date" in labels["description"]
+        assert set(labels["value_date"]) == {"data valuta", "value date"}
+        db.set_app_setting("statement_date", "booking_date")
+        db.delete_column_label("value_date", "value date")
+    with BookmarkDB(path) as db:
+        assert db.list_column_labels()["value_date"] == ["data valuta"]
+        assert db.get_app_setting("statement_date") == "booking_date"
+
+
+def test_the_chosen_date_is_used_by_imports(service_stack: LocalServiceStack) -> None:  # noqa: F811
+    text = "Data operazione;Data contabile;Causale;Importo\n30/11/2026;02/12/2026;ESSELUNGA;-30,00\n"
+    files = {"file": ("statement.csv", text.encode(), "text/csv")}
+    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as web:
+        web.patch("/api/settings/preferences", json={"base_currency": "EUR"})
+        account = web.post("/api/accounts", json={"name": "Hype"}).json()["account"]["account_id"]
+
+        def imported_date() -> str:
+            events = _events(web.post("/api/upload", files=files, data={"account_id": account}).text)
+            return events[-1]["transactions"][0]["date"]
+
+        assert imported_date() == "2026-11-30"
+        assert web.patch("/api/settings/preferences", json={"statement_date": "other"}).status_code == 400
+        saved = web.patch("/api/settings/preferences", json={"statement_date": "booking_date"})
+        assert saved.json()["statement_date"] == "booking_date"
+        assert '<option value="booking_date" selected>' in web.get("/settings").text
+        assert imported_date() == "2026-12-02"

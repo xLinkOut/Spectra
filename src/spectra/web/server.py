@@ -21,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.background import BackgroundTask
 
+from spectra.column_labels import DATE_FIELDS, DATE_SETTING
 from spectra.auto_backup import (
     EVERY_DAYS_SETTING, KEEP_SETTING, VALID_EVERY_DAYS, VALID_KEEP, read_choices,
 )
@@ -241,6 +242,7 @@ def _load_app_preferences(db: LedgerClient | None = None) -> dict[str, Any]:
         raw_reminder = str(db.get_app_setting(_REMINDER_SETTING_KEY, "") or "")
         reminder_days = int(raw_reminder) if raw_reminder.isdigit() else _DEFAULT_REMINDER_DAYS
 
+        statement_date = db.get_app_setting(DATE_SETTING, "")
         backup_choices = read_choices(db)
 
         raw_cycle_rule = db.get_app_setting(_CYCLE_RULE_SETTING_KEY, DEFAULT_CYCLE_RULE)
@@ -262,6 +264,7 @@ def _load_app_preferences(db: LedgerClient | None = None) -> dict[str, Any]:
         "theme_preference": theme_preference,
         "account_reminder_days": reminder_days,
         "language": language,
+        DATE_SETTING: statement_date if statement_date in DATE_FIELDS else DATE_FIELDS[0],
         **backup_choices,
         "cycle_mode": cycle_mode,
         "cycle_rule": cycle_rule,
@@ -1972,6 +1975,13 @@ def api_update_preferences(body: dict[str, Any]):
                 status_code=400,
             )
         updates[_REMINDER_SETTING_KEY] = str(reminder_days)
+
+    if DATE_SETTING in body:
+        if body[DATE_SETTING] not in DATE_FIELDS:
+            return JSONResponse(
+                {"error": f"{DATE_SETTING} must be one of {', '.join(DATE_FIELDS)}"}, status_code=400,
+            )
+        updates[DATE_SETTING] = body[DATE_SETTING]
 
     for key, valid in ((EVERY_DAYS_SETTING, VALID_EVERY_DAYS), (KEEP_SETTING, VALID_KEEP)):
         if key in body:

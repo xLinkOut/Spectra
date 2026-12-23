@@ -21,6 +21,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.background import BackgroundTask
 
+from spectra.auto_backup import (
+    EVERY_DAYS_SETTING, KEEP_SETTING, VALID_EVERY_DAYS, VALID_KEEP, read_choices,
+)
 from spectra.accounts import ACCOUNT_TYPES
 from spectra.ai import CategorisedTransaction
 from spectra.config import Settings, load_settings
@@ -235,6 +238,8 @@ def _load_app_preferences(db: LedgerClient | None = None) -> dict[str, Any]:
         raw_reminder = str(db.get_app_setting(_REMINDER_SETTING_KEY, "") or "")
         reminder_days = int(raw_reminder) if raw_reminder.isdigit() else _DEFAULT_REMINDER_DAYS
 
+        backup_choices = read_choices(db)
+
         raw_cycle_rule = db.get_app_setting(_CYCLE_RULE_SETTING_KEY, DEFAULT_CYCLE_RULE)
         try:
             cycle_mode, fixed_cycle_start_day = parse_cycle_rule(
@@ -254,6 +259,7 @@ def _load_app_preferences(db: LedgerClient | None = None) -> dict[str, Any]:
         "theme_preference": theme_preference,
         "account_reminder_days": reminder_days,
         "language": language,
+        **backup_choices,
         "cycle_mode": cycle_mode,
         "cycle_rule": cycle_rule,
         "fixed_cycle_start_day": fixed_cycle_start_day,
@@ -1557,12 +1563,32 @@ def api_reminders():
     with _get_db() as db:
         limit = _load_app_preferences(db)["account_reminder_days"]
         accounts = db.list_accounts() if limit else []
+        backup_error = db.auto_backup_status()["error"]
     stale = [
         {"account_id": item["account_id"], "name": item["name"], "days": days}
         for item in accounts
         if not item["is_archived"] and (days := _days_since_update(item)) is not None and days >= limit
     ]
-    return {"after_days": limit, "accounts": sorted(stale, key=lambda item: -item["days"])}
+    return {
+        "after_days": limit,
+        "accounts": sorted(stale, key=lambda item: -item["days"]),
+        "backup_error": translate_message(backup_error),
+    }
+
+
+@app.get("/api/backups")
+def api_backup_status():
+    """Describe the automatic copies of the ledger."""
+    with _get_db() as db:
+        return _translate_fields(db.auto_backup_status(), "error")
+
+
+@app.post("/api/backups")
+def api_back_up_now():
+    """Back up the ledger without waiting for the next automatic copy."""
+    with _get_db() as db:
+        status = db.run_auto_backup()
+    return JSONResponse(status, status_code=500 if status["error"] else 200)
 
 
 @app.post("/api/accounts/{account_id}/up-to-date")
@@ -1851,6 +1877,12 @@ def api_update_preferences(body: dict[str, Any]):
                 status_code=400,
             )
         updates[_REMINDER_SETTING_KEY] = str(reminder_days)
+
+    for key, valid in ((EVERY_DAYS_SETTING, VALID_EVERY_DAYS), (KEEP_SETTING, VALID_KEEP)):
+        if key in body:
+            if isinstance(body[key], bool) or body[key] not in valid:
+                return JSONResponse({"error": f"{key} must be one of {list(valid)}"}, status_code=400)
+            updates[key] = str(int(body[key]))
 
     if "base_currency" in body:
         base_currency = _normalize_currency_code(body.get("base_currency"))

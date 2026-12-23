@@ -83,8 +83,10 @@ services:
     environment:
       <<: *spectra-env
       SPECTRA_SERVICE_ROLE: ledger
+      BACKUP_DIR: /app/backups
     volumes:
       - ./data:/app/data
+      - ${SPECTRA_BACKUP_DIR:-./data/backups}:/app/backups
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/ready', timeout=2)"]
       interval: 15s

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from spectra.ai import CategorySuggestion, CategorisedTransaction
 from spectra.config import Settings
 from spectra.db import BookmarkDB
+from spectra.auto_backup import AutoBackup
 from spectra.services.contracts import CategorizeRequest, CommitImportRequest, FxConvertRequest
 from spectra.web import server
 
@@ -47,10 +48,13 @@ def client(monkeypatch: pytest.MonkeyPatch, web_settings: Settings) -> TestClien
     from spectra.services.importer.confirmation import confirm_review
 
     jobs: dict[str, dict[str, object]] = {}
+    auto_backup = AutoBackup()
 
     class LocalLedgerClient:
         def __init__(self, _settings=None) -> None:
             self.db = BookmarkDB(web_settings.db_path)
+            self.auto_backup_status = lambda: auto_backup.status(web_settings)
+            self.run_auto_backup = lambda: auto_backup.run(web_settings)
 
         def __enter__(self):
             return self

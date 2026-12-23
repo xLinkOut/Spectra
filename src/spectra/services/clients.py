@@ -122,6 +122,12 @@ class LedgerClient(_SyncServiceClient):
     def commit_import(self, request: CommitImportRequest) -> dict[str, Any]:
         return self._post("/internal/v1/ledger/imports/commit", request)
 
+    def auto_backup_status(self) -> dict[str, Any]:
+        return self._get("/internal/v1/ledger/auto-backup")
+
+    def run_auto_backup(self) -> dict[str, Any]:
+        return self._post("/internal/v1/ledger/auto-backup", {})
+
     def download_backup(self, destination: str | Path, *, max_bytes: int) -> Path:
         """Stream a canonical ledger snapshot to a new, private local file."""
         target = Path(destination)

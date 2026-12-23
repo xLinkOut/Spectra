@@ -25,7 +25,7 @@ flowchart LR
 |---|---|---|---|
 | Gateway/UI | `spectra.web.server:app` | Jinja pages, web-facing routes, input validation, typed clients, readiness/errors | None |
 | Importer | `spectra.services.importer.app:app` | Bounded parsing and orchestration, review drafts, confirmation, CLI import path, optional Sheets adapter | `IMPORT_DB_PATH`: seven-day review staging |
-| Ledger | `spectra.services.ledger.app:app` | Financial read models, account/transaction operations, currency migration, atomic/idempotent commit, backup download | `DB_PATH`, default `data/spectra.db` |
+| Ledger | `spectra.services.ledger.app:app` | Financial read models, account/transaction operations, currency migration, atomic/idempotent commit, backup download, scheduled backups | `DB_PATH`, default `data/spectra.db` |
 | Enrichment | `spectra.services.enrichment.app:app` | Local/cloud categorization and fail-closed FX conversion | `FX_DB_PATH`: regenerable rate cache |
 
 Only ledger reads or migrates the canonical store. Its `prism.db` → `spectra.db` compatibility

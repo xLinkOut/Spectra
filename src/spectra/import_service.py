@@ -10,6 +10,7 @@ from typing import Any, Callable
 
 from spectra.ai import CategorisedTransaction
 from spectra.config import Settings
+from spectra.column_labels import ColumnLabels
 from spectra.csv_parser import ParsedTransaction
 from spectra.money import decimal_text
 from spectra.review import (
@@ -37,21 +38,23 @@ class ImportPreparation:
 STATEMENT_SUFFIXES = frozenset({".csv", ".xlsx", ".pdf", ".ofx"})
 
 
-def parse_file(file_path: str | Path, currency: str) -> list[ParsedTransaction]:
+def parse_file(
+    file_path: str | Path, currency: str, labels: ColumnLabels | None = None,
+) -> list[ParsedTransaction]:
     """Parse CSV, XLSX, PDF, or OFX exports through one shared dispatch point."""
     path = Path(file_path)
     ext = path.suffix.lower()
     if ext == ".pdf":
         from spectra.pdf_parser import parse_pdf
-        return parse_pdf(path, currency=currency)
+        return parse_pdf(path, currency=currency, labels=labels)
     if ext == ".ofx":
         from spectra.ofx_parser import parse_ofx
         return parse_ofx(path, currency=currency)
     if ext == ".xlsx":
         from spectra.xlsx_parser import parse_xlsx
-        return parse_xlsx(path, currency=currency)
+        return parse_xlsx(path, currency=currency, labels=labels)
     from spectra.csv_parser import parse_csv
-    return parse_csv(path, currency=currency)
+    return parse_csv(path, currency=currency, labels=labels)
 
 
 def _legacy_seen(db: Any, source: ParsedTransaction) -> bool:

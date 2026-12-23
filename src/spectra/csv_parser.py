@@ -9,89 +9,13 @@ import re
 from dataclasses import dataclass, field as dataclass_field
 from datetime import date as calendar_date
 from pathlib import Path
+from spectra.column_labels import MAPPED_FIELDS, ColumnLabels, default_labels, normalize_label
 from spectra.money import decimal_text
 
 logger = logging.getLogger("spectra.csv_parser")
 
 
-# ── Column name mappings ──────────────────────────────────────────
-# Maps common bank column names → standard field names
-
-_DATE_ALIASES = {
-    "data", "date", "data operazione", "data contabile",
-    "data valuta", "booking date", "transaction date",
-    "data movimento", "data addebito", "data accredito",
-    "data esecuzione", "datum",
-}
-_DESCRIPTION_ALIASES = {
-    "descrizione", "description", "causale",
-    "operazione",  # ISyBank primary description
-    "details", "merchant", "commerciante", "motivo",
-    "remittance", "transaction description", "narrative",
-    "wording", "reference", "note", "notes", "memo",
-    "causale pagamento", "descrizione operazione",
-}
-# Secondary/detail columns — merged into description for AI context
-_DETAIL_ALIASES = {
-    "dettagli",   # ISyBank — contains merchant name buried in a long string
-    "description details", "transaction details", "detail", "additional info",
-}
-_COUNTERPART_ALIASES = {
-    "counterparty", "counterpart", "counterparty name",
-    "recipient", "recipient name",
-    "payee", "payee name",
-    "beneficiary", "beneficiary name", "beneficiario", "nome beneficiario",
-    "destinatario", "nome destinatario",
-    "ordinante", "mittente",
-    "ragione sociale", "intestatario", "nome controparte",
-}
-_CATEGORY_ALIASES = {
-    "category", "categoria",
-}
-_AMOUNT_ALIASES = {
-    "importo", "amount", "valore", "value", "ammontare",
-    "importo eur", "amount eur", "totale",
-    "dare/avere", "accredito/addebito", "entrate/uscite",
-    "net amount",
-}
-_CREDIT_ALIASES = {
-    "accredito", "accrediti", "credit", "entrate", "income", "in", "avere",
-    "entrata", "versamento",
-}
-_DEBIT_ALIASES = {
-    "addebito", "addebiti", "debit", "uscite", "expense", "out", "dare",
-    "uscita", "prelievo", "pagamento",
-}
-_CURRENCY_ALIASES = {
-    "valuta", "currency", "divisa", "moneta"
-}
-_ACCOUNT_ALIASES = {
-    "account", "account name", "account id", "account number", "source account",
-    "conto", "conto corrente", "nome conto", "numero conto", "iban",
-}
-
-_FIELD_ALIASES = {
-    "date": _DATE_ALIASES,
-    "description": _DESCRIPTION_ALIASES,
-    "detail": _DETAIL_ALIASES,
-    "counterpart": _COUNTERPART_ALIASES,
-    "category": _CATEGORY_ALIASES,
-    "amount": _AMOUNT_ALIASES,
-    "credit": _CREDIT_ALIASES,
-    "debit": _DEBIT_ALIASES,
-    "currency": _CURRENCY_ALIASES,
-    "account": _ACCOUNT_ALIASES,
-}
-# A running balance is never the amount of a movement, even in headers such as
-# "Importo saldo" that also contain an amount alias.
-_BALANCE_WORDS = {"saldo", "balance"}
 _TIME_SUFFIX_RE = re.compile(r"[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:Z|[+-]\d{2}:?\d{2})?$")
-# Rows that never moved money, or have not yet. A pending row is imported from
-# a later statement, once it is final.
-_UNSETTLED_STATES = {
-    "pending", "reverted", "declined", "failed", "cancelled", "canceled",
-    "in attesa", "stornato", "stornata", "annullato", "annullata", "rifiutato", "rifiutata",
-}
 _NUMERIC_DATE_RE = re.compile(
     r"^\s*(?P<a>\d{1,4})[\/\-.](?P<b>\d{1,2})[\/\-.](?P<c>\d{1,4})\s*$"
 )
@@ -124,11 +48,6 @@ class ParsedTransaction:
 def _normalize(s: str) -> str:
     """Lowercase, strip, remove extra spaces."""
     return re.sub(r"\s+", " ", s.strip().lower())
-
-
-def _normalize_header_name(value: str) -> str:
-    """Normalize column names across casing, punctuation, and repeated spaces."""
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", str(value or "").lower())).strip()
 
 
 def _detect_delimiter(sample: str) -> str:
@@ -300,60 +219,81 @@ def _make_id(
     return "CSV-" + hashlib.sha1(key.encode()).hexdigest()[:16]
 
 
-def _header_matches(normalized: str, aliases: set[str]) -> bool:
-    compact = normalized.replace(" ", "")
-    return any(
-        normalized == alias
-        or normalized.startswith(f"{alias} ")
-        or normalized.endswith(f" {alias}")
-        or compact == alias.replace(" ", "")
-        for alias in aliases
-    )
+class MissingColumnError(ValueError):
+    """A statement lacks a required column."""
+
+    def __init__(self, field: str, headers: list[str]) -> None:
+        super().__init__(f"Cannot find {field} column in headers: {headers}")
+        self.field = field
+        self.headers = [header for header in headers if header.strip()]
 
 
-def _map_columns(headers: list[str]) -> dict[str, int]:
-    """Find the indices of required columns based on known aliases."""
+def _map_columns(headers: list[str], labels: ColumnLabels | None = None) -> dict[str, int]:
+    """Find the column of each field from the known labels.
+
+    A header equal to a label is certain, so those are assigned first. The
+    others only contain a label, such as "Importo (EUR)".
+    """
+    labels = labels or default_labels()
+    names = [normalize_label(header) for header in headers]
     mapping: dict[str, int] = {}
-    for i, h_raw in enumerate(headers):
-        normalized = _normalize_header_name(h_raw)
-        is_balance = not _BALANCE_WORDS.isdisjoint(normalized.split())
-        for field, aliases in _FIELD_ALIASES.items():
+    exact = [labels.exact_field(name) for name in names]
+    for index, field in enumerate(exact):
+        if field in MAPPED_FIELDS:
+            mapping.setdefault(field, index)
+
+    for index, name in enumerate(names):
+        if exact[index]:
+            continue
+        is_balance = labels.is_balance(name)
+        for field in MAPPED_FIELDS:
             if is_balance and field in {"amount", "credit", "debit"}:
                 continue
-            if not _header_matches(normalized, aliases):
+            if not labels.matches(field, name):
                 continue
             if field not in mapping:
-                mapping[field] = i
+                mapping[field] = index
                 break
             if field == "date":
                 # A second date column ("Data valuta", "Value date") must not
-                # fall through to the currency or amount aliases.
+                # fall through to the currency or amount labels.
                 break
 
-    # Next to an unambiguous currency column, a bare "Valuta" is the value date.
-    if "currency" in mapping and _normalize_header_name(headers[mapping["currency"]]) == "valuta":
-        for i, h_raw in enumerate(headers):
-            if _header_matches(_normalize_header_name(h_raw), _CURRENCY_ALIASES - {"valuta"}):
-                mapping["currency"] = i
-                break
-
+    if "description" not in mapping and "detail" in mapping:
+        mapping["description"] = mapping.pop("detail")
     return mapping
+
+
+def _currency_columns(headers: list[str], labels: ColumnLabels | None = None) -> list[int]:
+    """Columns that may hold the currency; "Valuta" can also be the value date."""
+    labels = labels or default_labels()
+    names = [normalize_label(header) for header in headers]
+    return [
+        index for index, name in enumerate(names)
+        if labels.exact_field(name) == "currency"
+        or (
+            not labels.exact_field(name)
+            and labels.matches("currency", name) and not labels.matches("date", name)
+        )
+    ]
 
 
 def _has_statement_columns(col: dict[str, int]) -> bool:
     return "date" in col and "description" in col and not {"amount", "credit", "debit"}.isdisjoint(col)
 
 
-def _locate_header_row(rows: list[list[str]]) -> tuple[int, list[str], list[list[str]], dict[str, int]]:
+def _locate_header_row(
+    rows: list[list[str]], labels: ColumnLabels | None = None,
+) -> tuple[int, list[str], list[list[str]], dict[str, int]]:
     """Find the most likely header row and return headers, data rows, and mapped columns."""
     # A complete header wins over earlier lines such as "Data export | Conto corrente".
     for i, row in enumerate(rows):
-        col_candidate = _map_columns(row)
+        col_candidate = _map_columns(row, labels)
         if _has_statement_columns(col_candidate):
             return i, row, rows[i + 1 :], col_candidate
 
     for i, row in enumerate(rows):
-        col_candidate = _map_columns(row)
+        col_candidate = _map_columns(row, labels)
         if "date" in col_candidate and (
             "description" in col_candidate
             or "amount" in col_candidate
@@ -365,7 +305,7 @@ def _locate_header_row(rows: list[list[str]]) -> tuple[int, list[str], list[list
     for i, row in enumerate(rows):
         if len([c for c in row if c.strip()]) >= 3:
             headers = row
-            return i, headers, rows[i + 1 :], _map_columns(headers)
+            return i, headers, rows[i + 1 :], _map_columns(headers, labels)
 
     raise ValueError("The file is empty or does not contain a usable header row.")
 
@@ -398,9 +338,9 @@ def _parse_row_amount(row: list[str], col: dict[str, int]) -> float:
     return abs(credit) - abs(debit)
 
 
-def _resolve_row_currency(row: list[str], col: dict[str, int], default_currency: str) -> str:
-    if "currency" in col and col["currency"] < len(row):
-        value = row[col["currency"]].strip().upper()
+def _resolve_row_currency(row: list[str], columns: list[int], default_currency: str) -> str:
+    for index in columns:
+        value = row[index].strip().upper() if index < len(row) else ""
         # Italian exports also use a bare "Valuta" header for the value date.
         if value and not _NUMERIC_DATE_RE.match(value):
             return value
@@ -548,12 +488,13 @@ def parse_csv(
     file_path: str | Path,
     currency: str = "EUR",
     encoding: str = "utf-8-sig",  # utf-8-sig handles BOM from Excel exports
+    labels: ColumnLabels | None = None,
 ) -> list[ParsedTransaction]:
     """Parse a bank CSV export into a list of ParsedTransaction objects.
 
     Supports any bank format — auto-detects:
     - Delimiter (comma, semicolon, tab, pipe)
-    - Column names (Italian and English)
+    - Column names (from the given labels, or the default ones)
     - Amount format (Italian/English number format, debit/credit split)
     - Date format (ISO, European, compact)
     """
@@ -571,38 +512,34 @@ def parse_csv(
     logger.info("Detected CSV delimiter: %r", delimiter)
 
     reader = csv.reader(io.StringIO(raw), delimiter=delimiter)
-    return parse_rows(list(reader), currency)
+    return parse_rows(list(reader), currency, labels)
 
 
-def parse_rows(rows: list[list[str]], currency: str = "EUR") -> list[ParsedTransaction]:
+def parse_rows(
+    rows: list[list[str]], currency: str = "EUR", labels: ColumnLabels | None = None,
+) -> list[ParsedTransaction]:
     """Turn the rows of a statement, header included, into transactions."""
     if not rows:
         return []
 
-    header_idx, headers, data_rows, col = _locate_header_row(rows)
+    labels = labels or default_labels()
+    header_idx, headers, data_rows, col = _locate_header_row(rows, labels)
 
     logger.info(
         "Headers: %s → mapped: %s", headers, col
     )
 
-    if "date" not in col:
-        raise ValueError(
-            f"Cannot find date column in headers: {headers}\n"
-            "Please check that your file has a date column."
-        )
-    if "description" not in col:
-        raise ValueError(
-            f"Cannot find description column in headers: {headers}"
-        )
-    if "amount" not in col and ("credit" not in col and "debit" not in col):
-        raise ValueError(
-            f"Cannot find amount column in headers: {headers}"
-        )
+    for field in ("date", "description"):
+        if field not in col:
+            raise MissingColumnError(field, headers)
+    if {"amount", "credit", "debit"}.isdisjoint(col):
+        raise MissingColumnError("amount", headers)
 
-    names = [_normalize_header_name(header) for header in headers]
-    state_index = next((i for i, name in enumerate(names) if name in {"state", "status", "stato"}), None)
-    # Revolut lists the fee apart from the amount; both leave the balance.
-    fee_index = names.index("fee") if {"product", "state", "fee"} <= set(names) else None
+    exact = [labels.exact_field(normalize_label(header)) for header in headers]
+    state_index = exact.index("state") if "state" in exact else None
+    # A fee listed apart from the amount also leaves the balance.
+    fee_index = exact.index("fee") if "fee" in exact else None
+    currency_columns = _currency_columns(headers, labels)
 
     transactions: list[ParsedTransaction] = []
     skipped = 0
@@ -626,7 +563,7 @@ def parse_rows(rows: list[list[str]], currency: str = "EUR") -> list[ParsedTrans
 
         if (
             state_index is not None and state_index < len(row)
-            and _normalize(row[state_index]) in _UNSETTLED_STATES
+            and labels.is_skipped_state(row[state_index])
         ):
             continue
 
@@ -661,7 +598,7 @@ def parse_rows(rows: list[list[str]], currency: str = "EUR") -> list[ParsedTrans
             if fee_index is not None and fee_index < len(row) and row[fee_index].strip():
                 amount = round(amount - abs(_parse_amount(row[fee_index])), 4)
 
-            row_currency = _resolve_row_currency(row, col, currency)
+            row_currency = _resolve_row_currency(row, currency_columns, currency)
             account_identity = (
                 row[col["account"]].strip()
                 if "account" in col and col["account"] < len(row)

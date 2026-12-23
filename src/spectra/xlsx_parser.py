@@ -10,12 +10,12 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from spectra.column_labels import ColumnLabels, normalize_label
 from spectra.csv_parser import (
     ParsedTransaction,
     _has_statement_columns,
     _locate_header_row,
     _map_columns,
-    _normalize_header_name,
     parse_rows,
 )
 
@@ -52,13 +52,13 @@ def _sheet_rows(sheet: Any) -> list[list[str]]:
 
 
 def _layout(headers: list[str]) -> list[str]:
-    names = [_normalize_header_name(header) for header in headers]
+    names = [normalize_label(header) for header in headers]
     while names and not names[-1]:
         names.pop()
     return names
 
 
-def read_xlsx_rows(content: bytes) -> list[list[str]]:
+def read_xlsx_rows(content: bytes, labels: ColumnLabels | None = None) -> list[list[str]]:
     """Return the statement rows of a workbook.
 
     The statement is the first visible sheet with date, description, and amount
@@ -86,7 +86,7 @@ def read_xlsx_rows(content: bytes) -> list[list[str]]:
     layout: list[str] = []
     for rows in sheets:
         header = next(
-            (index for index, row in enumerate(rows) if _has_statement_columns(_map_columns(row))), None,
+            (index for index, row in enumerate(rows) if _has_statement_columns(_map_columns(row, labels))), None,
         )
         if header is None:
             continue
@@ -100,12 +100,14 @@ def read_xlsx_rows(content: bytes) -> list[list[str]]:
     return statement or next((rows for rows in sheets if rows), [])
 
 
-def xlsx_layout(content: bytes) -> str:
+def xlsx_layout(content: bytes, labels: ColumnLabels | None = None) -> str:
     """Describe the columns of a workbook, without any of its data."""
-    _index, headers, _rows, _columns = _locate_header_row(read_xlsx_rows(content))
+    _index, headers, _rows, _columns = _locate_header_row(read_xlsx_rows(content, labels), labels)
     return "|".join(_layout(headers))
 
 
-def parse_xlsx(file_path: str | Path, currency: str = "EUR") -> list[ParsedTransaction]:
+def parse_xlsx(
+    file_path: str | Path, currency: str = "EUR", labels: ColumnLabels | None = None,
+) -> list[ParsedTransaction]:
     """Parse a bank Excel export into a list of ParsedTransaction objects."""
-    return parse_rows(read_xlsx_rows(Path(file_path).read_bytes()), currency)
+    return parse_rows(read_xlsx_rows(Path(file_path).read_bytes(), labels), currency, labels)

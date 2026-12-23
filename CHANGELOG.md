@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Column names recognized in statements are stored in the database and edited in **Settings → Import**; when a required column is missing, the page lists the columns of the file
 - Import Excel (`.xlsx`) statements, from the web page, the command line, and the inbox folder
 - The dashboard shows the total balance and the spending of the last 12 cycles
 - **Review** shows each suggested transfer once, confirms several at once, and saves several categories together

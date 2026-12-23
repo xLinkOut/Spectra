@@ -81,6 +81,6 @@ def test_setting_links_point_to_existing_groups(client: TestClient, web_settings
     targets = set(re.findall(r'href="(#settings-[\w-]+)"', page)) | {
         step["action_href"] for step in steps if step["action_href"].startswith("#")
     }
-    assert {"#settings-setup", "#settings-automation", "#settings-data", "#settings-currency"} <= targets
+    assert {"#settings-setup", "#settings-automation", "#settings-import", "#settings-data", "#settings-currency"} <= targets
     for target in targets | {"#settings-backups"}:
         assert f'id="{target[1:]}"' in page, target

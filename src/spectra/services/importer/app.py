@@ -23,7 +23,9 @@ from spectra.accounts import (
     statement_signature,
 )
 from spectra.ai import CategorisedTransaction
+from spectra.column_labels import ColumnLabels
 from spectra.config import load_settings
+from spectra.csv_parser import MissingColumnError
 from spectra.import_service import STATEMENT_SUFFIXES, parse_file, prepare_import
 from spectra.dashboard import refresh_dashboard
 from spectra.request_guard import install_request_guard
@@ -93,7 +95,9 @@ def _prepare(
     with tempfile.TemporaryDirectory(prefix="spectra-import-") as directory:
         path = Path(directory) / f"statement{suffix}"
         path.write_bytes(content)
-        parsed = parse_file(path, currency=base_currency)
+        with LedgerClient(settings) as ledger:
+            labels = ColumnLabels(ledger.list_column_labels())
+        parsed = parse_file(path, currency=base_currency, labels=labels)
         existing_categories = None
         if include_sheets_categories and _sheets_configured(settings):
             try:
@@ -132,7 +136,7 @@ def _prepare(
         "statement_dates": statement_dates,
         "account_links": links,
         "import_format": (
-            {"signature": statement_signature(content, suffix), "account_id": account_id}
+            {"signature": statement_signature(content, suffix, labels), "account_id": account_id}
             if account_id else {}
         ),
     }
@@ -205,8 +209,10 @@ async def inspect_statement(
         with tempfile.TemporaryDirectory(prefix="spectra-inspect-") as directory:
             path = Path(directory) / f"statement{suffix}"
             path.write_bytes(content)
-            parsed = parse_file(path, currency=base_currency)
-        signature = statement_signature(content, suffix)
+            with LedgerClient(settings) as ledger:
+                labels = ColumnLabels(ledger.list_column_labels())
+            parsed = parse_file(path, currency=base_currency, labels=labels)
+        signature = statement_signature(content, suffix, labels)
         with LedgerClient(settings) as ledger:
             accounts = {
                 item["account_id"]: item for item in ledger.list_accounts() if not item["is_archived"]
@@ -238,6 +244,13 @@ async def inspect_statement(
         return await asyncio.to_thread(work)
     except ServiceUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except MissingColumnError as exc:
+        columns = ", ".join(header.strip()[:40] for header in exc.headers[:20])
+        raise HTTPException(
+            status_code=400,
+            detail=f"No {exc.field} column was found. Columns in the file: {columns}. "
+            "Add the right name in Settings → Import.",
+        ) from exc
     except Exception as exc:
         logger.warning("Statement inspection failed (%s)", type(exc).__name__)
         raise HTTPException(

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from spectra.account_store import AccountStore
+from spectra.column_labels import ColumnLabelStore
 from spectra.contributions import ContributionStore
 from spectra.money import as_decimal, decimal_text, minor_units
 from spectra.private_files import prepare_private_file
@@ -198,7 +199,7 @@ transfer_account_id
 _COUNTED = "excluded_from_spend = 0 AND transfer_status != 'suggested'"
 
 
-class BookmarkDB(AccountStore, ContributionStore):
+class BookmarkDB(AccountStore, ContributionStore, ColumnLabelStore):
     """Thin wrapper around a SQLite database for dedup tracking."""
 
     def __init__(self, db_path: Path | str) -> None:
@@ -277,6 +278,7 @@ class BookmarkDB(AccountStore, ContributionStore):
             )
         """)
         self._migrate_accounts()
+        self._migrate_column_labels()
         self._migrate_contributions()
         self._conn.executescript(
             """

@@ -8,13 +8,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from spectra.private_files import prepare_private_file
+
 
 class ImportJobStore:
     """Persists review drafts only; the ledger remains the financial source of truth."""
 
     def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = prepare_private_file(path)
         with sqlite3.connect(self.path, timeout=10) as connection:
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS import_jobs (

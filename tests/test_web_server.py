@@ -185,6 +185,7 @@ def client(monkeypatch: pytest.MonkeyPatch, web_settings: Settings) -> TestClien
     monkeypatch.setattr(server, "load_settings", lambda: web_settings)
     monkeypatch.setattr(server, "LedgerClient", LocalLedgerClient)
     monkeypatch.setattr(server, "ImportClient", UnitImportClient)
+    server.login.forget()
     return TestClient(server.app)
 
 
@@ -720,6 +721,9 @@ def test_confirm_surfaces_importer_conflict_for_review_retry(
     from spectra.services.clients import ServiceResponseError
 
     class LedgerStub:
+        def get_app_setting(self, _key, default=None):
+            return default
+
         def __enter__(self):
             return self
 

@@ -62,7 +62,7 @@
 
         applyTheme(getThemePreference());
     </script>
-    <link rel="stylesheet" href="/static/styles.css?v=20261223a">
+    <link rel="stylesheet" href="/static/styles.css?v=20261223b">
     <link rel="stylesheet" href="/static/apple.css?v=20261011b">
 </head>
 
@@ -181,6 +181,7 @@
         </nav>
         <div class="sidebar-footer">
             Self-hosted · Data stays on your machine
+            {% if login_enabled %}<button class="sidebar-signout" type="button" onclick="signOut()">Sign out</button>{% endif %}
         </div>
     </aside>
 
@@ -217,6 +218,21 @@
     <div class="toast-container" id="toastContainer"></div>
 
     <script>
+        // When the session has ended, ask for the password again.
+        const plainFetch = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+            const response = await plainFetch(...args);
+            if (response.status === 401) {
+                location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+            }
+            return response;
+        };
+
+        async function signOut() {
+            const res = await fetch('/api/logout', { method: 'POST' });
+            if (res.ok) location.assign('/login');
+        }
+
         let defaultCurrency = null; // initially §null§ and will be populated when needed using `loadCurrency`
         // Promise<string|undefined>
         async function loadCurrency() {

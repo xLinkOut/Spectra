@@ -12,6 +12,7 @@ from spectra.services.enrichment.app import app as enrichment_app
 from spectra.services.importer.app import app as importer_app
 from spectra.services.ledger.app import app as ledger_app
 from spectra.web.server import app as gateway_app
+from spectra.web.server import login as gateway_login
 
 APPS = {
     "gateway": gateway_app, "ledger": ledger_app,
@@ -56,7 +57,8 @@ def test_every_service_rejects_cross_site_writes(name: str) -> None:
     assert client.get("/health/live", headers={"origin": "https://evil.example"}).status_code == 200
 
 
-def test_confirm_requires_a_json_content_type() -> None:
+def test_confirm_requires_a_json_content_type(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gateway_login, "allows", lambda _token: True)
     response = TestClient(gateway_app).post(
         "/api/confirm", content='{"transactions": [{"id": "1"}]}',
         headers={"content-type": "text/plain"},

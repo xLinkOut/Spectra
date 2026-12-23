@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 from spectra.accounts import find_account
 from spectra.ai import CategorisedTransaction
 from spectra.config import Settings, load_settings
+from spectra.import_service import STATEMENT_SUFFIXES
 from spectra.services.clients import ImportClient, LedgerClient, ServiceUnavailable
 from spectra.reporter import generate_html_report
 
@@ -124,7 +125,7 @@ def run_inbox(
 def _supported_files(folder: Path) -> list[Path]:
     return sorted(
         item for item in folder.iterdir()
-        if item.is_file() and item.suffix.lower() in {".csv", ".pdf", ".ofx"}
+        if item.is_file() and item.suffix.lower() in STATEMENT_SUFFIXES
     )
 
 
@@ -161,7 +162,7 @@ def main() -> None:
         description="Spectra — local-first personal finance imports",
     )
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--file", "-f", help="Path to a bank CSV, PDF, or OFX export")
+    group.add_argument("--file", "-f", help="Path to a bank CSV, XLSX, PDF, or OFX export")
     group.add_argument("--inbox", help="Path to a folder with supported exports")
     group.add_argument("--serve", action="store_true", help="Launch the web dashboard")
     group.add_argument("--backup-db", metavar="PATH", help="Create a consistent SQLite backup")

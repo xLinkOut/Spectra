@@ -5,7 +5,7 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Upload") }}</h1>
-        <p class="page-subtitle">{{ _("Import a CSV, PDF, or OFX export, review the suggestions, then save only what looks right.") }}</p>
+        <p class="page-subtitle">{{ _("Import a CSV, XLSX, PDF, or OFX export, review the suggestions, then save only what looks right.") }}</p>
     </div>
 </div>
 
@@ -14,7 +14,7 @@
         <span class="workflow-step-number">1</span>
         <div>
             <h3>{{ _("Drop a file") }}</h3>
-            <p>{{ _("CSV, PDF, or OFX exports all work here.") }}</p>
+            <p>{{ _("CSV, XLSX, PDF, or OFX exports all work here.") }}</p>
         </div>
     </article>
     <article class="workflow-step">
@@ -42,8 +42,8 @@
         <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
     </svg>
     <h3>{{ _("Drop your bank export here") }}</h3>
-    <p>{{ _("Supported files: CSV, PDF, and OFX") }}</p>
-    <input type="file" id="fileInput" accept=".csv,.pdf,.ofx">
+    <p>{{ _("Supported files: CSV, XLSX, PDF, and OFX") }}</p>
+    <input type="file" id="fileInput" accept=".csv,.xlsx,.pdf,.ofx">
 </div>
 
 <!-- Account choice, shown once the file has been read -->

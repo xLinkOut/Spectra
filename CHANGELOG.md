@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Import Excel (`.xlsx`) statements, from the web page, the command line, and the inbox folder
 - The dashboard shows the total balance and the spending of the last 12 cycles
 - **Review** shows each suggested transfer once, confirms several at once, and saves several categories together
 - Automatic backups of the database, daily by default, with frequency, number of copies, and **Back up now** in **Settings → Backups**; the dashboard warns when one fails
@@ -24,6 +25,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- Statements with `Addebiti` and `Accrediti` columns are recognized
 - Buttons in the dark theme are readable, no text is smaller than 11 pixels, every field has a name for screen readers, and merchants and categories can be edited from the keyboard
 - On phones, tables are shown as cards, so amounts, categories, and balances are visible without scrolling sideways
 - Budget warnings compare each category with its own limit, instead of all spending with the sum of the limits

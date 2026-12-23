@@ -8,6 +8,11 @@
         <p class="page-subtitle" id="budgetSubtitle">Monthly spending limits</p>
     </div>
 </div>
+<div class="dashboard-controls">
+    <label class="account-filter dashboard-controls-label" hidden>Account
+        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">All accounts</option></select>
+    </label>
+</div>
 
 <!-- Summary bar -->
 <div class="cards" id="budgetSummary">
@@ -40,10 +45,11 @@
 <script>
     async function loadBudget() {
         await loadCurrency();
-        const res = await fetch('/api/budget');
+        const res = await fetch(`/api/budget?account_id=${selectedAccount()}`);
         const data = await res.json();
 
-        document.getElementById('budgetSubtitle').textContent = data.current_cycle?.label || 'Current financial cycle';
+        document.getElementById('budgetSubtitle').textContent = (data.current_cycle?.label || 'Current financial cycle')
+            + (selectedAccount() ? ' · Limits cover all accounts; only this account is counted here.' : '');
         const currencyNotice = document.getElementById('budgetCurrencyNotice');
         const excludedCount = (data.non_base_currency_count || 0) + (data.non_base_budget_count || 0);
         if (excludedCount > 0) {
@@ -144,6 +150,6 @@
         });
     }
 
-    loadBudget();
+    initAccountFilter('pageAccount', loadBudget).then(loadBudget);
 </script>
 {% endblock %}

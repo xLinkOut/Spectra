@@ -43,6 +43,7 @@
             <option value="confirmed">Confirmed</option>
             <option value="dismissed">Dismissed</option>
         </select>
+        <span class="account-filter"><select id="pageAccount" aria-label="Account"><option value="">All accounts</option></select></span>
         <input type="text" id="batchFilter" placeholder="Import batch..." style="max-width: 220px;">
         <button class="btn btn-secondary btn-sm" type="button" onclick="resetReviewFilters()">Reset filters</button>
     </div>
@@ -90,6 +91,7 @@
         let count = 0;
         if (filters.reason) count += 1;
         if (filters.transferStatus) count += 1;
+        if (filters.accountId) count += 1;
         if (filters.batch) count += 1;
         return count;
     }
@@ -99,6 +101,7 @@
             reason: document.getElementById('reasonFilter').value,
             transferStatus: document.getElementById('transferStatusFilter').value,
             batch: document.getElementById('batchFilter').value.trim(),
+            accountId: document.getElementById('pageAccount').value,
         };
     }
 
@@ -112,6 +115,7 @@
         if (filters.reason) params.set('reason', filters.reason);
         if (filters.transferStatus) params.set('transfer_status', filters.transferStatus);
         if (filters.batch) params.set('import_batch_id', filters.batch);
+        if (filters.accountId) params.set('account_id', filters.accountId);
         return params;
     }
 
@@ -119,6 +123,8 @@
         document.getElementById('reasonFilter').value = '';
         document.getElementById('transferStatusFilter').value = '';
         document.getElementById('batchFilter').value = '';
+        document.getElementById('pageAccount').value = '';
+        history.replaceState(null, '', location.pathname);
         loadReview(1);
     }
 
@@ -335,6 +341,6 @@
         window.location = `/api/exports/review?${buildReviewParams(false)}`;
     }
 
-    loadReviewCategories().then(() => loadReview());
+    Promise.all([loadReviewCategories(), initAccountFilter('pageAccount', () => loadReview(1))]).then(() => loadReview());
 </script>
 {% endblock %}

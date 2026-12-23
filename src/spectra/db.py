@@ -615,51 +615,54 @@ class BookmarkDB(AccountStore):
                 "SELECT tx_id, date, clean_name, original_description, category FROM tx_history ORDER BY date DESC, tx_id DESC"
             ).fetchall()]
         currency = str(params.get("currency", "")).upper()
+        # An empty account means every account.
+        account_id = str(params.get("account_id") or "")
+        account = (account_id, account_id)
         if name == "summary_rows":
             return [list(row) for row in self._conn.execute(
                 """SELECT date, clean_name, COALESCE(amount_decimal, CAST(amount AS TEXT)), category
-                   FROM tx_history WHERE excluded_from_spend = 0 AND amount_currency = ? ORDER BY date DESC""",
-                (currency,),
+                   FROM tx_history WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND amount_currency = ? ORDER BY date DESC""",
+                (*account, currency),
             ).fetchall()]
         if name == "summary_non_base_count":
             return int(self._conn.execute(
-                """SELECT COUNT(*) FROM tx_history WHERE excluded_from_spend = 0 AND date >= ? AND date < ?
+                """SELECT COUNT(*) FROM tx_history WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND date >= ? AND date < ?
                    AND (amount_currency IS NULL OR amount_currency != ?)""",
-                (str(params["start"]), str(params["end"]), currency),
+                (*account, str(params["start"]), str(params["end"]), currency),
             ).fetchone()[0])
         if name == "budget_expense_rows":
             return [list(row) for row in self._conn.execute(
                 """SELECT category, amount_decimal, amount FROM tx_history
-                   WHERE amount < 0 AND excluded_from_spend = 0 AND date >= ? AND date < ? AND amount_currency = ?""",
-                (str(params["start"]), str(params["end"]), currency),
+                   WHERE (? = '' OR account_id = ?) AND amount < 0 AND excluded_from_spend = 0 AND date >= ? AND date < ? AND amount_currency = ?""",
+                (*account, str(params["start"]), str(params["end"]), currency),
             ).fetchall()]
         if name == "budget_categories":
             return [str(row[0]) for row in self._conn.execute(
                 """SELECT DISTINCT category FROM tx_history
-                   WHERE category != 'Uncategorized' AND amount < 0 AND excluded_from_spend = 0 AND amount_currency = ?
-                   ORDER BY category""", (currency,),
+                   WHERE (? = '' OR account_id = ?) AND category != 'Uncategorized' AND amount < 0 AND excluded_from_spend = 0 AND amount_currency = ?
+                   ORDER BY category""", (*account, currency),
             ).fetchall()]
         if name == "currency_count":
             return int(self._conn.execute(
-                """SELECT COUNT(*) FROM tx_history WHERE excluded_from_spend = 0 AND date >= ? AND date < ?
+                """SELECT COUNT(*) FROM tx_history WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND date >= ? AND date < ?
                    AND (amount_currency IS NULL OR amount_currency != ?)""",
-                (str(params["start"]), str(params["end"]), currency),
+                (*account, str(params["start"]), str(params["end"]), currency),
             ).fetchone()[0])
         if name == "all_time_currency_count":
             return int(self._conn.execute(
-                """SELECT COUNT(*) FROM tx_history WHERE excluded_from_spend = 0
-                   AND (amount_currency IS NULL OR amount_currency != ?)""", (currency,),
+                """SELECT COUNT(*) FROM tx_history WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0
+                   AND (amount_currency IS NULL OR amount_currency != ?)""", (*account, currency),
             ).fetchone()[0])
         if name == "trend_rows":
             return [list(row) for row in self._conn.execute(
                 """SELECT date, COALESCE(amount_decimal, CAST(amount AS TEXT)), category FROM tx_history
-                   WHERE excluded_from_spend = 0 AND amount_currency = ? ORDER BY date ASC""", (currency,),
+                   WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND amount_currency = ? ORDER BY date ASC""", (*account, currency),
             ).fetchall()]
         if name == "subscription_rows":
             return [list(row) for row in self._conn.execute(
                 """SELECT date, clean_name, COALESCE(amount_decimal, CAST(amount AS TEXT)), category,
                           COALESCE(original_description, '') FROM tx_history
-                   WHERE excluded_from_spend = 0 AND amount_currency = ? ORDER BY date ASC""", (currency,),
+                   WHERE (? = '' OR account_id = ?) AND excluded_from_spend = 0 AND amount_currency = ? ORDER BY date ASC""", (*account, currency),
             ).fetchall()]
         raise ValueError(f"Unknown ledger read model: {name}")
 
@@ -832,6 +835,7 @@ class BookmarkDB(AccountStore):
         reason: str = "",
         transfer_status: str = "",
         import_batch_id: str = "",
+        account_id: str = "",
     ) -> dict[str, Any]:
         """Return paginated transactions that still need review."""
         where = ["needs_review = 1"]
@@ -846,6 +850,9 @@ class BookmarkDB(AccountStore):
         if import_batch_id:
             where.append("import_batch_id = ?")
             params.append(import_batch_id)
+        if account_id:
+            where.append("account_id = ?")
+            params.append(account_id)
 
         where_sql = f"WHERE {' AND '.join(where)}"
         total_row = self._conn.execute(
@@ -879,6 +886,7 @@ class BookmarkDB(AccountStore):
         reason: str = "",
         transfer_status: str = "",
         import_batch_id: str = "",
+        account_id: str = "",
     ) -> list[dict[str, Any]]:
         """Return every item that currently needs review."""
         first_page = self.get_review_queue(
@@ -887,6 +895,7 @@ class BookmarkDB(AccountStore):
             reason=reason,
             transfer_status=transfer_status,
             import_batch_id=import_batch_id,
+            account_id=account_id,
         )
         total = int(first_page["total"])
         if total == 0:
@@ -897,6 +906,7 @@ class BookmarkDB(AccountStore):
             reason=reason,
             transfer_status=transfer_status,
             import_batch_id=import_batch_id,
+            account_id=account_id,
         )["items"]
 
     def get_transaction(self, tx_id: str) -> dict[str, Any] | None:
@@ -1572,19 +1582,22 @@ class BookmarkDB(AccountStore):
             "merchant_updates": merchant_updates,
         }
 
-    def count_review_queue(self) -> int:
+    def count_review_queue(self, account_id: str = "") -> int:
         row = self._conn.execute(
-            "SELECT COUNT(*) FROM tx_history WHERE needs_review = 1"
+            "SELECT COUNT(*) FROM tx_history WHERE needs_review = 1 AND (? = '' OR account_id = ?)",
+            (account_id, account_id),
         ).fetchone()
         return int(row[0] if row else 0)
 
-    def count_confirmed_transfer_groups(self) -> int:
+    def count_confirmed_transfer_groups(self, account_id: str = "") -> int:
         row = self._conn.execute(
             """
             SELECT COUNT(DISTINCT transfer_group_id)
             FROM tx_history
             WHERE transfer_status = 'confirmed' AND transfer_group_id != ''
-            """
+              AND (? = '' OR account_id = ?)
+            """,
+            (account_id, account_id),
         ).fetchone()
         return int(row[0] if row else 0)
 

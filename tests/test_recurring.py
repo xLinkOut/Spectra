@@ -1,6 +1,3 @@
-import sys
-from unittest.mock import MagicMock
-
 from spectra.recurring import apply_recurring_tags
 
 
@@ -42,6 +39,22 @@ def test_apply_recurring_tags_static_income():
     
     assert txn.recurring == "Salary/Income"
     assert len(history["Acme Corp"]) == 1
+
+
+def test_apply_recurring_tags_statement_category_income():
+    """Test that a bank statement category can also flag salary income."""
+    history = {}
+    txn = MockTransaction(
+        date="2026-04-30",
+        amount=1029.00,
+        clean_name="Accredito",
+        original_description="Accredito",
+    )
+    txn.statement_category = "Stipendi e pensioni"
+
+    apply_recurring_tags([txn], history)
+
+    assert txn.recurring == "Salary/Income"
 
 
 def test_apply_recurring_tags_temporal_monthly_subscription():

@@ -6,7 +6,7 @@ import logging
 import re
 from typing import Any
 
-from spectra.ai import CategorisedTransaction
+from spectra.ai import CategorySuggestion, CategorisedTransaction
 
 logger = logging.getLogger("spectra.local")
 
@@ -14,29 +14,51 @@ logger = logging.getLogger("spectra.local")
 # ── Adaptive ML confidence thresholds ───────────────────────────
 
 _DEFAULT_ML_THRESHOLD = 0.20
+_DEFAULT_ML_MARGIN = 0.05
 _CATEGORY_ML_THRESHOLDS: dict[str, float] = {
-    # Ambiguous high-volume spend classes use a stricter threshold
-    "Shopping": 0.30,
-    "Groceries": 0.28,
-    "Food & Dining": 0.28,
-    "Entertainment": 0.27,
-    "Transport": 0.26,
-    "Travel": 0.26,
-    "Utilities": 0.24,
-    "Health": 0.24,
-    "Education": 0.24,
-    "Health & Fitness": 0.24,
-    # More specific classes can use a slightly lower threshold
-    "Digital Subscriptions": 0.22,
-    "Insurance": 0.22,
-    "Taxes": 0.20,
-    "Transfer": 0.19,
-    "Transfer In": 0.18,
-    "Reimbursement": 0.18,
-    "Cash Withdrawal": 0.18,
-    "Cash Deposit": 0.18,
-    "Salary": 0.16,
-    "Pension": 0.16,
+    "Shopping": 0.22,
+    "Groceries": 0.20,
+    "Food & Dining": 0.20,
+    "Entertainment": 0.19,
+    "Transport": 0.18,
+    "Travel": 0.18,
+    "Utilities": 0.16,
+    "Health": 0.16,
+    "Education": 0.16,
+    "Health & Fitness": 0.16,
+    "Digital Subscriptions": 0.14,
+    "Insurance": 0.14,
+    "Taxes": 0.13,
+    "Transfer": 0.12,
+    "Transfer In": 0.12,
+    "Reimbursement": 0.12,
+    "Cash Withdrawal": 0.12,
+    "Cash Deposit": 0.12,
+    "Salary": 0.10,
+    "Pension": 0.10,
+}
+
+_CATEGORY_ML_MARGINS: dict[str, float] = {
+    "Shopping": 0.08,
+    "Groceries": 0.07,
+    "Food & Dining": 0.07,
+    "Entertainment": 0.07,
+    "Transport": 0.06,
+    "Travel": 0.06,
+    "Utilities": 0.05,
+    "Health": 0.05,
+    "Education": 0.05,
+    "Health & Fitness": 0.05,
+    "Digital Subscriptions": 0.04,
+    "Insurance": 0.04,
+    "Taxes": 0.04,
+    "Transfer": 0.03,
+    "Transfer In": 0.03,
+    "Reimbursement": 0.03,
+    "Cash Withdrawal": 0.03,
+    "Cash Deposit": 0.03,
+    "Salary": 0.02,
+    "Pension": 0.02,
 }
 
 
@@ -44,31 +66,57 @@ def _ml_threshold_for_category(category: str) -> float:
     return _CATEGORY_ML_THRESHOLDS.get(category, _DEFAULT_ML_THRESHOLD)
 
 
+def _ml_margin_for_category(category: str) -> float:
+    return _CATEGORY_ML_MARGINS.get(category, _DEFAULT_ML_MARGIN)
+
+
 # ── Hybrid fallback (keyword / regex) ───────────────────────────
 
 _SALARY_RE = re.compile(
-    r"(?i)\b(stipendio|salary|payroll|nomina|salario|salário|salaire|gehalt|lohn)\b"
+    r"(?i)(?:"
+    r"\b(stipendio|salary|payroll|n[oó]mina|salario|sal[aá]rio|salaire|gehalt|lohn)\b|"
+    r"\bstipendi\s+e\s+pensioni\b|"
+    r"\baccredito\s+stipendio\b|"
+    r"\baccredito\s+retribuzione\b|"
+    r"\baccredito\s+salario\b|"
+    r"\baccredito\s+emolumenti\b|"
+    r"\baccredito\s+competenze\b|"
+    r"\baccredito\s+(?:mensile|mensili)\b|"
+    r"\bbonafica\s+stipendio\b|"
+    r"\bbonifico\s+stipendio\b|"
+    r"\bretribuzione\b|"
+    r"\bemolumenti\b|"
+    r"\bcompetenze\s+mensili\b|"
+    r"virement\s+salaire|"
+    r"gehaltseingang|"
+    r"payroll\s+credit"
+    r")"
 )
 _TRANSFER_IN_RE = re.compile(
-    r"(?i)\b(bonifico ricevuto|accredito bonifico|incoming transfer|transfer received|virement reçu|transferencia recibida)\b"
+    r"(?i)\b(bonifico ricevuto|accredito bonifico|bonifico in entrata|incoming transfer|transfer received|virement re\u00e7u|transferencia recibida|bonifico a vostro favore|disposizione in entrata)\b"
 )
 _TRANSFER_RE = re.compile(
-    r"(?i)\b(bonifico|bank transfer|wire transfer|virement|transferencia|sepa transfer|giroconto)\b"
+    r"(?i)\b(bonifico|bank transfer|wire transfer|virement|transferencia|sepa transfer|giroconto|disposizione di pagamento|bonifico sepa|transfer|ordine di bonifico)\b"
 )
 _UTILITIES_RE = re.compile(
-    r"(?i)\b(bolletta|utenza|gas luce|electricity|water bill|telecom|telefonica|tim|vodafone|wind tre|windtre|iliad|fastweb|enel|a2a|iren|hera|acea)\b"
+    r"(?i)\b(bolletta|utenza|gas luce|electricity|water bill|telecom|telefonica|tim|vodafone|wind tre|windtre|iliad|fastweb|enel|a2a|iren|hera|acea|sorgenia|edison|e.on|engie|plenitude|tari|servizio elettrico|acquadotto|teleriscaldamento)\b"
 )
 _RECURRING_DEBIT_RE = re.compile(
-    r"(?i)\b(addebito sdd|direct debit|prélèvement sepa|prelevement sepa|lastschrift)\b"
+    r"(?i)\b(addebito sdd|direct debit|prélèvement sepa|prelevement sepa|lastschrift|addebito diretto|pagamento ricorrente|sepa direct debit)\b"
 )
 _SUBSCRIPTION_BRAND_RE = re.compile(
-    r"(?i)\b(netflix|spotify|apple|youtube|disney|dazn|prime|icloud|google one|openai|chatgpt|adobe|dropbox|github|notion)\b"
+    r"(?i)\b(netflix|spotify|apple|youtube|disney|dazn|prime|icloud|google one|openai|chatgpt|adobe|dropbox|github|notion|slack|zoom|aws|digitalocean|heroku|vercel|cloudflare|nordvpn|expressvpn|1password|lastpass|midjourney|anthropic|claude|sky|paramount|hbo|hulu)\b"
 )
 
 
-def _hybrid_keyword_fallback(raw: str, clean_name: str, amount: float) -> str | None:
+def _hybrid_keyword_fallback(
+    raw: str,
+    clean_name: str,
+    amount: float,
+    statement_category: str = "",
+) -> str | None:
     """Rule-based fallback used when ML is missing or below confidence threshold."""
-    text = f"{raw} {clean_name}"
+    text = f"{raw} {clean_name} {statement_category}"
 
     if _SALARY_RE.search(text) and amount > 0:
         return "Salary"
@@ -249,6 +297,7 @@ def categorise_local(
     ----------
     transactions:
         List of dicts with keys: raw_description, amount, currency, date
+        and optional counterpart
     merchant_db:
         Dict of {clean_name: category} from the local DB.
     ml_classifier:
@@ -274,17 +323,25 @@ def categorise_local(
         amount = float(t.get("amount", 0))
         currency = t.get("currency", "EUR")
         date = t.get("date", "")
+        counterpart = str(t.get("counterpart", "") or "").strip()
+        statement_category = str(t.get("statement_category", "") or "").strip()
 
         # Generate ID
         raw_id = f"{date}:{raw}:{amount}"
         txn_id = hashlib.sha1(raw_id.encode("utf-8")).hexdigest()
 
         # Step 1: Extract clean merchant name
-        clean_name = _extract_merchant_name(raw)
+        clean_name = counterpart or _extract_merchant_name(raw)
+        classification_source = ""
+        category_confidence: float | None = None
+        category_suggestions: list[CategorySuggestion] = []
+        needs_review = False
 
         # Step 2: Exact merchant memory
         if clean_name in merchant_db:
             category = merchant_db[clean_name]
+            classification_source = "exact"
+            category_confidence = 1.0
             stats["exact"] += 1
             logger.debug("Exact match: %r → %s", clean_name, category)
 
@@ -292,64 +349,100 @@ def categorise_local(
         elif (fuzzy_result := _fuzzy_match(clean_name, merchant_db)):
             matched_name, category = fuzzy_result
             clean_name = matched_name  # Use the canonical name
+            classification_source = "fuzzy"
             stats["fuzzy"] += 1
 
         # Step 4: ML classifier (always active thanks to seed data)
         elif ml_classifier is not None:
             try:
-                from spectra.ml_classifier import predict
-                pred_cat, confidence = predict(ml_classifier, raw)
+                from spectra.ml_classifier import predict_details
+
+                prediction = predict_details(ml_classifier, raw, clean_name=clean_name)
+                pred_cat = prediction.category
+                confidence = prediction.confidence
+                margin = prediction.margin
                 min_confidence = _ml_threshold_for_category(pred_cat)
-                if confidence >= min_confidence:
+                min_margin = _ml_margin_for_category(pred_cat)
+                category_confidence = confidence
+                category_suggestions = list(prediction.suggestions[:3])
+                if confidence >= min_confidence and margin >= min_margin:
                     category = pred_cat
+                    classification_source = "ml"
                     stats["ml"] += 1
                     logger.debug(
-                        "ML: %r → %s (%.0f%%, threshold=%.0f%%)",
-                        raw[:50], category, confidence * 100, min_confidence * 100,
+                        "ML: %r → %s (%.0f%%, threshold=%.0f%%, margin=%.0f%%, min_margin=%.0f%%)",
+                        raw[:50], category, confidence * 100, min_confidence * 100, margin * 100, min_margin * 100,
                     )
                 else:
-                    fallback_cat = _hybrid_keyword_fallback(raw, clean_name, amount)
+                    fallback_cat = _hybrid_keyword_fallback(raw, clean_name, amount, statement_category)
                     if fallback_cat:
                         category = fallback_cat
+                        classification_source = "hybrid"
+                        needs_review = True
                         stats["hybrid"] += 1
                         logger.debug(
-                            "Hybrid fallback: %r → %s (ML %.0f%% < %.0f%%)",
-                            raw[:50], category, confidence * 100, min_confidence * 100,
+                            "Hybrid fallback: %r → %s (ML %.0f%% / %.0f%%, margin %.0f%% / %.0f%%)",
+                            raw[:50], category, confidence * 100, min_confidence * 100, margin * 100, min_margin * 100,
                         )
                     else:
                         category = "Uncategorized"
+                        classification_source = "fallback"
+                        needs_review = True
                         stats["fallback"] += 1
                         logger.debug(
-                            "ML low confidence for %r (%.0f%% < %.0f%%) → Uncategorized",
-                            raw[:50], confidence * 100, min_confidence * 100,
+                            "ML low confidence for %r (%.0f%% / %.0f%%, margin %.0f%% / %.0f%%) → Uncategorized",
+                            raw[:50], confidence * 100, min_confidence * 100, margin * 100, min_margin * 100,
                         )
             except Exception:
-                fallback_cat = _hybrid_keyword_fallback(raw, clean_name, amount)
+                fallback_cat = _hybrid_keyword_fallback(raw, clean_name, amount, statement_category)
                 if fallback_cat:
                     category = fallback_cat
+                    classification_source = "hybrid"
+                    needs_review = True
                     stats["hybrid"] += 1
                 else:
                     category = "Uncategorized"
+                    classification_source = "fallback"
+                    needs_review = True
                     stats["fallback"] += 1
 
         # Step 5: Hybrid fallback (when ML is unavailable)
-        elif (fallback_cat := _hybrid_keyword_fallback(raw, clean_name, amount)):
+        elif (fallback_cat := _hybrid_keyword_fallback(raw, clean_name, amount, statement_category)):
             category = fallback_cat
+            classification_source = "hybrid"
+            needs_review = True
             stats["hybrid"] += 1
 
         # Step 6: Fallback
         else:
             category = "Uncategorized"
+            classification_source = "fallback"
+            needs_review = True
             stats["fallback"] += 1
 
-        # Income override: positive amounts not already categorised as income/transfer
+        # Income override: positive amounts classified as generic expense categories
+        # Only apply if the categorizer placed it in a non-income, non-transfer category
+        # AND it's a positive credit transaction. Never override explicit income/transfer categories.
         _INCOME_CATS = {
             "Salary", "Pension", "Transfer In", "Transfer",
             "Cash Deposit", "Other Income", "Investment Return",
-            "Reimbursement",
+            "Reimbursement", "Uncategorized",
         }
-        if amount > 0 and category not in _INCOME_CATS and category != "Uncategorized":
-            category = "Other Income"
+        _EXPLICIT_EXPENSE_CATS = {
+            "Shopping", "Groceries", "Food & Dining", "Entertainment",
+            "Transport", "Travel", "Health", "Health & Fitness",
+            "Digital Subscriptions", "Insurance", "Utilities",
+            "Education", "Taxes", "Cash Withdrawal",
+        }
+        if amount > 0 and category not in _INCOME_CATS:
+            # Only relabel to Other Income if it landed on a clear expense category
+            # via a low-confidence path — don't override hybrid/keyword income signals
+            if category in _EXPLICIT_EXPENSE_CATS and classification_source not in ("hybrid", "exact", "fuzzy"):
+                category = "Other Income"
+                category_confidence = None
+                category_suggestions = []
+                if not classification_source:
+                    classification_source = "hybrid"
 
         recurring = ""
         results.append(
@@ -361,9 +454,15 @@ def categorise_local(
                 amount=amount,
                 currency=currency,
                 date=date,
+                statement_category=statement_category,
                 recurring=recurring,
+                counterpart=counterpart,
                 original_amount=None,
                 original_currency=None,
+                classification_source=classification_source,
+                category_confidence=category_confidence,
+                category_suggestions=category_suggestions,
+                needs_review=needs_review,
             )
         )
 

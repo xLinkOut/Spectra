@@ -39,13 +39,18 @@ dependencies = [
     "uvicorn[standard]>=0.27.0",
     "jinja2>=3.1.0",
     "python-multipart>=0.0.6",
+    "numpy>=1.26.0",
     "scikit-learn>=1.3.0",
     "tenacity>=8.0.0",
     "pypdf>=5.0.0",
     "httpx>=0.27.0",
-    "pytest>=9.0.2",
     "ofxparse2>=0.2.2",
 ]
+
+[project.urls]
+Homepage = "https://github.com/francescogabrieli/Spectra"
+Repository = "https://github.com/francescogabrieli/Spectra"
+Documentation = "https://github.com/francescogabrieli/Spectra/tree/main/docs"
 
 [project.optional-dependencies]
 dev = [
@@ -65,3 +70,12 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

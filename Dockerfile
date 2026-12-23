@@ -12,9 +12,11 @@ WORKDIR /app
 
 COPY . /app
 
-RUN uv pip install -e . --no-cache
+RUN uv sync --locked --no-dev
 
-RUN mkdir -p /app/data /app/inbox /app/processed
+ENV PATH="/app/.venv/bin:${PATH}"
+
+RUN mkdir -p /app/data /app/staging /app/fx-cache
 
 EXPOSE 8080
 

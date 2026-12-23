@@ -1,172 +1,138 @@
 <p align="center">
-  <img src="assets/icon.png" alt="Spectra" width="180" />
+  <img src="docs/assets/icon.png" alt="Spectra" width="160" />
 </p>
 
 <h1 align="center">Spectra</h1>
+
 <p align="center">
-  <strong>Bank CSV/PDF/OFX → Categorization → Local Dashboard (optional Google Sheets)</strong><br>
-  Your personal finance dashboard, fully automated — local-first, export-based.
+  Local-first personal finance dashboard for bank exports.<br>
+  Import CSV, PDF, or OFX files, review transactions, categorize them, and explore them in a local web UI.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.11+-blue" alt="Python" />
   <img src="https://img.shields.io/badge/license-AGPL--3.0-lightgrey" alt="License" />
-  <img src="https://img.shields.io/badge/status-active-success" alt="Status" />
-  <img src="https://img.shields.io/badge/categorization-openai%20%7C%20gemini%20%7C%20local-blueviolet" alt="Categorization Providers" />
-  <img src="https://img.shields.io/github/stars/francescogabrieli/Spectra?style=social" alt="GitHub stars" />
+  <img src="https://img.shields.io/badge/status-beta-success" alt="Status" />
 </p>
+
+## What Spectra Does
+
+Spectra is a self-hosted tool for people who want to manage personal finances without giving a third-party app direct access to their bank account.
+
+You export your bank statement, import it into Spectra, review the transactions, and use the dashboard locally on your machine.
+
+Main capabilities:
+
+- Import bank exports in `CSV`, `PDF`, and `OFX`
+- Normalize messy statement formats and deduplicate transactions
+- Categorize transactions with `local`, `OpenAI`, or `Gemini` providers
+- Review and correct imports before saving them
+- Explore budgets, trends, recurring payments, and transaction history in a local web app
+- Optionally sync outputs to Google Sheets
+
+Currency handling, historical database migrations, backups, and offline behavior are described in
+[Data and currency safety](docs/data-and-currency-safety.md).
 
 ## Screenshots
 
 | Dashboard | Transactions |
 |---|---|
-| ![Spectra Dashboard Overview](assets/Screenshot%202026-03-04%20alle%2016.22.41.png) | ![Spectra Transactions Page](assets/Screenshot%202026-03-04%20alle%2016.23.24.png) |
+| ![Dashboard](docs/assets/dashboard-overview.png) | ![Transactions](docs/assets/transactions-page.png) |
 
 | Budget | Trends |
 |---|---|
-| ![Spectra Budget Page](assets/Screenshot%202026-03-04%20alle%2016.23.42.png) | ![Spectra Trends Page](assets/Screenshot%202026-03-04%20alle%2016.24.01.png) |
+| ![Budget](docs/assets/budget-page.png) | ![Trends](docs/assets/trends-page.png) |
 
----
+## How It Works
 
-## What is Spectra?
-
-Spectra ingests bank exports (**CSV, PDF or OFX**), normalizes messy statement formats, categorizes transactions (via **OpenAI**, **Gemini**, or **fully offline**), and visualizes everything in a **self-hosted local web dashboard**. If you want, it can also sync data to **Google Sheets**.
-
-- **Local-first**: no Open Banking, no bank logins, you stay in control of the export files
-- **Web UI**: run it on your machine at `http://localhost:8080`
-- **Optional Sheets**: keep everything local, or push to a spreadsheet dashboard if you prefer
-
----
-
-## Why Spectra exists
-
-Most personal finance tools either require direct access to your bank account or lock your data inside proprietary platforms.
-
-Spectra takes a different approach: it works directly from standard exports (CSV/PDF/OFX), keeps the pipeline transparent, and gives you full control over storage and outputs.
-
----
-
-## Features
-
-### Self-Hosted Local Web Dashboard
-
-A full-featured local dashboard at `http://localhost:8080`:
-
-| Page | What it does |
-|---|---|
-| **Dashboard** | Cycle-aware overview with income vs expenses, burn-rate insights, monthly charts, and category distribution |
-| **Transactions** | Searchable/sortable ledger with inline category editing |
-| **Upload** | Drag-and-drop CSV/PDF/OFX import with editable review, inline merchant/category editing, bulk actions, and future-learning toggle |
-| **Budget** | Per-category limits tracked against your active financial cycle with live 🟢/🟡/🔴 status |
-| **Trends** | Month-over-month, year-over-year, and cycle-over-cycle spending analysis |
-| **Subscriptions** | Recurring payments monitor with next charge date, monthly impact, and price-change visibility |
-| **Settings** | Theme preference, financial cycle controls, rules engine, learning center, active configuration, and local reset tools |
-
-### Three categorization modes
-
-Configure via `AI_PROVIDER` in your `.env`:
-
-- **`openai`** — Categorization via OpenAI API. Requires `OPENAI_API_KEY`.
-- **`gemini`** — Categorization via Google Gemini API. Requires `GEMINI_API_KEY`.
-- **`local`** — 100% offline, no API keys needed. Uses a real ML pipeline that works from day 0:
-
-  1. **Merchant Memory** — Exact match against merchants you've seen before (SQLite)
-  2. **Fuzzy Match** — Approximate matching via `rapidfuzz` for name variations (e.g. "Starbucks Roma" → "Starbucks")
-  3. **ML Classifier** — TF-IDF + Logistic Regression bootstrapped with 300+ seed examples covering common merchants worldwide. Progressively personalises as you correct transactions — your corrections carry **10× the weight** of seed data, so the model quickly adapts to your spending patterns
-  4. **Fallback** — Marks as "Uncategorized" for manual correction (Spectra learns next time)
-
-### Google Sheets sync (optional)
-
-If enabled, Spectra can also push data to a Google Sheet:
-- **Dashboard** — Income vs Expenses, category breakdowns, recurring cash flow, budget status
-- **Budget** — Monthly limits with live status indicators
-- **Transactions YYYY** — Color-coded ledger for each year
-- **Trends** — YoY comparisons and multi-year charts
-
-### Pipeline / reliability
-
-- **Universal import** — Auto-detects delimiters, bank layouts, EU number formats (`1.234,56`), multi-line descriptions
-- **Multi-currency FX** — Historical ECB rates via [Frankfurter API](https://www.frankfurter.app/) (no API key)
-- **Recurring detection** — Pattern matching + historical spacing to flag subscriptions/salary
-- **Human-in-the-loop review** — Edit merchants/categories before import, run bulk fixes on selected rows, and decide whether Spectra should learn them for future uploads
-- **Rules + learning loop** — Deterministic contains/regex rules, recent feedback history, and retroactive re-application on historical transactions
-- **Actionable insights** — Burn-rate risk, subscription tracking, price changes, anomalies, and cycle-over-cycle change detection surfaced in the dashboard
-- **Idempotent** — Transaction hashes in SQLite prevent duplicate imports
-- **Automation-ready** — Can run on a schedule (for example via cron)
-
----
+1. Export a statement from your bank.
+2. Start Spectra locally.
+3. Open `http://localhost:8080`.
+4. On the first run, Spectra redirects you to **Settings** to complete the required setup.
+5. Upload a `CSV`, `PDF`, or `OFX` file.
+6. Review merchants and categories before importing.
+7. Use the dashboard to inspect spending, budgets, trends, and recurring payments.
 
 ## Quick Start
 
-Choose one startup mode:
-1. **Docker mode** (recommended for most users)
-2. **Native Python mode** (for local development)
+Spectra runs as four independent local services behind one web gateway. Docker Compose starts
+the full set together. The native launcher also starts all four processes and shuts them down
+together. Only the gateway has a host-published port; the internal APIs stay on the Compose
+network or loopback.
 
-### Startup Mode 1 — Docker (recommended)
+There are two ways to run Spectra:
+
+- `Docker`: best for most users
+- `Native Python`: better for development
+
+Spectra binds to `127.0.0.1` by default and uses local categorization. Docker Compose also binds
+to loopback by default. Set `SPECTRA_HOST=0.0.0.0` only when you intend to expose the service on
+your network; the web app has no authentication, so do not expose it to an untrusted network.
+
+### Option 1: Run with Docker
 
 #### Prerequisites
-1. Install Docker Desktop (macOS/Windows) or Docker Engine + Compose (Linux).
-2. Ensure Docker daemon is running.
 
-#### First startup (clean machine)
-1. Clone and enter the repo:
+- Docker Desktop on macOS/Windows, or Docker Engine with Compose on Linux
+- Docker daemon running
+
+#### Step 1: Clone the repository
 
 ```bash
 git clone https://github.com/francescogabrieli/Spectra.git
 cd Spectra
 ```
 
-2. Start Spectra with build:
+#### Step 2: Start the app
 
 macOS/Linux:
+
 ```bash
 ./spectra start --build
 ```
 
 Windows PowerShell:
+
 ```powershell
 .\spectra.ps1 start -Build
 ```
 
 Windows CMD:
+
 ```cmd
 spectra.cmd start -Build
 ```
 
-3. Open app: **[http://localhost:8080](http://localhost:8080)**
-4. First-time setup: if database is empty, go to **Settings** and set **Base Currency** before using upload/processing.
+#### Step 3: Open the app
 
-Custom host port examples:
-```bash
-./spectra start --port 3000 --build
-```
-```powershell
-.\spectra.ps1 start -Port 3000 -Build
-```
-```cmd
-spectra.cmd start -Port 3000 -Build
-```
+Open `http://localhost:8080`.
 
-#### Daily startup (after first build)
+#### Daily use
+
+After the first build, you can usually start it without rebuilding:
 
 macOS/Linux:
+
 ```bash
 ./spectra start
 ```
 
 Windows PowerShell:
+
 ```powershell
 .\spectra.ps1 start
 ```
 
 Windows CMD:
+
 ```cmd
 spectra.cmd start
 ```
 
-#### Stop / Logs / Status
+#### Stop, logs, and status
 
 macOS/Linux:
+
 ```bash
 ./spectra stop
 ./spectra logs
@@ -174,6 +140,7 @@ macOS/Linux:
 ```
 
 Windows PowerShell:
+
 ```powershell
 .\spectra.ps1 stop
 .\spectra.ps1 logs
@@ -181,125 +148,206 @@ Windows PowerShell:
 ```
 
 Windows CMD:
+
 ```cmd
 spectra.cmd stop
 spectra.cmd logs
 spectra.cmd status
 ```
 
-#### Docker data persistence
-Data stays on host folders:
-- `./data`
-- `./inbox`
-- `./processed`
+#### Change the port
 
-#### Docker troubleshooting
-- Error: `Cannot connect to the Docker daemon...`
-  - Start Docker Desktop and retry.
-  - Launchers already try to auto-start Docker Desktop when possible.
-- App not opening in browser:
-  - Open manually on the port you started, for example `http://localhost:8080` or `http://localhost:3000`
-- Need a different host port:
-  - Start with `./spectra start --port 3000`, `.\spectra.ps1 start -Port 3000`, or `spectra.cmd start -Port 3000`
-- Need to rebuild dependencies/image after code changes:
-  - Use `start --build`.
+macOS/Linux:
 
-### Startup Mode 2 — Native Python
+```bash
+./spectra start --port 3000 --build
+```
 
-#### 1) Install
+PowerShell:
+
+```powershell
+.\spectra.ps1 start -Port 3000 -Build
+```
+
+CMD:
+
+```cmd
+spectra.cmd start -Port 3000 -Build
+```
+
+Then open `http://localhost:3000`.
+
+### Option 2: Run with Native Python
+
+#### Prerequisites
+
+- Python `3.11+`
+- [`uv`](https://docs.astral.sh/uv/)
+
+#### Step 1: Clone the repository
 
 ```bash
 git clone https://github.com/francescogabrieli/Spectra.git
 cd Spectra
-uv sync
 ```
 
-#### 2) Configure `.env`
+#### Step 2: Install dependencies
+
+```bash
+uv sync --locked
+```
+
+#### Step 3: Create a `.env`
+
+Minimal local setup:
 
 ```env
-# Choose provider
 AI_PROVIDER=local
+```
+
+Optional provider setup:
+
+```env
 # AI_PROVIDER=openai
-# AI_PROVIDER=gemini
-
-# Optional cloud keys
 # OPENAI_API_KEY=...
-# GEMINI_API_KEY=...
 
-# Optional Google Sheets sync
+# AI_PROVIDER=gemini
+# GEMINI_API_KEY=...
+```
+
+Optional Google Sheets sync:
+
+```env
 # SPREADSHEET_ID=...
 # GOOGLE_SHEETS_CREDENTIALS_FILE=credentials.json
 ```
 
-#### 3) Run web app
+#### Step 4: Run the app
 
 ```bash
 uv run python -m spectra --serve
 ```
 
-Open: **[http://localhost:8080](http://localhost:8080)**
+Open `http://localhost:8080`.
 
-#### Native stop
-- Press `Ctrl+C` in the terminal running Spectra.
+## First Run Checklist
 
-#### Native note
-- First-time setup is the same: if DB is empty, set **Base Currency** in **Settings** before upload/processing.
+When Spectra starts for the first time:
 
----
+1. Save your **Base Currency** in **Settings**.
+2. Confirm the active categorization mode (`local`, `openai`, or `gemini`).
+3. Optionally configure Google Sheets sync.
+4. Continue to **Upload** and import your first statement.
+5. Review categories and merchants before saving.
 
-## CLI usage (advanced)
+Spectra blocks imports until the base currency has been saved once. Google Sheets remains optional.
+
+## Configuration
+
+### Categorization providers
+
+Set `AI_PROVIDER` in `.env`:
+
+- `local`: fully offline, no API key required
+- `openai`: requires `OPENAI_API_KEY`
+- `gemini`: requires `GEMINI_API_KEY`
+
+The local mode combines:
+
+- merchant memory stored in SQLite
+- fuzzy matching for similar merchant names
+- a local ML classifier trained from seed data and your corrections
+
+### Google Sheets sync
+
+Google Sheets is optional.
+
+To enable it:
+
+1. Create a Google Cloud project
+2. Enable Google Sheets API and Google Drive API
+3. Create a service account
+4. Download the JSON credentials file
+5. Share your target spreadsheet with the service account email
+6. Set `SPREADSHEET_ID`
+7. For native runs, set `GOOGLE_SHEETS_CREDENTIALS_FILE` or
+   `GOOGLE_SHEETS_CREDENTIALS_B64`. In Docker Compose, use `GOOGLE_SHEETS_CREDENTIALS_B64`;
+   credential files are excluded from the image build context.
+
+## CLI Usage
+
+The CLI uses the same importer review/enrichment and ledger commit APIs as the web UI. Keep
+Spectra running in another terminal before using import commands:
 
 ```bash
-# Process a folder of exports
-python -m spectra --inbox inbox/
+# Terminal 1: start gateway, importer, enrichment, and ledger together
+uv run spectra --serve
 
-# Preview categorization without writing outputs
-python -m spectra --inbox inbox/ --dry-run
+# Terminal 2: preview without changing the financial ledger
+uv run spectra --file export.csv --dry-run
 
-# Process a single file
-python -m spectra -f export.csv
+# Commit locally through the ledger (optional Sheets sync follows)
+uv run spectra --file export.csv
 
-# Custom port for the dashboard
-python -m spectra --serve --port 3000
+# Process a folder through the same services
+uv run python -m spectra --inbox inbox/
+uv run python -m spectra --inbox inbox/ --dry-run
 ```
 
----
+## Project Structure
 
-## Getting the keys (optional)
+The process entrypoints and API ownership are documented in
+[the service architecture](docs/architecture.md) and [the repository layout](docs/repository-layout.md).
 
-### Google Sheets API (Sheets sync)
+Runtime data is stored locally in folders such as:
 
-To let Spectra write to your Google Sheet, you need a Google Cloud **Service Account**.
+- `data/`
+- `inbox/`
+- `processed/`
 
-1. Go to Google Cloud Console
-2. Create a project and enable **Google Sheets API** and **Google Drive API**
-3. Create a **Service Account** and download the JSON key
-4. Save it as `credentials.json` in the project root
-5. Share your Google Sheet with the service account email (Editor)
-6. Put the Sheet ID into `SPREADSHEET_ID` in your `.env`
+By default the canonical ledger lives at `data/spectra.db`. Only the ledger process opens or
+migrates it. Import review staging and exchange-rate cache each use a separate store; neither is
+mounted into the ledger container. A legacy `data/prism.db` is migrated only when the ledger
+starts. If both names exist, the ledger uses `data/spectra.db` and leaves `prism.db` untouched.
 
-### OpenAI / Gemini API keys
+## Privacy
 
-* **OpenAI**: create a key and set `OPENAI_API_KEY`, then `AI_PROVIDER=openai`
-* **Gemini**: create a key and set `GEMINI_API_KEY`, then `AI_PROVIDER=gemini`
+- Spectra does not connect directly to your bank account
+- Import, normalization, storage, and review happen locally
+- In `local` mode, categorization is fully offline
+- In `openai` or `gemini` mode, transaction data needed for categorization is sent to the selected provider
 
----
+## Development
 
-## Privacy & Security
+Install the dev environment:
 
-* **No bank connections**: Spectra never logs into your bank — you export and upload files manually
-* **Local-first pipeline**: parsing, normalization, deduplication, and (with `local`) categorization run locally
-* **SQLite storage**: local database stored in `data/prism.db` by default — you can reset it anytime from the Settings page
-* **Cloud providers**: when using `openai`/`gemini`, Spectra sends a minimal payload (date + cleaned description + amount)
+```bash
+uv sync --locked
+```
 
----
+Run the app:
+
+```bash
+uv run python -m spectra --serve
+```
+
+Run tests:
+
+```bash
+uv run pytest
+```
+
+See also:
+
+- [CONTRIBUTING.md](CONTRIBUTING.md)
+- [docs/architecture.md](docs/architecture.md)
+- [docs/repository-layout.md](docs/repository-layout.md)
+- [docs/roadmap.md](docs/roadmap.md)
 
 ## License
 
-**GNU Affero General Public License v3.0 (AGPL-3.0)**
+Spectra is licensed under the GNU Affero General Public License v3.0.
 
-If you modify Spectra and run it as a network service, you must make the source code available.
+If you modify Spectra and run it as a network service, you must make the source code available under the terms of the license.
 
-### Commercial licensing
-
-If you need a closed-source or proprietary license, contact: [francesco.gabrieli.fg@gmail.com](mailto:francesco.gabrieli.fg@gmail.com)
+For commercial licensing, contact [francesco.gabrieli.fg@gmail.com](mailto:francesco.gabrieli.fg@gmail.com).

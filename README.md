@@ -69,6 +69,9 @@ Spectra binds to `127.0.0.1` by default and uses local categorization. Docker Co
 to loopback by default. Set `SPECTRA_HOST=0.0.0.0` only when you intend to expose the service on
 your network; the web app has no authentication, so do not expose it to an untrusted network.
 
+Spectra answers only to `localhost`, IP addresses, and the names listed in `SPECTRA_ALLOWED_HOSTS`.
+Set it when you use a domain name, for example `SPECTRA_ALLOWED_HOSTS=spectra.home.example`.
+
 ### Option 1: Run with Docker
 
 #### Prerequisites

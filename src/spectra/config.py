@@ -115,6 +115,9 @@ class Settings(BaseSettings):
     enrichment_url: str = "http://127.0.0.1:8083"
     import_db_path: Path = Field(default=_PROJECT_ROOT / "data" / "imports.sqlite")
     fx_db_path: Path = Field(default=_PROJECT_ROOT / "data" / "fx-rates.sqlite")
+    # Comma-separated host names, besides localhost and IP addresses, that
+    # browsers may use to reach Spectra (for example behind a reverse proxy).
+    allowed_hosts: str = Field(default="", validation_alias="SPECTRA_ALLOWED_HOSTS")
     internal_api_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
 
     # Uploads are intentionally bounded because statements can contain sensitive

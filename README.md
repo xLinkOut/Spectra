@@ -106,6 +106,18 @@ Windows CMD:
 spectra.cmd start -Build
 ```
 
+The containers run as an unprivileged user with a read-only filesystem. The macOS/Linux launcher creates the
+`data/` folders for you. If you call Docker Compose directly on Linux, create them first so Docker
+does not create them as root:
+
+```bash
+mkdir -p data/import-staging data/enrichment-cache
+docker compose up -d --build
+```
+
+The default user and group are `1000`; set `SPECTRA_UID` and `SPECTRA_GID` if yours differ. If
+`data/` was created by an older version, run `sudo chown -R "$(id -u):$(id -g)" data` once.
+
 #### Step 3: Open the app
 
 Open `http://localhost:8080`.

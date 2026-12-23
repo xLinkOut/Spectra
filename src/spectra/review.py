@@ -22,9 +22,18 @@ _TRANSFER_TEXT_RE = re.compile(
     r"(?i)\b("
     r"bonifico|bank transfer|wire transfer|incoming transfer|transfer received|"
     r"transferencia|virement|giroconto|sepa transfer|disposizione di pagamento|"
-    r"internal transfer|trasferimento"
+    r"internal transfer|trasferimento|ricarica|top[- ]?up|"
+    r"addebito carta|saldo carta|estratto conto"
     r")\b"
 )
+# The monthly bank debit that pays off a credit card. The purchases are already
+# in the card's own statement.
+_CARD_SETTLEMENT_RE = re.compile(
+    r"(?i)\b(?:addebito|saldo|pagamento|utilizzo|estratto\s+conto)\b.*\bcart[ae]\s+(?:di\s+)?credito\b|"
+    r"\bestratto\s+conto\s+carta\b|\bcredit\s+card\s+(?:payment|settlement)\b"
+)
+# Money normally reaches these accounts from another account of the same person.
+_TOPPED_UP_ACCOUNT_TYPES = {"credit_card", "prepaid", "digital"}
 _AMBIGUOUS_PREFIX_RE = re.compile(
     r"(?i)\b("
     r"pos|card payment|direct debit|ach|purchase|contactless|pagamento|"
@@ -143,8 +152,14 @@ def match_internal_transfers(
     transactions: list[Any],
     *,
     existing_candidates: list[dict[str, Any]] | None = None,
+    account_types: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Annotate likely internal transfers and return existing-row updates."""
+    """Annotate likely internal transfers and return existing-row updates.
+
+    A transfer always joins two different accounts. A row the user already
+    marked as a transfer to this account is linked without asking again.
+    """
+    account_types = account_types or {}
     existing_candidates = existing_candidates or []
     if not transactions:
         return []
@@ -155,12 +170,25 @@ def match_internal_transfers(
         ("existing", candidate) for candidate in existing_candidates
     ]
 
-    def score_pair(left: Any, right: Any) -> tuple[int, int]:
+    def is_likely(tx: Any) -> bool:
+        return is_transfer_like(tx) or (
+            float(_tx_get(tx, "amount", 0) or 0) > 0
+            and account_types.get(str(_tx_get(tx, "account_id", "") or "")) in _TOPPED_UP_ACCOUNT_TYPES
+        )
+
+    def expects(candidate: Any, tx: Any) -> bool:
+        counterpart = str(_tx_get(candidate, "transfer_account_id", "") or "")
+        return (
+            _tx_get(candidate, "transfer_status") == TRANSFER_STATUS_CONFIRMED
+            and bool(counterpart) and counterpart == str(_tx_get(tx, "account_id", "") or "")
+        )
+
+    def score_pair(left: Any, right: Any) -> tuple[int, int, int]:
         left_date = datetime.strptime(str(_tx_get(left, "date")), "%Y-%m-%d").date()
         right_date = datetime.strptime(str(_tx_get(right, "date")), "%Y-%m-%d").date()
         day_gap = abs((left_date - right_date).days)
         both_transfer = 0 if is_transfer_like(left) and is_transfer_like(right) else 1
-        return day_gap, both_transfer
+        return 0 if expects(right, left) else 1, day_gap, both_transfer
 
     for tx in sorted(transactions, key=lambda item: (str(_tx_get(item, "date", "")), str(_tx_get(item, "id", "")))):
         tx_id = str(_tx_get(tx, "id", "") or "")
@@ -176,10 +204,18 @@ def match_internal_transfers(
         if amount == 0:
             continue
 
-        matches: list[tuple[tuple[int, int], str, Any]] = []
+        matches: list[tuple[tuple[int, int, int], str, Any]] = []
         for origin, candidate in pool:
             candidate_id = str(_tx_get(candidate, "id", "") or _tx_get(candidate, "tx_id", "") or "")
             if not candidate_id or candidate_id == tx_id or candidate_id in used_ids:
+                continue
+            tx_account = str(_tx_get(tx, "account_id", "") or "")
+            if tx_account and tx_account == str(_tx_get(candidate, "account_id", "") or ""):
+                continue
+            linked = expects(candidate, tx)
+            if not linked and str(_tx_get(candidate, "transfer_status", "")) in {
+                TRANSFER_STATUS_CONFIRMED, TRANSFER_STATUS_DISMISSED,
+            }:
                 continue
             tx_currency = str(_tx_get(tx, "currency", "") or "").upper()
             candidate_currency = str(_tx_get(candidate, "currency", "") or "").upper()
@@ -196,12 +232,21 @@ def match_internal_transfers(
             candidate_date = datetime.strptime(str(_tx_get(candidate, "date")), "%Y-%m-%d").date()
             if abs((tx_date - candidate_date).days) > 3:
                 continue
-            if not (is_transfer_like(tx) or is_transfer_like(candidate)):
+            if not (linked or is_likely(tx) or is_likely(candidate)):
                 continue
 
             matches.append((score_pair(tx, candidate), origin, candidate))
 
         if not matches:
+            cards = [key for key, kind in account_types.items() if kind == "credit_card"]
+            own_type = account_types.get(str(_tx_get(tx, "account_id", "") or ""))
+            text = str(_tx_get(tx, "original_description", "") or _tx_get(tx, "clean_name", "") or "")
+            if amount < 0 and cards and own_type not in {None, "credit_card"} and _CARD_SETTLEMENT_RE.search(text):
+                _tx_set(tx, "transfer_group_id", build_transfer_group_id(tx_id))
+                _tx_set(tx, "transfer_status", TRANSFER_STATUS_SUGGESTED)
+                _tx_set(tx, "transfer_account_id", cards[0] if len(cards) == 1 else "")
+                _tx_set(tx, "needs_review", True)
+                _tx_set(tx, "review_reason", REVIEW_REASON_TRANSFER_CANDIDATE)
             continue
 
         matches.sort(key=lambda item: item[0])
@@ -209,7 +254,21 @@ def match_internal_transfers(
         partner_id = str(_tx_get(partner, "id", "") or _tx_get(partner, "tx_id", "") or "")
         group_id = build_transfer_group_id(tx_id, partner_id)
 
+        if expects(partner, tx):
+            _tx_set(tx, "category", "Transfer In" if amount > 0 else "Transfer")
+            _tx_set(tx, "transfer_group_id", group_id)
+            _tx_set(tx, "transfer_status", TRANSFER_STATUS_CONFIRMED)
+            _tx_set(tx, "excluded_from_spend", True)
+            _tx_set(tx, "needs_review", False)
+            _tx_set(tx, "review_reason", "")
+            used_ids.update({tx_id, partner_id})
+            external_updates.append({
+                "tx_id": partner_id, "transfer_group_id": group_id, "transfer_account_id": "",
+            })
+            continue
+
         for item in (tx, partner):
+            _tx_set(item, "transfer_account_id", "")
             _tx_set(item, "transfer_group_id", group_id)
             _tx_set(item, "transfer_status", TRANSFER_STATUS_SUGGESTED)
             _tx_set(item, "excluded_from_spend", False)
@@ -224,6 +283,7 @@ def match_internal_transfers(
                 {
                     "tx_id": partner_id,
                     "transfer_group_id": group_id,
+                    "transfer_account_id": "",
                     "transfer_status": TRANSFER_STATUS_SUGGESTED,
                     "excluded_from_spend": False,
                     "needs_review": True,

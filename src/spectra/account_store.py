@@ -145,6 +145,9 @@ class AccountStore:
             return {"error": "This account has transactions. Archive it, or move them to another account first."}
         with self._conn:
             self._conn.execute("DELETE FROM accounts WHERE account_id = ?", (account_id,))
+            self._conn.execute(
+                "UPDATE tx_history SET transfer_account_id = '' WHERE transfer_account_id = ?", (account_id,),
+            )
             self._conn.execute("DELETE FROM account_aliases WHERE account_id = ?", (account_id,))
             self._conn.execute("DELETE FROM account_import_formats WHERE account_id = ?", (account_id,))
         return {"ok": True}
@@ -170,6 +173,10 @@ class AccountStore:
                 (target_id, target["name"], source_id),
             ).rowcount
             if source_id:
+                self._conn.execute(
+                    "UPDATE tx_history SET transfer_account_id = ? WHERE transfer_account_id = ?",
+                    (target_id, source_id),
+                )
                 # Later statements must still recognize rows saved under the old account.
                 self._conn.execute(
                     "UPDATE account_aliases SET account_id = ? WHERE account_id = ?", (target_id, source_id),
@@ -273,7 +280,7 @@ class AccountStore:
             self._conn.execute("DELETE FROM import_commits WHERE idempotency_key = ?", (batch,))
             # The other half of a transfer is an ordinary movement again.
             self._conn.executemany(
-                """UPDATE tx_history SET transfer_group_id = '', transfer_status = 'none',
+                """UPDATE tx_history SET transfer_group_id = '', transfer_account_id = '', transfer_status = 'none',
                        excluded_from_spend = 0, needs_review = 1,
                        review_reason = 'low_confidence_category'
                    WHERE transfer_group_id = ?""",

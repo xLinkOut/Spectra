@@ -323,6 +323,10 @@ For folder imports, use one subfolder per account, named after it: `inbox/credit
 Folders that match no account are left untouched. An import saved under the wrong account can be
 undone from **Upload → Recent imports**.
 
+Money moved between your own accounts is not spending. Spectra suggests matching pairs in **Review**,
+including card top-ups and the monthly credit card debit. When only one side is imported, set it
+yourself in the **Transfer** column of **Transactions**; the other side is linked if it arrives later.
+
 ## Project Structure
 
 The process entrypoints and API ownership are documented in

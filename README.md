@@ -332,7 +332,11 @@ In `CSV` and `XLSX` files Spectra looks for the first row with a date, a descrip
 (or separate credit and debit) column, so title lines above the table are skipped. Columns are found
 by name, in Italian and English, whatever their order: for example `Data operazione`, `Causale`,
 `Importo`, or `Dare` and `Avere`. When two columns fit the same field, the first one is used; balance
-columns are never read as amounts. The names are listed at the top of `src/spectra/csv_parser.py`.
+columns are never read as amounts. A header equal to a name wins over one
+that only contains it. If a required column is missing, the page lists the ones in the file.
+
+The names are stored in the database. Add or remove them in **Settings → Import**, where you
+can also restore the original ones (`src/spectra/defaults/column_labels.json`).
 
 In a workbook, Spectra reads the first visible sheet with those columns, plus any other sheet with the
 same columns. The older `.xls` format is not supported: save the file as `.xlsx` or `CSV` first.

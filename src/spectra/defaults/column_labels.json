@@ -1,0 +1,149 @@
+{
+  "date": [
+    "data",
+    "date",
+    "data operazione",
+    "data contabile",
+    "data valuta",
+    "booking date",
+    "transaction date",
+    "data movimento",
+    "data addebito",
+    "data accredito",
+    "data esecuzione",
+    "datum"
+  ],
+  "description": [
+    "descrizione",
+    "description",
+    "causale",
+    "operazione",
+    "details",
+    "merchant",
+    "commerciante",
+    "motivo",
+    "remittance",
+    "transaction description",
+    "narrative",
+    "wording",
+    "reference",
+    "note",
+    "notes",
+    "memo",
+    "causale pagamento",
+    "descrizione operazione"
+  ],
+  "detail": [
+    "dettagli",
+    "description details",
+    "transaction details",
+    "detail",
+    "additional info"
+  ],
+  "counterpart": [
+    "counterparty",
+    "counterpart",
+    "counterparty name",
+    "recipient",
+    "recipient name",
+    "payee",
+    "payee name",
+    "beneficiary",
+    "beneficiary name",
+    "beneficiario",
+    "nome beneficiario",
+    "destinatario",
+    "nome destinatario",
+    "ordinante",
+    "mittente",
+    "ragione sociale",
+    "intestatario",
+    "nome controparte"
+  ],
+  "category": [
+    "category",
+    "categoria"
+  ],
+  "amount": [
+    "importo",
+    "amount",
+    "valore",
+    "value",
+    "ammontare",
+    "importo eur",
+    "amount eur",
+    "totale",
+    "dare/avere",
+    "accredito/addebito",
+    "entrate/uscite",
+    "net amount"
+  ],
+  "credit": [
+    "accredito",
+    "accrediti",
+    "credit",
+    "entrate",
+    "income",
+    "in",
+    "avere",
+    "entrata",
+    "versamento"
+  ],
+  "debit": [
+    "addebito",
+    "addebiti",
+    "debit",
+    "uscite",
+    "expense",
+    "out",
+    "dare",
+    "uscita",
+    "prelievo",
+    "pagamento"
+  ],
+  "currency": [
+    "valuta",
+    "currency",
+    "divisa",
+    "moneta"
+  ],
+  "account": [
+    "account",
+    "account name",
+    "account id",
+    "account number",
+    "source account",
+    "conto",
+    "conto corrente",
+    "nome conto",
+    "numero conto",
+    "iban"
+  ],
+  "balance": [
+    "saldo",
+    "balance"
+  ],
+  "fee": [
+    "fee"
+  ],
+  "state": [
+    "state",
+    "status",
+    "stato"
+  ],
+  "skipped_state": [
+    "pending",
+    "reverted",
+    "declined",
+    "failed",
+    "cancelled",
+    "canceled",
+    "in attesa",
+    "stornato",
+    "stornata",
+    "annullato",
+    "annullata",
+    "rifiutato",
+    "rifiutata"
+  ]
+}

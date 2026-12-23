@@ -2037,6 +2037,39 @@ def api_update_preferences(body: dict[str, Any]):
     }
 
 
+@app.get("/api/settings/column-labels")
+def api_get_column_labels():
+    """Return the column names recognized in statements, by field."""
+    with _get_db() as db:
+        return {"labels": db.list_column_labels()}
+
+
+def _change_column_labels(change: str, body: dict[str, Any]):
+    with _get_db() as db:
+        try:
+            labels = getattr(db, change)(str(body.get("field") or ""), str(body.get("label") or ""))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"ok": True, "labels": labels}
+
+
+@app.post("/api/settings/column-labels")
+def api_add_column_label(body: dict[str, Any]):
+    return _change_column_labels("add_column_label", body)
+
+
+@app.delete("/api/settings/column-labels")
+def api_delete_column_label(body: dict[str, Any]):
+    return _change_column_labels("delete_column_label", body)
+
+
+@app.post("/api/settings/column-labels/reset")
+def api_reset_column_labels():
+    """Replace every column name with the ones shipped with Spectra."""
+    with _get_db() as db:
+        return {"ok": True, "labels": db.reset_column_labels()}
+
+
 @app.get("/api/settings/rules")
 def api_get_category_rules():
     """Return user-defined categorization rules."""

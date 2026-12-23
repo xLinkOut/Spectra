@@ -445,8 +445,8 @@ def test_unknown_currency_history_stays_visible_and_is_not_relabeled(
 
     trends_page = client.get("/trends").text
     assert "These records remain in Transactions and exports" in trends_page
-    assert "excluded from ${currency} trends" in trends_page
-    assert "currency unknown" in client.get("/review").text
+    assert "are excluded from ${currency} totals" in trends_page
+    assert "unknown currency" in client.get("/review").text
     assert "unknown currency`" in client.get("/transactions").text
 
 
@@ -1274,6 +1274,6 @@ def test_upload_confirmation_template_keeps_failed_review_retryable(
     assert "errorNotice.textContent = message" in catch_path
     assert "errorNotice.style.display = ''" in catch_path
     assert "btn.disabled = false" in catch_path
-    assert "btn.textContent = 'Confirm & Save'" in catch_path
+    assert r'btn.textContent = "Confirm \u0026 Save"' in catch_path
     assert "previewJobId = null" not in confirmation
     assert "previewData = []" not in confirmation

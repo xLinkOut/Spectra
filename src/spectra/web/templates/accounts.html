@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Accounts — Spectra{% endblock %}
+{% block title %}{{ _("Accounts") }} — Spectra{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Accounts</h1>
-        <p class="page-subtitle">One entry per bank account or card you export. Each statement you import belongs to one of these.</p>
+        <h1 class="page-title">{{ _("Accounts") }}</h1>
+        <p class="page-subtitle">{{ _("One entry per bank account or card you export. Each statement you import belongs to one of these.") }}</p>
     </div>
     <div class="page-header-actions">
-        <button class="btn btn-primary btn-sm" type="button" onclick="openAccountForm()">New account</button>
+        <button class="btn btn-primary btn-sm" type="button" onclick="openAccountForm()">{{ _("New account") }}</button>
     </div>
 </div>
 
@@ -16,36 +16,36 @@
 
 <div class="inline-banner" id="unassignedBanner" style="display:none;">
     <strong id="unassignedText"></strong>
-    <label class="sr-only" for="unassignedTarget">Assign to</label>
+    <label class="sr-only" for="unassignedTarget">{{ _("Assign to") }}</label>
     <select class="settings-select" id="unassignedTarget"></select>
-    <button class="btn btn-secondary btn-sm" type="button" onclick="assignUnassigned()">Assign</button>
+    <button class="btn btn-secondary btn-sm" type="button" onclick="assignUnassigned()">{{ _("Assign") }}</button>
 </div>
 
 <form class="settings-group account-panel" id="accountForm" style="display:none;">
-    <h2 class="account-panel-title" id="accountFormTitle">New account</h2>
+    <h2 class="account-panel-title" id="accountFormTitle">{{ _("New account") }}</h2>
     <div class="account-form-grid">
-        <label>Name <input class="settings-input" name="name" required maxlength="60" autocomplete="off"></label>
-        <label>Type <select class="settings-select" name="account_type"></select></label>
-        <label>Currency <input class="settings-input" name="currency" required maxlength="3" pattern="[A-Za-z]{3}"></label>
-        <label>Last 4 digits <input class="settings-input" name="last_digits" maxlength="4" pattern="\d{0,4}" inputmode="numeric" placeholder="Optional"></label>
-        <label>Balance before the first imported transaction <input class="settings-input" name="opening_balance" type="number" step="any"></label>
-        <label>Balance shown by the bank <input class="settings-input" name="bank_balance" type="number" step="any" placeholder="Optional"></label>
-        <label>On date <input class="settings-input" name="bank_balance_date" type="date"></label>
-        <label class="mini-checkbox"><input type="checkbox" name="is_joint"> <span>Joint account</span></label>
+        <label>{{ _("Name") }} <input class="settings-input" name="name" required maxlength="60" autocomplete="off"></label>
+        <label>{{ _("Type") }} <select class="settings-select" name="account_type"></select></label>
+        <label>{{ _("Currency") }} <input class="settings-input" name="currency" required maxlength="3" pattern="[A-Za-z]{3}"></label>
+        <label>{{ _("Last 4 digits") }} <input class="settings-input" name="last_digits" maxlength="4" pattern="\d{0,4}" inputmode="numeric" placeholder="{{ _("Optional") }}"></label>
+        <label>{{ _("Balance before the first imported transaction") }} <input class="settings-input" name="opening_balance" type="number" step="any"></label>
+        <label>{{ _("Balance shown by the bank") }} <input class="settings-input" name="bank_balance" type="number" step="any" placeholder="{{ _("Optional") }}"></label>
+        <label>{{ _("On date") }} <input class="settings-input" name="bank_balance_date" type="date"></label>
+        <label class="mini-checkbox"><input type="checkbox" name="is_joint"> <span>{{ _("Joint account") }}</span></label>
     </div>
     <div class="page-header-actions">
-        <button class="btn btn-secondary" type="button" onclick="closeAccountForm()">Cancel</button>
-        <button class="btn btn-primary" type="submit">Save</button>
+        <button class="btn btn-secondary" type="button" onclick="closeAccountForm()">{{ _("Cancel") }}</button>
+        <button class="btn btn-primary" type="submit">{{ _("Save") }}</button>
     </div>
 </form>
 
 <div class="table-container">
     <table>
         <thead><tr>
-            <th>Account</th><th>Type</th><th>Latest transaction</th><th style="text-align:right">Balance</th>
-            <th style="text-align:right">Transactions</th><th style="text-align:right">Actions</th>
+            <th>{{ _("Account") }}</th><th>{{ _("Type") }}</th><th>{{ _("Latest transaction") }}</th><th style="text-align:right">{{ _("Balance") }}</th>
+            <th style="text-align:right">{{ _("Transactions") }}</th><th style="text-align:right">{{ _("Actions") }}</th>
         </tr></thead>
-        <tbody id="accountRows"><tr><td colspan="6">Loading…</td></tr></tbody>
+        <tbody id="accountRows"><tr><td colspan="6">{{ _("Loading…") }}</td></tr></tbody>
     </table>
 </div>
 
@@ -66,7 +66,7 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            showToast(data.error || `Server error ${res.status}`, 'error');
+            showToast(data.error || {{ _js("Server error {code}", code="res.status") }}, 'error');
             return null;
         }
         return data;
@@ -97,21 +97,21 @@
         const status = member => {
             const missing = Number(member.expected) - Number(current.members[member.id]);
             if (!Number(member.expected)) return '';
-            if (missing > 0) return `${money(missing)} missing`;
-            return missing < 0 ? `${money(-missing)} more than expected` : 'Complete';
+            if (missing > 0) return `{{ _("{amount} missing", amount="${money(missing)}") }}`;
+            return missing < 0 ? `{{ _("{amount} more than expected", amount="${money(-missing)}") }}` : {{ _js("Complete") }};
         };
         const people = data.members.map(member => `<tr>
-            <td>${escapeHtml(member.name)}<div class="table-cell-muted">Matches: ${escapeHtml(member.match_text || member.name)}</div></td>
+            <td>${escapeHtml(member.name)}<div class="table-cell-muted">{{ _("Matches: {text}", text="${escapeHtml(member.match_text || member.name)}") }}</div></td>
             <td style="text-align:right">${money(current.members[member.id])}</td>
             <td style="text-align:right"><input class="settings-input joint-expected" type="number" min="0" step="any" value="${escapeHtml(Number(member.expected))}"
-                aria-label="Expected from ${escapeHtml(member.name)} each cycle" onchange="saveMember(${id}, ${Number(member.id)}, { expected: this.value })"></td>
+                aria-label="{{ _("Expected from {name} each cycle", name="${escapeHtml(member.name)}") }}" onchange="saveMember(${id}, ${Number(member.id)}, { expected: this.value })"></td>
             <td>${status(member)}</td>
             <td style="text-align:right">${money(data.totals.members[member.id])}</td>
             <td><div class="account-actions">
-                <button class="btn btn-secondary btn-sm" type="button" onclick="editMatch(${id}, ${Number(member.id)}, ${jsArg(member.match_text || member.name)})">Matching text</button>
-                <button class="btn btn-secondary btn-sm" type="button" onclick="deleteMember(${id}, ${Number(member.id)})">Remove</button>
+                <button class="btn btn-secondary btn-sm" type="button" onclick="editMatch(${id}, ${Number(member.id)}, ${jsArg(member.match_text || member.name)})">{{ _("Matching text") }}</button>
+                <button class="btn btn-secondary btn-sm" type="button" onclick="deleteMember(${id}, ${Number(member.id)})">{{ _("Remove") }}</button>
             </div></td>
-        </tr>`).join('') || '<tr><td colspan="6">Add the people who pay into this account.</td></tr>';
+        </tr>`).join('') || '<tr><td colspan="6">{{ _("Add the people who pay into this account.") }}</td></tr>';
         const history = data.periods.map(period => `<tr>
             <td>${escapeHtml(period.label)}</td>
             ${data.members.map(member => `<td style="text-align:right">${money(period.members[member.id])}</td>`).join('')}
@@ -121,22 +121,22 @@
             <td>${escapeHtml(payment.date)}</td>
             <td>${escapeHtml(payment.merchant)}<div class="table-cell-muted">${escapeHtml(payment.original_description)}</div></td>
             <td style="text-align:right">${money(payment.amount)}</td>
-            <td><select class="settings-select" aria-label="Paid by" onchange="setContributor(${jsArg(payment.id)}, this.value)">
-                <option value="0" ${payment.contributor_id ? '' : 'selected'}>Nobody / other</option>
+            <td><select class="settings-select" aria-label="{{ _("Paid by") }}" onchange="setContributor(${jsArg(payment.id)}, this.value)">
+                <option value="0" ${payment.contributor_id ? '' : 'selected'}>{{ _("Nobody / other") }}</option>
                 ${data.members.map(member => `<option value="${Number(member.id)}" ${member.id === payment.contributor_id ? 'selected' : ''}>${escapeHtml(member.name)}</option>`).join('')}
-                ${payment.assigned ? '<option value="auto">Match by name again</option>' : ''}
+                ${payment.assigned ? '<option value="auto">{{ _("Match by name again") }}</option>' : ''}
             </select></td>
         </tr>`).join('');
         return `<section class="table-container joint-account">
-            <div class="table-toolbar"><h2 class="account-panel-title">${escapeHtml(account.name)}: who paid in</h2></div>
-            <table><thead><tr><th>Person</th><th style="text-align:right">This cycle</th><th style="text-align:right">Expected per cycle</th><th>Status</th><th style="text-align:right">All time</th><th></th></tr></thead><tbody>${people}</tbody></table>
+            <div class="table-toolbar"><h2 class="account-panel-title">{{ _("{account}: who paid in", account="${escapeHtml(account.name)}") }}</h2></div>
+            <table><thead><tr><th>{{ _("Person") }}</th><th style="text-align:right">{{ _("This cycle") }}</th><th style="text-align:right">{{ _("Expected per cycle") }}</th><th>{{ _("Status") }}</th><th style="text-align:right">{{ _("All time") }}</th><th></th></tr></thead><tbody>${people}</tbody></table>
             <form class="table-toolbar" onsubmit="addMember(event, ${id})">
-                <input class="settings-input" name="name" required maxlength="60" placeholder="Name as it appears in the bank transfer" aria-label="Person name">
-                <input class="settings-input" name="expected" type="number" min="0" step="any" placeholder="Expected per cycle" aria-label="Expected per cycle">
-                <button class="btn btn-secondary btn-sm" type="submit">Add person</button>
+                <input class="settings-input" name="name" required maxlength="60" placeholder="{{ _("Name as it appears in the bank transfer") }}" aria-label="{{ _("Person name") }}">
+                <input class="settings-input" name="expected" type="number" min="0" step="any" placeholder="{{ _("Expected per cycle") }}" aria-label="{{ _("Expected per cycle") }}">
+                <button class="btn btn-secondary btn-sm" type="submit">{{ _("Add person") }}</button>
             </form>
-            <table><thead><tr><th>Cycle</th>${data.members.map(member => `<th style="text-align:right">${escapeHtml(member.name)}</th>`).join('')}<th style="text-align:right">Other income</th><th style="text-align:right">Spent</th></tr></thead><tbody>${history}</tbody></table>
-            ${payments ? `<details><summary>Money received (latest ${data.payments.length})</summary><table><thead><tr><th>Date</th><th>From</th><th style="text-align:right">Amount</th><th>Paid by</th></tr></thead><tbody>${payments}</tbody></table></details>` : ''}
+            <table><thead><tr><th>{{ _("Cycle") }}</th>${data.members.map(member => `<th style="text-align:right">${escapeHtml(member.name)}</th>`).join('')}<th style="text-align:right">{{ _("Other income") }}</th><th style="text-align:right">{{ _("Spent") }}</th></tr></thead><tbody>${history}</tbody></table>
+            ${payments ? `<details><summary>{{ _("Money received (latest {n})", n="${data.payments.length}") }}</summary><table><thead><tr><th>{{ _("Date") }}</th><th>{{ _("From") }}</th><th style="text-align:right">{{ _("Amount") }}</th><th>{{ _("Paid by") }}</th></tr></thead><tbody>${payments}</tbody></table></details>` : ''}
         </section>`;
     }
 
@@ -146,7 +146,7 @@
     }
 
     function editMatch(accountId, memberId, current) {
-        const text = prompt('Words to look for in the bank transfer. Separate alternatives with commas.', current);
+        const text = prompt({{ _js("Words to look for in the bank transfer. Separate alternatives with commas.") }}, current);
         if (text !== null) saveMember(accountId, memberId, { match_text: text });
     }
 
@@ -158,7 +158,7 @@
     }
 
     async function deleteMember(accountId, memberId) {
-        if (!confirm('Remove this person? Their payments stay, without a name.')) return;
+        if (!confirm({{ _js("Remove this person? Their payments stay, without a name.") }})) return;
         if (await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}/members/${memberId}`, 'DELETE')) renderJointAccounts();
     }
 
@@ -173,12 +173,12 @@
     function renderAccounts() {
         const active = accountData.accounts.filter(item => !item.is_archived);
         document.getElementById('accountTotals').innerHTML = Object.entries(accountData.totals).map(([code, total]) => `
-            <div class="card"><div class="card-label">Total in ${escapeHtml(code)}</div>
+            <div class="card"><div class="card-label">{{ _("Total in {currency}", currency="${escapeHtml(code)}") }}</div>
             <div class="card-value">${escapeHtml(formatCurrency(Number(total), code))}</div></div>`).join('');
         document.getElementById('unassignedBanner').style.display =
             accountData.unassigned_count && active.length ? '' : 'none';
         document.getElementById('unassignedText').textContent =
-            `${accountData.unassigned_count} transaction(s) have no account.`;
+            {{ _js("{n} transaction(s) have no account.", n="accountData.unassigned_count") }};
         document.getElementById('unassignedTarget').innerHTML = active
             .map(item => `<option value="${escapeHtml(item.account_id)}">${escapeHtml(item.name)}</option>`).join('');
 
@@ -186,34 +186,34 @@
             const id = jsArg(item.account_id);
             const others = active.filter(other => other.account_id !== item.account_id && other.currency === item.currency);
             const move = item.transaction_count && others.length
-                ? `<select class="settings-select" aria-label="Move transactions of ${escapeHtml(item.name)}" onchange="moveTransactions(${id}, this)">
-                       <option value="">Move all to…</option>
+                ? `<select class="settings-select" aria-label="{{ _("Move transactions of {account}", account="${escapeHtml(item.name)}") }}" onchange="moveTransactions(${id}, this)">
+                       <option value="">{{ _("Move all to…") }}</option>
                        ${others.map(other => `<option value="${escapeHtml(other.account_id)}">${escapeHtml(other.name)}</option>`).join('')}
                    </select>` : '';
             const remove = item.transaction_count
-                ? `<button class="btn btn-secondary btn-sm" type="button" onclick="setArchived(${id}, ${!item.is_archived})">${item.is_archived ? 'Restore' : 'Archive'}</button>`
-                : `<button class="btn btn-secondary btn-sm" type="button" onclick="deleteAccount(${id})">Delete</button>`;
+                ? `<button class="btn btn-secondary btn-sm" type="button" onclick="setArchived(${id}, ${!item.is_archived})">${item.is_archived ? {{ _js("Restore") }} : {{ _js("Archive") }}}</button>`
+                : `<button class="btn btn-secondary btn-sm" type="button" onclick="deleteAccount(${id})">{{ _("Delete") }}</button>`;
             return `<tr>
                 <td>
                     <a href="/transactions?account_id=${encodeURIComponent(item.account_id)}">${escapeHtml(item.name)}</a>
                     <div class="tx-meta-row">
                         <span class="settings-badge tx-meta-badge">${escapeHtml(item.currency)}</span>
                         ${item.last_digits ? `<span class="settings-badge tx-meta-badge">•••• ${escapeHtml(item.last_digits)}</span>` : ''}
-                        ${item.is_joint ? '<span class="settings-badge tx-meta-badge">Joint</span>' : ''}
-                        ${item.is_archived ? '<span class="settings-badge warning tx-meta-badge">Archived</span>' : ''}
+                        ${item.is_joint ? '<span class="settings-badge tx-meta-badge">{{ _("Joint") }}</span>' : ''}
+                        ${item.is_archived ? '<span class="settings-badge warning tx-meta-badge">{{ _("Archived") }}</span>' : ''}
                     </div>
                 </td>
                 <td>${escapeHtml(item.account_type_label)}</td>
                 <td>${escapeHtml(item.last_date || '—')}
-                    ${item.last_updated_on > (item.last_date || '') ? `<div class="table-cell-muted">Checked on ${escapeHtml(item.last_updated_on)}</div>` : ''}</td>
+                    ${item.last_updated_on > (item.last_date || '') ? `<div class="table-cell-muted">{{ _("Checked on {date}", date="${escapeHtml(item.last_updated_on)}") }}</div>` : ''}</td>
                 <td style="text-align:right">${balanceHtml(item)}</td>
                 <td style="text-align:right">${item.transaction_count}</td>
                 <td><div class="account-actions">
-                    <button class="btn btn-secondary btn-sm" type="button" onclick="openAccountForm(${id})">Edit</button>
+                    <button class="btn btn-secondary btn-sm" type="button" onclick="openAccountForm(${id})">{{ _("Edit") }}</button>
                     ${move}${remove}
                 </div></td>
             </tr>`;
-        }).join('') || '<tr><td colspan="6">No accounts yet. Create one for each bank account or card you export.</td></tr>';
+        }).join('') || '<tr><td colspan="6">{{ _("No accounts yet. Create one for each bank account or card you export.") }}</td></tr>';
     }
 
     function balanceHtml(item) {
@@ -222,18 +222,18 @@
         if (item.bank_difference !== null) {
             const day = escapeHtml(item.balance_as_of);
             notes.push(Number(item.bank_difference) === 0
-                ? `Matches the bank on ${day}`
-                : `Bank: ${money(item.balance_decimal)} on ${day}, difference ${money(item.bank_difference)}
-                   <button class="btn btn-secondary btn-sm" type="button" onclick="alignBalance(${jsArg(item.account_id)})">Adjust opening balance</button>`);
+                ? `{{ _("Matches the bank on {date}", date="${day}") }}`
+                : `{{ _("Bank: {amount} on {date}, difference {difference}", amount="${money(item.balance_decimal)}", date="${day}", difference="${money(item.bank_difference)}") }}
+                   <button class="btn btn-secondary btn-sm" type="button" onclick="alignBalance(${jsArg(item.account_id)})">{{ _("Adjust opening balance") }}</button>`);
         }
-        if (item.other_currency_count) notes.push(`${item.other_currency_count} transaction(s) in another currency not counted`);
+        if (item.other_currency_count) notes.push(`{{ _("{n} transaction(s) in another currency not counted", n="${item.other_currency_count}") }}`);
         return `<strong>${money(item.computed_balance)}</strong>${notes.map(note => `<div class="table-cell-muted">${note}</div>`).join('')}`;
     }
 
     async function alignBalance(accountId) {
-        if (!confirm('Change the opening balance so the total matches the bank? First check that no statement is missing.')) return;
+        if (!confirm({{ _js("Change the opening balance so the total matches the bank? First check that no statement is missing.") }})) return;
         if (await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}/align-balance`, 'POST')) {
-            showToast('Opening balance adjusted');
+            showToast({{ _js("Opening balance adjusted") }});
             loadAccounts();
         }
     }
@@ -242,7 +242,7 @@
         editingId = accountId;
         const item = accountData.accounts.find(account => account.account_id === accountId);
         const fields = accountForm.elements;
-        document.getElementById('accountFormTitle').textContent = item ? "Edit " + item.name : "New account";
+        document.getElementById('accountFormTitle').textContent = item ? {{ _js("Edit {account}", account="item.name") }} : {{ _js("New account") }};
         fields.name.value = item?.name || '';
         fields.account_type.value = item?.account_type || 'checking';
         fields.currency.value = item?.currency || accountData.base_currency || 'EUR';
@@ -278,7 +278,7 @@
             ? await accountRequest(`/api/accounts/${encodeURIComponent(editingId)}`, 'PATCH', body)
             : await accountRequest('/api/accounts', 'POST', body);
         if (!saved) return;
-        showToast('Account saved');
+        showToast({{ _js("Account saved") }});
         closeAccountForm();
         loadAccounts();
     });
@@ -288,22 +288,22 @@
     }
 
     async function deleteAccount(accountId) {
-        if (!confirm('Delete this account?')) return;
+        if (!confirm({{ _js("Delete this account?") }})) return;
         if (await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}`, 'DELETE')) loadAccounts();
     }
 
     async function moveTransactions(sourceId, select) {
         const target = select.value;
         select.value = '';
-        if (!target || !confirm('Move all transactions to the other account? Future statements of this account will go there too.')) return;
+        if (!target || !confirm({{ _js("Move all transactions to the other account? Future statements of this account will go there too.") }})) return;
         const data = await accountRequest(`/api/accounts/${encodeURIComponent(target)}/receive`, 'POST', { from_account_id: sourceId });
-        if (data) { showToast(`${data.moved} transaction(s) moved`); loadAccounts(); }
+        if (data) { showToast({{ _js("{n} transaction(s) moved", n="data.moved") }}); loadAccounts(); }
     }
 
     async function assignUnassigned() {
         const target = document.getElementById('unassignedTarget').value;
         const data = await accountRequest(`/api/accounts/${encodeURIComponent(target)}/receive`, 'POST', { from_account_id: '' });
-        if (data) { showToast(`${data.moved} transaction(s) assigned`); loadAccounts(); }
+        if (data) { showToast({{ _js("{n} transaction(s) assigned", n="data.moved") }}); loadAccounts(); }
     }
 
     loadAccounts();

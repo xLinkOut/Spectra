@@ -1,83 +1,83 @@
 {% extends "base.html" %}
-{% block title %}Transactions — Spectra{% endblock %}
+{% block title %}{{ _("Transactions") }} — Spectra{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Transactions</h1>
-        <p class="page-subtitle" id="txSubtitle">Review, search, and fix merchants or categories directly from your ledger.</p>
+        <h1 class="page-title">{{ _("Transactions") }}</h1>
+        <p class="page-subtitle" id="txSubtitle">{{ _("Review, search, and fix merchants or categories directly from your ledger.") }}</p>
     </div>
     <div class="page-header-actions">
-        <button class="btn btn-secondary btn-sm" type="button" onclick="exportTransactions()">Export CSV</button>
-        <a href="/upload" class="btn btn-secondary btn-sm">Upload more</a>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="exportTransactions()">{{ _("Export CSV") }}</button>
+        <a href="/upload" class="btn btn-secondary btn-sm">{{ _("Upload more") }}</a>
     </div>
 </div>
 
 <div class="table-container">
     <div class="table-toolbar">
-        <input type="text" id="searchInput" placeholder="Search merchants..." style="flex:1; max-width: 260px;">
+        <input type="text" id="searchInput" placeholder="{{ _("Search merchants...") }}" style="flex:1; max-width: 260px;">
         <select id="categoryFilter">
-            <option value="">All categories</option>
+            <option value="">{{ _("All categories") }}</option>
         </select>
         <select id="reviewFilter">
-            <option value="">Any review state</option>
-            <option value="needs_review">Needs review</option>
-            <option value="clean">Reviewed / clean</option>
+            <option value="">{{ _("Any review state") }}</option>
+            <option value="needs_review">{{ _("Needs review") }}</option>
+            <option value="clean">{{ _("Reviewed / clean") }}</option>
         </select>
         <select id="recurringFilter">
-            <option value="">Any recurring state</option>
-            <option value="Subscription">Subscription</option>
-            <option value="Salary/Income">Salary / Income</option>
+            <option value="">{{ _("Any recurring state") }}</option>
+            <option value="Subscription">{{ _("Subscription") }}</option>
+            <option value="Salary/Income">{{ _("Salary / Income") }}</option>
         </select>
         <select id="sourceFilter">
-            <option value="">Any source</option>
-            <option value="override">Override</option>
-            <option value="rule">Rule</option>
-            <option value="exact">Merchant memory</option>
-            <option value="fuzzy">Fuzzy match</option>
+            <option value="">{{ _("Any source") }}</option>
+            <option value="override">{{ _("Override") }}</option>
+            <option value="rule">{{ _("Rule") }}</option>
+            <option value="exact">{{ _("Merchant memory") }}</option>
+            <option value="fuzzy">{{ _("Fuzzy match") }}</option>
             <option value="ml">ML</option>
-            <option value="hybrid">Keyword fallback</option>
-            <option value="fallback">Fallback</option>
+            <option value="hybrid">{{ _("Keyword fallback") }}</option>
+            <option value="fallback">{{ _("Fallback") }}</option>
             <option value="openai">OpenAI</option>
             <option value="gemini">Gemini</option>
         </select>
         <select id="transferFilter">
-            <option value="">Any transfer state</option>
-            <option value="suggested">Suggested transfer</option>
-            <option value="confirmed">Confirmed transfer</option>
-            <option value="dismissed">Dismissed transfer</option>
+            <option value="">{{ _("Any transfer state") }}</option>
+            <option value="suggested">{{ _("Suggested transfer") }}</option>
+            <option value="confirmed">{{ _("Confirmed transfer") }}</option>
+            <option value="dismissed">{{ _("Dismissed transfer") }}</option>
         </select>
-        <select id="accountFilter" aria-label="Account"><option value="">All accounts</option></select>
-        <input type="date" id="dateFrom" title="From date">
-        <input type="date" id="dateTo" title="To date">
-        <button class="btn btn-secondary btn-sm" type="button" onclick="resetTransactionFilters()">Reset filters</button>
-        <button class="btn btn-secondary btn-sm" id="uncatToggleBtn" type="button" onclick="toggleUncategorizedQueue()">Inbox zero: OFF</button>
+        <select id="accountFilter" aria-label="{{ _("Account") }}"><option value="">{{ _("All accounts") }}</option></select>
+        <input type="date" id="dateFrom" title="{{ _("From date") }}">
+        <input type="date" id="dateTo" title="{{ _("To date") }}">
+        <button class="btn btn-secondary btn-sm" type="button" onclick="resetTransactionFilters()">{{ _("Reset filters") }}</button>
+        <button class="btn btn-secondary btn-sm" id="uncatToggleBtn" type="button" onclick="toggleUncategorizedQueue()">{{ _("Inbox zero: OFF") }}</button>
     </div>
 
     <div class="results-summary" id="resultsSummary">
         <div class="results-summary-badges">
-            <span class="settings-badge local" id="resultsCountBadge">Loading…</span>
-            <span class="settings-badge" id="resultsFilterBadge">No filters</span>
-            <span class="settings-badge warning" id="resultsModeBadge" style="display:none;">Inbox zero</span>
+            <span class="settings-badge local" id="resultsCountBadge">{{ _("Loading…") }}</span>
+            <span class="settings-badge" id="resultsFilterBadge">{{ _("No filters") }}</span>
+            <span class="settings-badge warning" id="resultsModeBadge" style="display:none;">{{ _("Inbox zero") }}</span>
         </div>
-        <div class="table-cell-muted" id="resultsSummaryText">Loading transactions…</div>
+        <div class="table-cell-muted" id="resultsSummaryText">{{ _("Loading transactions…") }}</div>
     </div>
 
     <div class="uncategorized-queue" id="uncatQueue" style="display:none;">
-        <div class="uncat-queue-info" id="uncatQueueInfo">Uncategorized queue</div>
+        <div class="uncat-queue-info" id="uncatQueueInfo">{{ _("Uncategorized queue") }}</div>
         <div class="uncat-queue-actions">
-            <button class="btn btn-secondary btn-sm" type="button" id="selectAllVisibleBtn" onclick="toggleSelectAllVisible()">Select all visible</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="selectAllVisibleBtn" onclick="toggleSelectAllVisible()">{{ _("Select all visible") }}</button>
             <select id="bulkCategorySelect" class="settings-select">
-                <option value="">Choose category…</option>
+                <option value="">{{ _("Choose category…") }}</option>
             </select>
-            <button class="btn btn-primary btn-sm" type="button" onclick="applyBulkCategory()">Apply to selected</button>
+            <button class="btn btn-primary btn-sm" type="button" onclick="applyBulkCategory()">{{ _("Apply to selected") }}</button>
         </div>
     </div>
 
     <div id="tableBody">
         <div class="empty-state">
             <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg></div>
-            <h3>Loading...</h3>
+            <h3>{{ _("Loading...") }}</h3>
         </div>
     </div>
 
@@ -99,7 +99,7 @@
     function categoryOptionsHtml(selected = '') {
         return categories.map(cat => {
             const isSelected = cat === selected ? 'selected' : '';
-            return `<option value="${escapeHtml(cat)}" ${isSelected}>${escapeHtml(cat)}</option>`;
+            return `<option value="${escapeHtml(cat)}" ${isSelected}>${escapeHtml(labelOf(cat))}</option>`;
         }).join('');
     }
 
@@ -133,12 +133,12 @@
         categories.forEach(c => {
             const opt = document.createElement('option');
             opt.value = c;
-            opt.textContent = c;
+            opt.textContent = labelOf(c);
             select.appendChild(opt);
         });
 
         const bulkSelect = document.getElementById('bulkCategorySelect');
-        bulkSelect.innerHTML = '<option value="">Choose category…</option>' + categoryOptionsHtml();
+        bulkSelect.innerHTML = '<option value="">{{ _("Choose category…") }}</option>' + categoryOptionsHtml();
     }
 
     async function loadTransactions(page = 1) {
@@ -156,14 +156,14 @@
 
         const subtitle = document.getElementById('txSubtitle');
         subtitle.textContent = uncategorizedOnly
-            ? `Inbox zero mode — ${data.total} uncategorized transaction(s)`
-            : 'Review, search, and fix merchants or categories directly from your ledger.';
+            ? {{ _js("Inbox zero mode — {n} uncategorized transaction(s)", n="data.total") }}
+            : {{ _js("Review, search, and fix merchants or categories directly from your ledger.") }};
 
         const queue = document.getElementById('uncatQueue');
         const queueInfo = document.getElementById('uncatQueueInfo');
         queue.style.display = uncategorizedOnly ? 'flex' : 'none';
         if (uncategorizedOnly) {
-            queueInfo.textContent = `${data.total} uncategorized on this page set`;
+            queueInfo.textContent = {{ _js("{n} uncategorized transaction(s)", n="data.total") }};
         }
     }
 
@@ -211,17 +211,17 @@
 
         const total = Number(data.total || 0);
         const filterCount = activeFilterCount(filters);
-        countBadge.textContent = `${total} result${total === 1 ? '' : 's'}`;
-        filterBadge.textContent = filterCount ? `${filterCount} filter${filterCount === 1 ? '' : 's'} active` : 'No filters';
+        countBadge.textContent = (total === 1 ? {{ _js("1 result") }} : {{ _js("{n} results", n="total") }});
+        filterBadge.textContent = filterCount ? (filterCount === 1 ? {{ _js("1 filter active") }} : {{ _js("{n} filters active", n="filterCount") }}) : {{ _js("No filters") }};
 
         if (filters.uncategorizedOnly) {
             modeBadge.style.display = '';
-            summaryText.textContent = 'Only uncategorized transactions are shown so you can reach inbox zero faster.';
+            summaryText.textContent = {{ _js("Only uncategorized transactions are shown so you can reach inbox zero faster.") }};
         } else {
             modeBadge.style.display = 'none';
             summaryText.textContent = filterCount
-                ? 'Showing the transactions that match your current filters.'
-                : 'Click a merchant or category to edit it in place.';
+                ? {{ _js("Showing the transactions that match your current filters.") }}
+                : {{ _js("Click a merchant or category to edit it in place.") }};
         }
     }
 
@@ -236,7 +236,7 @@
         document.getElementById('transferFilter').value = '';
         document.getElementById('accountFilter').value = '';
         uncategorizedOnly = false;
-        document.getElementById('uncatToggleBtn').textContent = 'Inbox zero: OFF';
+        document.getElementById('uncatToggleBtn').textContent = {{ _js("Inbox zero: OFF") }};
         document.getElementById('categoryFilter').disabled = false;
         loadTransactions(1);
     }
@@ -250,23 +250,23 @@
             container.innerHTML = `
             <div class="empty-state">
                 <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg></div>
-                <h3>${hasFilters ? 'No matching transactions' : 'No transactions found'}</h3>
-                <p>${hasFilters ? 'Try clearing filters or turning off inbox zero mode.' : 'Upload transactions to get started.'}</p>
+                <h3>${hasFilters ? {{ _js("No matching transactions") }} : {{ _js("No transactions found") }}}</h3>
+                <p>${hasFilters ? {{ _js("Try clearing filters or turning off inbox zero mode.") }} : {{ _js("Upload transactions to get started.") }}}</p>
                 ${hasFilters
-                    ? '<button class="btn btn-secondary" type="button" onclick="resetTransactionFilters()" style="margin-top:16px;">Clear filters</button>'
-                    : '<a href="/upload" class="btn btn-primary" style="margin-top:16px;">Upload Transactions</a>'}
+                    ? '<button class="btn btn-secondary" type="button" onclick="resetTransactionFilters()" style="margin-top:16px;">{{ _("Clear filters") }}</button>'
+                    : '<a href="/upload" class="btn btn-primary" style="margin-top:16px;">{{ _("Upload Transactions") }}</a>'}
             </div>`;
             return;
         }
 
         let html = `<table>
         <thead><tr>
-            <th style="width:40px"><span class="sr-only">Select</span></th>
-            <th>Date</th>
-            <th>Merchant</th>
-            <th>Category</th>
-            <th style="text-align:right">Amount</th>
-            <th>Transfer</th>
+            <th style="width:40px"><span class="sr-only">{{ _("Select") }}</span></th>
+            <th>{{ _("Date") }}</th>
+            <th>{{ _("Merchant") }}</th>
+            <th>{{ _("Category") }}</th>
+            <th style="text-align:right">{{ _("Amount") }}</th>
+            <th>{{ _("Transfer") }}</th>
         </tr></thead><tbody>`;
 
         for (const t of txns) {
@@ -277,27 +277,27 @@
             const dotColor = isUncategorized ? '' : `background:${getCategoryColor(t.category)}`;
             const extraBadges = [];
             if (t.needs_review) {
-                extraBadges.push(`<span class="settings-badge warning tx-meta-badge">Review</span>`);
+                extraBadges.push(`<span class="settings-badge warning tx-meta-badge">{{ _("Review") }}</span>`);
             }
             if (t.transfer_status && t.transfer_status !== 'none') {
-                extraBadges.push(`<span class="settings-badge tx-meta-badge">${escapeHtml(t.transfer_status)}</span>`);
+                extraBadges.push(`<span class="settings-badge tx-meta-badge">${escapeHtml(labelOf(t.transfer_status))}</span>`);
             }
             if (t.classification_source) {
-                extraBadges.push(`<span class="settings-badge local tx-meta-badge">${escapeHtml(t.classification_source)}</span>`);
+                extraBadges.push(`<span class="settings-badge local tx-meta-badge">${escapeHtml(labelOf(t.classification_source))}</span>`);
             }
             if (t.account_name) {
                 extraBadges.push(`<span class="settings-badge tx-meta-badge">${escapeHtml(t.account_name)}</span>`);
             }
             if (!t.currency) {
-                extraBadges.push(`<span class="settings-badge warning tx-meta-badge">Currency unknown</span>`);
+                extraBadges.push(`<span class="settings-badge warning tx-meta-badge">{{ _("Currency unknown") }}</span>`);
             }
             const checkbox = isUncategorized
-                ? `<input type="checkbox" class="uncategorized-check" value="${escapeHtml(t.id)}" aria-label="Select transaction">`
+                ? `<input type="checkbox" class="uncategorized-check" value="${escapeHtml(t.id)}" aria-label="{{ _("Select transaction") }}">`
                 : '';
             const quickCategorySelect = isUncategorized
                 ? `<div class="quick-category-wrap">
                     <select class="quick-category-select" onchange="applyQuickCategory(${jsArg(t.id)}, this)">
-                        <option value="">Assign…</option>
+                        <option value="">{{ _("Assign…") }}</option>
                         ${categoryOptionsHtml()}
                     </select>
                 </div>`
@@ -313,13 +313,13 @@
             <td>
                 <span class="${badgeClass}" onclick="editField(this, ${jsArg(t.id)}, 'category')">
                     <span class="badge-dot" style="${dotColor}"></span>
-                    ${escapeHtml(t.category)}
+                    ${escapeHtml(labelOf(t.category))}
                 </span>
                 ${quickCategorySelect}
             </td>
             <td class="amount ${amountClass}" style="text-align:right">${t.currency
                 ? formatCurrency(t.amount, t.currency)
-                : `${escapeHtml(t.amount_decimal ?? String(t.amount))} · unknown currency`}</td>
+                : `${escapeHtml(t.amount_decimal ?? String(t.amount))} · {{ _("unknown currency") }}`}</td>
             <td>${transferSelectHtml(t)}</td>
         </tr>`;
         }
@@ -335,12 +335,12 @@
     function transferSelectHtml(t) {
         const isTransfer = t.transfer_status === 'confirmed';
         const others = accountList.filter(item => item.account_id !== t.account_id && !item.is_archived);
-        return `<select class="settings-select transfer-select" aria-label="Transfer" onchange="setTransfer(${jsArg(t.id)}, this)">
-            <option value="">${isTransfer ? 'Transfer' : 'No'}</option>
+        return `<select class="settings-select transfer-select" aria-label="{{ _("Transfer") }}" onchange="setTransfer(${jsArg(t.id)}, this)">
+            <option value="">${isTransfer ? {{ _js("Transfer") }} : {{ _js("No") }}}</option>
             ${isTransfer
-                ? '<option value="no">Not a transfer</option>'
-                : others.map(item => `<option value="${escapeHtml(item.account_id)}">${t.amount < 0 ? 'To' : 'From'} ${escapeHtml(item.name)}</option>`).join('')
-                    + '<option value="other">Another account of mine</option>'}
+                ? '<option value="no">{{ _("Not a transfer") }}</option>'
+                : others.map(item => `<option value="${escapeHtml(item.account_id)}">${t.amount < 0 ? `{{ _("To {account}", account="${escapeHtml(item.name)}") }}` : `{{ _("From {account}", account="${escapeHtml(item.name)}") }}`}</option>`).join('')
+                    + '<option value="other">{{ _("Another account of mine") }}</option>'}
         </select>`;
     }
 
@@ -354,9 +354,9 @@
         });
         const data = await res.json();
         if (!res.ok) {
-            showToast(data.error || 'Transfer update failed', 'error');
+            showToast(data.error || {{ _js("Transfer update failed") }}, 'error');
         } else {
-            showToast(choice === 'no' ? 'No longer a transfer' : data.paired ? 'Transfer linked to the matching transaction' : 'Marked as transfer');
+            showToast(choice === 'no' ? {{ _js("No longer a transfer") }} : data.paired ? {{ _js("Transfer linked to the matching transaction") }} : {{ _js("Marked as transfer") }});
         }
         loadTransactions(currentPage);
     }
@@ -365,9 +365,9 @@
         const container = document.getElementById('pagination');
         if (total <= 1) { container.innerHTML = ''; return; }
 
-        let html = `<button ${page <= 1 ? 'disabled' : ''} onclick="loadTransactions(${page - 1})">← Prev</button>`;
-        html += `<span class="pagination-info">Page ${page} of ${total}</span>`;
-        html += `<button ${page >= total ? 'disabled' : ''} onclick="loadTransactions(${page + 1})">Next →</button>`;
+        let html = `<button ${page <= 1 ? 'disabled' : ''} onclick="loadTransactions(${page - 1})">← {{ _("Prev") }}</button>`;
+        html += `<span class="pagination-info">{{ _("Page {page} of {total}", page="${page}", total="${total}") }}</span>`;
+        html += `<button ${page >= total ? 'disabled' : ''} onclick="loadTransactions(${page + 1})">{{ _("Next") }} →</button>`;
         container.innerHTML = html;
     }
 
@@ -399,13 +399,13 @@
         const allChecks = Array.from(document.querySelectorAll('.uncategorized-check'));
         const checked = allChecks.filter(el => el.checked).length;
         if (!allChecks.length) {
-            btn.textContent = 'Select all visible';
+            btn.textContent = {{ _js("Select all visible") }};
             btn.disabled = true;
             return;
         }
 
         btn.disabled = false;
-        btn.textContent = checked === allChecks.length ? 'Clear selection' : 'Select all visible';
+        btn.textContent = checked === allChecks.length ? {{ _js("Clear selection") }} : {{ _js("Select all visible") }};
     }
 
     function toggleSelectAllVisible() {
@@ -425,11 +425,11 @@
         const ids = selectedUncategorizedIds();
         const category = document.getElementById('bulkCategorySelect').value;
         if (!ids.length) {
-            showToast('Select at least one uncategorized transaction', 'info');
+            showToast({{ _js("Select at least one uncategorized transaction") }}, 'info');
             return;
         }
         if (!category) {
-            showToast('Choose a category first', 'error');
+            showToast({{ _js("Choose a category first") }}, 'error');
             return;
         }
 
@@ -440,11 +440,11 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-            showToast(data.error || 'Bulk update failed', 'error');
+            showToast(data.error || {{ _js("Bulk update failed") }}, 'error');
             return;
         }
 
-        showToast(`Updated ${data.updated} transaction(s)`);
+        showToast({{ _js("Updated {n} transaction(s)", n="data.updated") }});
         loadTransactions(currentPage);
     }
 
@@ -461,17 +461,17 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-            showToast(data.error || 'Category update failed', 'error');
+            showToast(data.error || {{ _js("Category update failed") }}, 'error');
             return;
         }
 
-        showToast('Category updated');
+        showToast({{ _js("Category updated") }});
         loadTransactions(currentPage);
     }
 
     function toggleUncategorizedQueue() {
         uncategorizedOnly = !uncategorizedOnly;
-        document.getElementById('uncatToggleBtn').textContent = `Inbox zero: ${uncategorizedOnly ? 'ON' : 'OFF'}`;
+        document.getElementById('uncatToggleBtn').textContent = uncategorizedOnly ? {{ _js("Inbox zero: ON") }} : {{ _js("Inbox zero: OFF") }};
         document.getElementById('categoryFilter').disabled = uncategorizedOnly;
         loadTransactions(1);
     }
@@ -489,13 +489,13 @@
             const newVal = input.value.trim();
             if (newVal && newVal !== current) {
                 const body = {};
-                body[field] = newVal;
+                body[field] = field === 'category' ? categoryOfLabel(newVal) : newVal;
                 await fetch(`/api/transactions/${encodeURIComponent(txId)}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body),
                 });
-                showToast(`${field === 'category' ? 'Category' : 'Merchant'} updated`);
+                showToast(field === 'category' ? {{ _js("Category updated") }} : {{ _js("Merchant updated") }});
             }
             loadTransactions(currentPage);
         }
@@ -533,7 +533,7 @@
         accountList = accounts;
         const select = document.getElementById('accountFilter');
         const options = accounts.map(item => [item.account_id, item.name]);
-        if (unassigned) options.push(['none', 'No account']);
+        if (unassigned) options.push(['none', {{ _js("No account") }}]);
         options.forEach(([value, label]) => select.add(new Option(label, value)));
         select.value = new URLSearchParams(location.search).get('account_id') || '';
         if (select.selectedIndex < 0) select.value = '';

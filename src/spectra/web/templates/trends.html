@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Trends — Spectra{% endblock %}
+{% block title %}{{ _("Trends") }} — Spectra{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Trends</h1>
-        <p class="page-subtitle">Year-over-year financial overview by financial cycle</p>
+        <h1 class="page-title">{{ _("Trends") }}</h1>
+        <p class="page-subtitle">{{ _("Year-over-year financial overview by financial cycle") }}</p>
     </div>
 </div>
 <div class="dashboard-controls">
-    <label class="account-filter dashboard-controls-label" hidden>Account
-        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">All accounts</option></select>
+    <label class="account-filter dashboard-controls-label" hidden>{{ _("Account") }}
+        <select id="pageAccount" class="settings-select dashboard-scope-select"><option value="">{{ _("All accounts") }}</option></select>
     </label>
 </div>
 
@@ -20,19 +20,19 @@
 <!-- Year stat cards -->
 <div class="cards" id="yearCards">
     <div class="card">
-        <div class="card-label">Net Cash Flow</div>
+        <div class="card-label">{{ _("Net Cash Flow") }}</div>
         <div class="card-value" id="statNet">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Savings Rate</div>
+        <div class="card-label">{{ _("Savings Rate") }}</div>
         <div class="card-value neutral" id="statSavings">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Total Income</div>
+        <div class="card-label">{{ _("Total Income") }}</div>
         <div class="card-value positive" id="statIncome">—</div>
     </div>
     <div class="card">
-        <div class="card-label">Total Expenses</div>
+        <div class="card-label">{{ _("Total Expenses") }}</div>
         <div class="card-value negative" id="statExpenses">—</div>
     </div>
 </div>
@@ -40,14 +40,14 @@
 <!-- Charts row -->
 <div class="charts-row">
     <div class="chart-box" style="grid-column: 1 / -1;">
-        <h3>Income vs Expenses — Monthly</h3>
+        <h3>{{ _("Income vs Expenses — Monthly") }}</h3>
         <div id="monthlyChart" class="trend-chart"></div>
     </div>
 </div>
 
 <div class="charts-row">
     <div class="chart-box" style="grid-column: 1 / -1;">
-        <h3>Top Spending Categories</h3>
+        <h3>{{ _("Top Spending Categories") }}</h3>
         <div id="categoryChart" class="trend-chart"></div>
     </div>
 </div>
@@ -131,18 +131,18 @@
             document.getElementById('categoryChart').innerHTML = '';
             selectedYear = null;
             document.querySelector('.page-subtitle').textContent = excludedCount
-                ? `${excludedCount} transaction(s) in another or unknown currency are excluded from ${currency} trends.`
-                : 'Year-over-year financial overview by financial cycle';
+                ? {{ _js("{n} transaction(s) in another or unknown currency are excluded from {currency} totals.", n="excludedCount", currency="currency") }}
+                : {{ _js("Year-over-year financial overview by financial cycle") }};
             document.getElementById('yearCards').innerHTML = `
                 <div class="empty-state" style="grid-column:1/-1">
                     <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 18h18M5 15l5-5 4 3 6-7"/><path d="M15 6h5v5"/></svg></div>
-                    <h3>${excludedCount ? `No transactions in ${escapeTrendText(currency)}` : 'No data yet'}</h3>
+                    <h3>${excludedCount ? `{{ _("No transactions in {currency}", currency="${escapeTrendText(currency)}") }}` : {{ _js("No data yet") }}}</h3>
                     <p>${excludedCount
-                        ? 'These records remain in Transactions and exports. Confirm their denomination in Settings to include compatible history in currency-specific totals.'
-                        : 'Upload bank exports to see trends over time'}</p>
+                        ? {{ _js("These records remain in Transactions and exports. Confirm their denomination in Settings to include compatible history in currency-specific totals.") }}
+                        : {{ _js("Upload bank exports to see trends over time") }}}</p>
                     ${excludedCount
-                        ? '<a href="/settings" class="btn btn-primary" style="margin-top:16px;">Review historical currencies</a>'
-                        : '<a href="/upload" class="btn btn-primary" style="margin-top:16px;">Upload Transactions</a>'}
+                        ? '<a href="/settings" class="btn btn-primary" style="margin-top:16px;">{{ _("Review historical currencies") }}</a>'
+                        : '<a href="/upload" class="btn btn-primary" style="margin-top:16px;">{{ _("Upload Transactions") }}</a>'}
                 </div>`;
             return;
         }
@@ -188,7 +188,7 @@
         const labels = series.map(m => formatPeriodTick(m.period_start));
         const chart = document.getElementById('monthlyChart');
         if (!series.length) {
-            chart.innerHTML = '<p class="chart-empty">No data for this year.</p>';
+            chart.innerHTML = '<p class="chart-empty">{{ _("No data for this year.") }}</p>';
             return;
         }
 
@@ -212,15 +212,15 @@
             const incomeHeight = income > 0 ? Math.max(2, income / maxValue * plotHeight) : 0;
             const expenseHeight = expenses > 0 ? Math.max(2, expenses / maxValue * plotHeight) : 0;
             const title = formatCycleRange(item.period_start, item.period_end);
-            return `<g><title>${escapeTrendText(title)} · Income ${escapeTrendText(formatCurrency(income))} · Expenses ${escapeTrendText(formatCurrency(expenses))}</title>
+            return `<g><title>${escapeTrendText(title)} · {{ _("Income") }} ${escapeTrendText(formatCurrency(income))} · {{ _("Expenses") }} ${escapeTrendText(formatCurrency(expenses))}</title>
                 <rect x="${center - barWidth - 2}" y="${top + plotHeight - incomeHeight}" width="${barWidth}" height="${incomeHeight}" rx="4" fill="${theme.incomeFill}"/>
                 <rect x="${center + 2}" y="${top + plotHeight - expenseHeight}" width="${barWidth}" height="${expenseHeight}" rx="4" fill="${theme.expenseFill}"/>
                 <text x="${center}" y="${height - 14}" text-anchor="middle" fill="${theme.mutedColor}" font-size="11">${escapeTrendText(labels[index])}</text></g>`;
         }).join('');
         const legendY = 18;
-        chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Income and expenses by month for ${escapeTrendText(year)}">
-            <rect x="${width / 2 - 78}" y="${legendY - 9}" width="10" height="10" rx="3" fill="${theme.incomeFill}"/><text x="${width / 2 - 63}" y="${legendY}" fill="${theme.mutedColor}" font-size="12">Income</text>
-            <rect x="${width / 2 + 8}" y="${legendY - 9}" width="10" height="10" rx="3" fill="${theme.expenseFill}"/><text x="${width / 2 + 23}" y="${legendY}" fill="${theme.mutedColor}" font-size="12">Expenses</text>
+        chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="{{ _("Income and expenses by month for {year}", year="${escapeTrendText(year)}") }}">
+            <rect x="${width / 2 - 78}" y="${legendY - 9}" width="10" height="10" rx="3" fill="${theme.incomeFill}"/><text x="${width / 2 - 63}" y="${legendY}" fill="${theme.mutedColor}" font-size="12">{{ _("Income") }}</text>
+            <rect x="${width / 2 + 8}" y="${legendY - 9}" width="10" height="10" rx="3" fill="${theme.expenseFill}"/><text x="${width / 2 + 23}" y="${legendY}" fill="${theme.mutedColor}" font-size="12">{{ _("Expenses") }}</text>
             ${grid}${bars}</svg>`;
     }
 
@@ -231,7 +231,7 @@
         const chart = document.getElementById('categoryChart');
 
         if (!entries.length) {
-            chart.innerHTML = '<p class="chart-empty">No spending categories for this year.</p>';
+            chart.innerHTML = '<p class="chart-empty">{{ _("No spending categories for this year.") }}</p>';
             return;
         }
         const width = 900, left = 220, right = 100, top = 12;
@@ -249,12 +249,12 @@
             const y = top + index * rowHeight;
             const barWidth = Math.max(2, value / maxValue * plotWidth);
             const color = theme.palette[index % theme.palette.length];
-            return `<g><title>${escapeTrendText(label)} · ${escapeTrendText(formatCurrency(value))}</title>
-                <text x="${left - 12}" y="${y + 17}" text-anchor="end" fill="${theme.mutedColor}" font-size="12">${escapeTrendText(label)}</text>
+            return `<g><title>${escapeTrendText(labelOf(label))} · ${escapeTrendText(formatCurrency(value))}</title>
+                <text x="${left - 12}" y="${y + 17}" text-anchor="end" fill="${theme.mutedColor}" font-size="12">${escapeTrendText(labelOf(label))}</text>
                 <rect x="${left}" y="${y + 3}" width="${barWidth}" height="20" rx="5" fill="${alphaColor(color, 0.82)}"/>
                 <text x="${Math.min(left + barWidth + 8, width - right + 4)}" y="${y + 17}" fill="${theme.mutedColor}" font-size="11">${escapeTrendText(formatCurrency(value))}</text></g>`;
         }).join('');
-        chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Spending by category in ${escapeTrendText(year)}">${grid}${bars}</svg>`;
+        chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="{{ _("Spending by category in {year}", year="${escapeTrendText(year)}") }}">${grid}${bars}</svg>`;
     }
 
     window.addEventListener('spectra-theme-change', () => {

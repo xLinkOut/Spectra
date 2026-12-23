@@ -174,7 +174,7 @@
         const netEl = document.getElementById('statNet');
         netEl.textContent = formatCurrency(d.net);
         netEl.className = `card-value ${d.net >= 0 ? 'positive' : 'negative'}`;
-        document.getElementById('statSavings').textContent = `${d.savings_rate}%`;
+        document.getElementById('statSavings').textContent = formatPercent(d.savings_rate);
         document.getElementById('statIncome').textContent = formatCurrency(d.income);
         document.getElementById('statExpenses').textContent = formatCurrency(d.expenses);
 

@@ -461,8 +461,8 @@
     }
 
     function renderBackupStatus(status) {
-        const when = status.last_at && new Date(status.last_at).toLocaleString(UI_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
-        const size = (Number(status.bytes) / 1048576).toLocaleString(UI_LANGUAGE, { maximumFractionDigits: 1 });
+        const when = status.last_at && formatTimestamp(status.last_at);
+        const size = (Number(status.bytes) / 1048576).toLocaleString(UI_LOCALE, { maximumFractionDigits: 1 });
         const summary = when ? {{ _js("{date} · copies: {n} · {size} MB", date="when", n="Number(status.copies)", size="size") }} : {{ _js("No backup yet") }};
         document.getElementById('backupStatus').textContent = status.error ? `${status.error} ${summary}` : summary;
     }
@@ -668,11 +668,11 @@
         }
 
         if (dataValue) {
-            dataValue.textContent = {{ _js("{n} transactions", n="Number(settings.tx_count || 0).toLocaleString()") }};
+            dataValue.textContent = {{ _js("{n} transactions", n="Number(settings.tx_count || 0).toLocaleString(UI_LOCALE)") }};
         }
         if (dataHint) {
-            const merchantCount = Number(settings.merchant_count || 0).toLocaleString();
-            const feedbackCount = Number(settings.feedback_count || 0).toLocaleString();
+            const merchantCount = Number(settings.merchant_count || 0).toLocaleString(UI_LOCALE);
+            const feedbackCount = Number(settings.feedback_count || 0).toLocaleString(UI_LOCALE);
             dataHint.textContent = Number(settings.tx_count || 0) === 0
                 ? {{ _js("No imports yet. Your first upload will build local history.") }}
                 : {{ _js("{merchants} learned merchants · {events} feedback events", merchants="merchantCount", events="feedbackCount") }};
@@ -789,7 +789,7 @@
             // end is exclusive — subtract 1 day for display
             const endExclusive = parseSpectraDate(cycle.end);
             endExclusive.setDate(endExclusive.getDate() - 1);
-            const endFmt = endExclusive.toLocaleDateString(UI_LANGUAGE, { day: 'numeric', month: 'short', year: 'numeric' });
+            const endFmt = endExclusive.toLocaleDateString(UI_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
             const startEl = document.getElementById('cycleRangeStart');
             const endEl = document.getElementById('cycleRangeEnd');
             if (startEl) startEl.textContent = startFmt;
@@ -1031,7 +1031,7 @@
         }
 
         const exampleHtml = (data.examples || []).map(example =>
-            `<div><strong>${escapeHtml(example.merchant)}</strong> · ${escapeHtml(labelOf(example.current_category))} · ${escapeHtml(example.date)}</div>`
+            `<div><strong>${escapeHtml(example.merchant)}</strong> · ${escapeHtml(labelOf(example.current_category))} · ${formatSpectraDate(example.date)}</div>`
         ).join('');
         output.innerHTML = `
             <div><strong>{{ _("Sample match:") }}</strong> ${data.matches_sample ? {{ _js("Yes") }} : {{ _js("No") }}}</div>
@@ -1053,7 +1053,7 @@
 
         const rows = events.map(event => `
             <tr>
-                <td>${escapeHtml(event.created_at.replace('T', ' ').slice(0, 16))}</td>
+                <td>${escapeHtml(formatTimestamp(event.created_at))}</td>
                 <td>${escapeHtml(event.clean_name)}</td>
                 <td>${escapeHtml(labelOf(event.category))}</td>
                 <td>${escapeHtml(labelOf(event.source))}</td>
@@ -1088,10 +1088,10 @@
         }
 
         renderLearning(data.events || []);
-        document.getElementById('feedbackCount').textContent = (data.summary?.feedback_count || 0).toLocaleString();
-        document.getElementById('futureLearningCount').textContent = (data.summary?.learned_future_count || 0).toLocaleString();
-        document.getElementById('overrideCount').textContent = (data.summary?.override_count || 0).toLocaleString();
-        document.getElementById('learningUncategorizedCount').textContent = (data.summary?.uncategorized_count || 0).toLocaleString();
+        document.getElementById('feedbackCount').textContent = (data.summary?.feedback_count || 0).toLocaleString(UI_LOCALE);
+        document.getElementById('futureLearningCount').textContent = (data.summary?.learned_future_count || 0).toLocaleString(UI_LOCALE);
+        document.getElementById('overrideCount').textContent = (data.summary?.override_count || 0).toLocaleString(UI_LOCALE);
+        document.getElementById('learningUncategorizedCount').textContent = (data.summary?.uncategorized_count || 0).toLocaleString(UI_LOCALE);
     }
 
     async function reapplyLearning() {
@@ -1172,10 +1172,10 @@
             }
 
             // DB stats
-            document.getElementById('txCount').textContent = s.tx_count.toLocaleString();
-            document.getElementById('merchantCount').textContent = s.merchant_count.toLocaleString();
-            document.getElementById('categoryCount').textContent = s.category_count.toLocaleString();
-            document.getElementById('activeRuleCount').textContent = (s.active_rule_count || 0).toLocaleString();
+            document.getElementById('txCount').textContent = s.tx_count.toLocaleString(UI_LOCALE);
+            document.getElementById('merchantCount').textContent = s.merchant_count.toLocaleString(UI_LOCALE);
+            document.getElementById('categoryCount').textContent = s.category_count.toLocaleString(UI_LOCALE);
+            document.getElementById('activeRuleCount').textContent = (s.active_rule_count || 0).toLocaleString(UI_LOCALE);
             await loadLegacyCurrencyReview();
         } catch (err) {
             console.error('Settings load error:', err);
@@ -1193,7 +1193,7 @@
         container.innerHTML = items.map(item => `
             <div class="settings-row legacy-currency-row">
                 <div class="settings-label">
-                    <strong>${escapeHtml(item.date)} · ${escapeHtml(item.merchant)}</strong>
+                    <strong>${formatSpectraDate(item.date)} · ${escapeHtml(item.merchant)}</strong>
                     <small>${escapeHtml(String(item.amount))} · ${escapeHtml(item.account_name || {{ _js("Account unknown") }})} · ID ${escapeHtml(item.id.slice(0, 10))}</small>
                 </div>
                 <div class="settings-control-group">

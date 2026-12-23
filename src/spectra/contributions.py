@@ -136,7 +136,8 @@ class ContributionStore:
         for row in self._conn.execute(
             """SELECT tx_id, date, clean_name, original_description, counterpart, contributor_id,
                       excluded_from_spend, amount_currency, COALESCE(amount_decimal, CAST(amount AS TEXT)),
-                      original_currency, COALESCE(original_amount_decimal, CAST(original_amount AS TEXT))
+                      original_currency, COALESCE(original_amount_decimal, CAST(original_amount AS TEXT)),
+                      transfer_status
                FROM tx_history WHERE account_id = ? ORDER BY date DESC, tx_id DESC""",
             (account_id,),
         ):
@@ -155,6 +156,8 @@ class ContributionStore:
             movements.append({
                 "id": row[0], "date": row[1], "merchant": row[2], "original_description": row[3],
                 "amount": amount, "contributor_id": contributor or None,
-                "assigned": row[5] is not None, "excluded_from_spend": bool(row[6]),
+                "assigned": row[5] is not None,
+                # Like every total, a suggested transfer waits for a review.
+                "excluded_from_spend": bool(row[6]) or row[11] == "suggested",
             })
         return {"account": account, "members": members, "movements": movements}

@@ -46,7 +46,7 @@ from spectra.services.clients import (
     EnrichmentClient, ImportClient, LedgerClient, ServiceResponseError, ServiceUnavailable,
 )
 from spectra.ml_classifier import build_seed_data
-from spectra.money import as_decimal, currency_exponent, decimal_text, quantize_money
+from spectra.money import as_decimal, decimal_text, quantize_money
 from spectra.recurring import detect_recurring_kind
 from spectra.request_guard import install_request_guard
 from spectra.review import (
@@ -59,9 +59,10 @@ from spectra.review import (
 )
 from spectra.rules import VALID_RULE_TYPES, normalize_rule_type, validate_pattern
 from spectra.spreadsheet import spreadsheet_safe
+from spectra.forecast import Forecast, forecast_spending
 from spectra.web.i18n import (
-    AUTO_LANGUAGE, LANGUAGES, BrowserLanguageMiddleware, install_template_helpers, set_language,
-    translate_dates, translate_message,
+    AUTO_LANGUAGE, LANGUAGES, BrowserLanguageMiddleware, format_money, install_template_helpers,
+    set_language, translate_dates, translate_message,
 )
 from spectra.web.login import (
     MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, SESSION_COOKIE, Login, LoginMiddleware, TooManyAttempts,
@@ -92,7 +93,7 @@ def _translate_fields(content: Any, *fields: str) -> Any:
 
 
 def _cycle_label(start: date, end_exclusive: date) -> str:
-    return translate_dates(format_cycle_label(start, end_exclusive))
+    return translate_dates(format_cycle_label(start, end_exclusive)).replace(" -> ", " – ")
 
 
 app = FastAPI(title="Spectra Dashboard", docs_url=None, redoc_url=None)
@@ -288,29 +289,63 @@ def _build_cycle_payload(cycle_rule: str):
 
 
 def _build_cycle_burn_rate(
-    *, today, period_start, period_end, total_spent: Decimal, currency: str,
+    rows: list[tuple[str, str, Decimal, str]],
+    *, today, period_start, period_end, cycle_rule: str, currency: str,
 ) -> dict[str, Any]:
-    """Estimate end-of-cycle spend based on the current daily burn."""
-    total_days = max((period_end - period_start).days, 1)
-    elapsed_days = min(max((today - period_start).days + 1, 1), total_days)
-    remaining_days = max(total_days - elapsed_days, 0)
-    total_spent = as_decimal(total_spent)
-    daily_spend = total_spent / Decimal(elapsed_days)
-    projected_total = daily_spend * total_days
-    spent_exact = quantize_money(total_spent, currency)
-    daily_exact = quantize_money(daily_spend, currency)
-    projected_exact = quantize_money(projected_total, currency)
+    """Estimate the spending at the end of the cycle."""
+    forecast = _forecast_rows(rows, today, period_start, period_end, cycle_rule)
+    amounts = {
+        "spent_so_far": forecast.spent,
+        "daily_spend": forecast.daily,
+        "expected_regular": forecast.expected_regular,
+        "projected_total": forecast.projected,
+    }
+    payload: dict[str, Any] = {
+        "elapsed_days": forecast.elapsed_days,
+        "total_days": forecast.total_days,
+        "remaining_days": forecast.remaining_days,
+    }
+    for name, amount in amounts.items():
+        exact = quantize_money(amount, currency)
+        payload[name] = float(exact)
+        payload[f"{name}_decimal"] = decimal_text(exact, currency)
+    return payload
 
+
+def _forecast_rows(rows, today, period_start, period_end, cycle_rule: str) -> Forecast:
+    return forecast_spending(
+        [(parse_iso_date(day), str(merchant), -amount) for day, merchant, amount, _category in rows if amount < 0],
+        today=today, period_start=period_start, period_end=period_end, cycle_rule=cycle_rule,
+    )
+
+
+def _budget_insight(
+    rows, budget_limits: dict[str, Decimal], fmt, *, today, period_start, period_end, cycle_rule: str,
+) -> dict[str, str] | None:
+    """Describe the category closest to, or furthest beyond, its own limit."""
+    risks = []
+    for category, limit in budget_limits.items():
+        if not limit or limit <= 0:
+            continue
+        forecast = _forecast_rows(
+            [row for row in rows if row[3] == category], today, period_start, period_end, cycle_rule,
+        )
+        if forecast.projected > limit * Decimal("0.9"):
+            risks.append((forecast.spent > limit, forecast.projected / limit, str(category), limit, forecast))
+    if not risks:
+        return None
+    is_over, ratio, category, limit, forecast = max(risks, key=lambda item: item[:3])
+    if is_over:
+        title, detail = f"{category} is over its budget", f"Spent {fmt(forecast.spent)} of {fmt(limit)}."
+    else:
+        title = (
+            f"{category} is likely to exceed its budget" if ratio > 1 else f"{category} is close to its budget"
+        )
+        detail = f"{fmt(forecast.projected)} expected by the end of the cycle, with a limit of {fmt(limit)}."
     return {
-        "elapsed_days": elapsed_days,
-        "total_days": total_days,
-        "remaining_days": remaining_days,
-        "spent_so_far": float(spent_exact),
-        "spent_so_far_decimal": decimal_text(spent_exact, currency),
-        "daily_spend": float(daily_exact),
-        "daily_spend_decimal": decimal_text(daily_exact, currency),
-        "projected_total": float(projected_exact),
-        "projected_total_decimal": decimal_text(projected_exact, currency),
+        "type": "budget_risk" if ratio > 1 else "budget_watch",
+        "severity": "warning" if ratio > 1 else "info",
+        "title": title, "detail": detail, "href": "/budget",
     }
 
 
@@ -721,12 +756,11 @@ def _build_summary_insights(
     *,
     scope: str,
     rows: list[tuple[str, str, Decimal, str]],
+    today,
     period_start,
     period_end,
     cycle_rule: str,
-    total_spent: Decimal,
     uncategorized: int,
-    burn_rate: dict[str, Any] | None,
     budget_limits: dict[str, Decimal],
     currency: str = "EUR",
 ) -> list[dict[str, str]]:
@@ -735,39 +769,17 @@ def _build_summary_insights(
     from statistics import median
 
     def fmt(amount: Decimal) -> str:
-        amount = quantize_money(amount, currency)
-        return f"{currency} {amount:,.{currency_exponent(currency)}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+        return format_money(quantize_money(amount, currency), currency)
 
     insights: list[dict[str, str]] = []
 
-    if scope == "cycle" and burn_rate:
-        total_budget = sum(
-            (limit for limit in budget_limits.values() if limit and limit > 0), Decimal(0),
+    if scope == "cycle":
+        budget_risk = _budget_insight(
+            rows, budget_limits, fmt, today=today,
+            period_start=period_start, period_end=period_end, cycle_rule=cycle_rule,
         )
-        if total_budget > 0:
-            projected_total = as_decimal(
-                burn_rate.get("projected_total_decimal", burn_rate.get("projected_total", 0))
-            )
-            if projected_total > total_budget:
-                insights.append(
-                    {
-                        "type": "budget_risk",
-                        "severity": "warning",
-                        "title": "Projected cycle spend is above your current budget",
-                        "detail": f"Projected {fmt(projected_total)} vs configured budget {fmt(total_budget)}.",
-                        "href": "/budget",
-                    }
-                )
-            elif projected_total > total_budget * Decimal("0.9"):
-                insights.append(
-                    {
-                        "type": "budget_watch",
-                        "severity": "info",
-                        "title": "Cycle spend is close to the configured budget",
-                        "detail": f"Projected {fmt(projected_total)} against budget {fmt(total_budget)}.",
-                        "href": "/budget",
-                    }
-                )
+        if budget_risk:
+            insights.append(budget_risk)
 
     if uncategorized > 0:
         insights.append(
@@ -1056,6 +1068,10 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
             "summary_non_base_count", start=period_start.isoformat(),
             end=period_end.isoformat(), currency=base_currency, account_id=account_id,
         ))
+        pending_transfers = int(db.read_model(
+            "pending_transfer_count", start=period_start.isoformat(),
+            end=period_end.isoformat(), account_id=account_id,
+        ))
         # Limits cover all accounts, so one account cannot be judged against them.
         budget_limits = {} if account_id else db.get_budget_limits_exact(base_currency)
         needs_review_count = db.count_review_queue(account_id)
@@ -1069,10 +1085,11 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
     if not rows:
         if scope == "cycle":
             burn_rate = _build_cycle_burn_rate(
+                [],
                 today=today,
                 period_start=period_start,
                 period_end=period_end,
-                total_spent=Decimal(0),
+                cycle_rule=cycle_rule,
                 currency=base_currency,
             )
         return {
@@ -1084,10 +1101,11 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
             "non_base_currency_count": non_base_currency_count,
             "selected_period": {"start": period_start.isoformat(), "end": period_end.isoformat(), "label": scope_label},
             **preferences,
-            "has_data": non_base_currency_count > 0,
+            "has_data": non_base_currency_count + pending_transfers > 0,
             "burn_rate": burn_rate,
             "insights": [],
             "needs_review_count": needs_review_count,
+            "pending_transfers": pending_transfers,
             "confirmed_internal_transfers_count": confirmed_internal_transfers_count,
         }
 
@@ -1155,22 +1173,22 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
 
     if scope == "cycle":
         burn_rate = _build_cycle_burn_rate(
+            rows,
             today=today,
             period_start=period_start,
             period_end=period_end,
-            total_spent=total_spent,
+            cycle_rule=cycle_rule,
             currency=base_currency,
         )
 
     insights = _build_summary_insights(
         scope=scope,
         rows=rows,
+        today=today,
         period_start=period_start,
         period_end=period_end,
         cycle_rule=cycle_rule,
-        total_spent=quantize_money(total_spent, base_currency),
         uncategorized=uncategorized,
-        burn_rate=burn_rate,
         budget_limits=budget_limits,
         currency=base_currency,
     )
@@ -1199,10 +1217,11 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
             "label": scope_label,
         },
         **preferences,
-        "has_data": in_scope_count > 0 or non_base_currency_count > 0,
+        "has_data": in_scope_count + non_base_currency_count + pending_transfers > 0,
         "burn_rate": burn_rate,
         "insights": insights,
         "needs_review_count": needs_review_count,
+        "pending_transfers": pending_transfers,
         "confirmed_internal_transfers_count": confirmed_internal_transfers_count,
     }
 

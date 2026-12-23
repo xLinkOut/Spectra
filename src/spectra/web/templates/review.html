@@ -145,10 +145,10 @@
             : {{ _js("No review items are currently pending.") }};
 
         const batchCount = new Set((data.items || []).map(item => item.import_batch_id).filter(Boolean)).size;
-        document.getElementById('reviewBatchCount').textContent = batchCount.toLocaleString();
-        document.getElementById('reviewTotalCount').textContent = total.toLocaleString();
+        document.getElementById('reviewBatchCount').textContent = batchCount.toLocaleString(UI_LOCALE);
+        document.getElementById('reviewTotalCount').textContent = total.toLocaleString(UI_LOCALE);
         const transferCount = (data.items || []).filter(item => item.transfer_status === 'suggested').length;
-        document.getElementById('reviewTransferCount').textContent = transferCount.toLocaleString();
+        document.getElementById('reviewTransferCount').textContent = transferCount.toLocaleString(UI_LOCALE);
     }
 
     function renderSuggestions(item, index) {
@@ -331,6 +331,7 @@
     }
 
     document.getElementById('reasonFilter').addEventListener('change', () => loadReview(1));
+    document.getElementById('transferStatusFilter').value = new URLSearchParams(location.search).get('transfer_status') || '';
     document.getElementById('transferStatusFilter').addEventListener('change', () => loadReview(1));
     document.getElementById('batchFilter').addEventListener('input', () => {
         clearTimeout(window.__reviewBatchTimer);

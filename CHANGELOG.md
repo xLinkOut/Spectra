@@ -22,6 +22,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- Budget warnings compare each category with its own limit, instead of all spending with the sum of the limits
+- The cycle forecast counts rent, subscriptions, and other once-per-cycle payments once, instead of multiplying them by the days left
+- Suggested transfers no longer count as spending and income while they wait for a review
+- Dates, amounts, and percentages have one format on every page
 - The navigation menu scrolls on short screens
 - Statements whose dates include a time, such as Revolut CSV exports, are no longer skipped
 - Pending, reverted, and declined rows are ignored, and Revolut fees are included in the amount

@@ -123,4 +123,4 @@ def test_import_progress_is_translated() -> None:
     event = "data: " + json.dumps({"pct": 32, "step": "Categorizing 12 transaction(s)"}) + "\n\n"
     assert json.loads(server._translate_event(event)[6:]) == {"pct": 32, "step": "Categorizzazione di 12 movimenti"}
     assert server._translate_event(": keep-alive\n\n") == ": keep-alive\n\n"
-    assert i18n.translate_dates("01 May 2026 -> 31 May 2026") == "01 mag 2026 -> 31 mag 2026"
+    assert i18n.translate_dates("01 May 2026 -> 31 May 2026") == "1 mag 2026 -> 31 mag 2026"

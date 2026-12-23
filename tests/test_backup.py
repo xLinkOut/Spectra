@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 
 import pytest
 
 from spectra.backup import create_backup, restore_backup
 from spectra.db import BookmarkDB
+from spectra.services.ledger import restore
 
 
 def test_backup_and_restore_preserve_database_without_overwriting(tmp_path) -> None:
@@ -47,3 +49,41 @@ def test_restore_rejects_invalid_or_non_spectra_sqlite_database(tmp_path) -> Non
     with pytest.raises(ValueError, match="not a Spectra"):
         restore_backup(invalid, tmp_path / "restored.db")
     assert not (tmp_path / "restored.db").exists()
+
+
+def test_restore_command_only_fills_an_empty_ledger(tmp_path, monkeypatch, capsys) -> None:
+    ledger, backup, broken = tmp_path / "live" / "spectra.db", tmp_path / "copy.db", tmp_path / "broken.db"
+    monkeypatch.setenv("DB_PATH", str(ledger))
+    with BookmarkDB(tmp_path / "source.db") as db:
+        db.set_app_setting("base_currency", "CHF")
+    create_backup(tmp_path / "source.db", backup)
+    with sqlite3.connect(broken) as other:
+        other.execute("CREATE TABLE notes (id)")
+
+    def run(source, destination=ledger) -> None:
+        monkeypatch.setattr("sys.argv", ["restore", str(source), "--destination", str(destination)])
+        restore.main()
+
+    sidecar = tmp_path / "live" / "spectra.db-wal"
+    sidecar.parent.mkdir()
+    sidecar.touch()
+    for source, destination, reason in (
+        (backup, tmp_path / "elsewhere.db", "must match"),
+        (tmp_path / "missing.db", ledger, "does not exist"),
+        (backup, ledger, "sidecar"),
+    ):
+        with pytest.raises(SystemExit):
+            run(source, destination)
+        assert reason in capsys.readouterr().err
+    sidecar.unlink()
+    with pytest.raises(SystemExit):
+        run(broken)
+    assert not ledger.exists() and list(ledger.parent.iterdir()) == []
+
+    run(backup)
+    with BookmarkDB(ledger) as db:
+        assert db.get_app_setting("base_currency") == "CHF"
+    with pytest.raises(SystemExit):
+        run(backup)
+    with pytest.raises(ValueError, match="size limit"):
+        restore.restore(backup, tmp_path / "new.db", max_bytes=1)

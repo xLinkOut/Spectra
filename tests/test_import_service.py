@@ -5,7 +5,7 @@ from spectra.ai import CategorisedTransaction
 from spectra.config import Settings
 from spectra.csv_parser import ParsedTransaction, parse_csv
 from spectra.db import BookmarkDB
-from spectra.import_service import prepare_import
+from spectra.import_service import enrich_from_sources, prepare_import
 
 
 def _settings(path: Path) -> Settings:
@@ -99,3 +99,29 @@ def test_fx_failure_preserves_source_currency_and_amount(tmp_path: Path, monkeyp
     assert tx.conversion_error == "offline"
     assert tx.needs_review is True
     assert tx.review_reason == "currency_conversion_failed"
+
+
+def test_categorization_never_loses_or_invents_rows() -> None:
+    def source(number: str, description: str) -> ParsedTransaction:
+        return ParsedTransaction(id=number, date="2026-02-22", amount=-1, currency="eur", raw_description=description)
+
+    def answer(number: str, description: str, amount: float = -99) -> CategorisedTransaction:
+        return CategorisedTransaction(
+            id=number, original_description=description, clean_name="Shop", category="Food",
+            amount=amount, currency="USD", date="2020-01-01",
+        )
+
+    sources = [source("1", "BAR"), source("2", "PANE"), source("3", "TAXI"), source("4", "HOTEL"), source("5", "ZOO")]
+    rows = enrich_from_sources(
+        [
+            answer("1", "BAR"), answer("1", "BAR"), answer("x", "PANE"), answer("", "TAXI"),
+            answer("4", "OTHER"), answer("y", "UNKNOWN"), answer("", "UNKNOWN"),
+        ],
+        source_transactions=sources, import_batch_id="batch", provider="openai",
+    )
+    assert [row.id for row in rows] == ["1", "2", "3", "4", "5"]
+    assert {(row.amount, row.currency, row.date, row.import_batch_id) for row in rows} == {(-1, "EUR", "2026-02-22", "batch")}
+    assert [row.review_reason for row in rows] == [
+        "", *["ai_response_missing_source_id"] * 2, *["ai_response_incomplete"] * 2,
+    ]
+    assert [row.category for row in rows] == [*["Food"] * 3, *["Uncategorized"] * 2]

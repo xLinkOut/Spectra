@@ -10,7 +10,7 @@ import httpx
 
 from spectra.db import BookmarkDB
 from spectra.pipeline import run_inbox
-from tests.test_services_integration import LocalServiceStack, _events, service_stack  # noqa: F401
+from tests.service_stack import ServiceStack, upload_events
 
 HEADER = "Data;Descrizione;Importo\n"
 STATEMENT = HEADER + "01/12/2026;CANONE MENSILE;-2,00\n03/12/2026;ESSELUNGA MILANO;-30,00\n"
@@ -20,7 +20,7 @@ def _file(text: str) -> dict:
     return {"file": ("statement.csv", text.encode(), "text/csv")}
 
 
-def test_statements_follow_their_account(service_stack: LocalServiceStack, tmp_path: Path) -> None:  # noqa: F811
+def test_statements_follow_their_account(service_stack: ServiceStack, tmp_path: Path) -> None:
     with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as client:
         assert client.patch("/api/settings/preferences", json={"base_currency": "EUR"}).status_code == 200
         ids = {}
@@ -31,7 +31,7 @@ def test_statements_follow_their_account(service_stack: LocalServiceStack, tmp_p
         assert client.post("/api/accounts", json={"name": "hype"}).status_code == 400
 
         def upload(text: str, **data: str) -> dict:
-            return _events(client.post("/api/upload", files=_file(text), data=data).text)[-1]
+            return upload_events(client.post("/api/upload", files=_file(text), data=data).text)[-1]
 
         assert "Choose the account" in upload(STATEMENT)["step"]
         for name in ids:
@@ -93,7 +93,7 @@ def test_statements_follow_their_account(service_stack: LocalServiceStack, tmp_p
             assert client.get(page).status_code == 200
 
 
-def test_card_statement_completes_a_marked_transfer(service_stack: LocalServiceStack) -> None:  # noqa: F811
+def test_card_statement_completes_a_marked_transfer(service_stack: ServiceStack) -> None:
     with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as client:
         assert client.patch("/api/settings/preferences", json={"base_currency": "EUR"}).status_code == 200
         ids = {
@@ -102,7 +102,7 @@ def test_card_statement_completes_a_marked_transfer(service_stack: LocalServiceS
         }
 
         def save(kind: str, rows: str) -> None:
-            events = _events(client.post(
+            events = upload_events(client.post(
                 "/api/upload", files=_file(HEADER + rows), data={"account_id": ids[kind]},
             ).text)
             saved = client.post("/api/confirm", json={
@@ -127,7 +127,7 @@ def test_card_statement_completes_a_marked_transfer(service_stack: LocalServiceS
         assert balances == {ids["checking"]: "-850.00", ids["credit_card"]: "0.00"}
 
 
-def test_an_excel_statement_repeats_its_csv(service_stack: LocalServiceStack) -> None:  # noqa: F811
+def test_an_excel_statement_repeats_its_csv(service_stack: ServiceStack) -> None:
     from tests.test_xlsx_parser import _book
 
     book = _book([
@@ -139,11 +139,11 @@ def test_an_excel_statement_repeats_its_csv(service_stack: LocalServiceStack) ->
     with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as client:
         client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
         account = client.post("/api/accounts", json={"name": "Hype"}).json()["account"]["account_id"]
-        staged = _events(client.post("/api/upload", files=_file(STATEMENT), data={"account_id": account}).text)[-1]
+        staged = upload_events(client.post("/api/upload", files=_file(STATEMENT), data={"account_id": account}).text)[-1]
         client.post("/api/confirm", json={"job_id": staged["job_id"], "transactions": staged["transactions"]})
 
         assert client.post("/api/upload/inspect", files=excel).json()["transactions"] == 3
-        staged = _events(client.post("/api/upload", files=excel, data={"account_id": account}).text)[-1]
+        staged = upload_events(client.post("/api/upload", files=excel, data={"account_id": account}).text)[-1]
         assert [row["amount"] for row in staged["transactions"]] == [-9.5]
         client.post("/api/confirm", json={"job_id": staged["job_id"], "transactions": staged["transactions"]})
         assert client.get("/api/transactions").json()["total"] == 3

@@ -73,3 +73,25 @@ def test_configured_cloud_provider_still_works(monkeypatch, cloud_calls) -> None
     )
     assert response.status_code == 200
     assert cloud_calls == ["gemini"]
+
+
+def test_status_and_failures_do_not_reveal_details(monkeypatch, cloud_calls) -> None:
+    client = TestClient(enrichment.app)
+    for provider in ("local", "openai", "gemini"):
+        _configure(monkeypatch, provider)
+        status = client.get("/internal/v1/enrichment/provider-status").json()
+        assert status == {"provider": provider, "ready": True}
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    assert client.get("/internal/v1/enrichment/provider-status").json()["ready"] is False
+    assert client.post(URL, json={"provider": "gemini", "transactions": [ROW]}).status_code == 503
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("POS ESSELUNGA")
+
+    monkeypatch.setattr(enrichment, "categorise_local", fail)
+    failed = client.post(URL, json={"provider": "local", "transactions": [ROW]})
+    assert (failed.status_code, failed.json()["detail"]) == (503, "Categorization service failed")
+    monkeypatch.setattr(enrichment, "convert_currency_result", fail)
+    rate = {"amount": "1", "from_currency": "USD", "to_currency": "EUR", "rate_date": "2026-02-22", "persist_rate": False}
+    failed = client.post("/internal/v1/enrichment/fx/convert", json=rate)
+    assert (failed.status_code, "ESSELUNGA" in failed.text) == (503, False)

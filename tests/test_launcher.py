@@ -2,10 +2,13 @@
 
 from pathlib import Path
 import re
+import subprocess
+
+import pytest
 
 from spectra.config import Settings
 from spectra.launcher import _child_environment
-from spectra import pipeline
+from spectra import launcher, pipeline
 
 
 def test_launcher_passes_optional_credentials_only_to_their_service(
@@ -110,3 +113,71 @@ def test_cli_serve_uses_launcher_role_without_financial_store_migration(monkeypa
     assert loaded_roles == ["launcher"]
     assert launched[0][0].service_role == "launcher"
     assert launched[0][1:] == ("127.0.0.1", 8099)
+
+
+class _Child:
+    """A service process that stops by itself after ``lives`` checks."""
+
+    def __init__(self, command: list[str], lives: float, stubborn: bool) -> None:
+        self.app = command[3]
+        self.lives, self.stubborn = lives, stubborn
+        self.ended: list[str] = []
+
+    def poll(self) -> int | None:
+        self.lives -= 1
+        return None if self.lives > 0 else 1
+
+    def terminate(self) -> None:
+        self.ended.append("terminate")
+
+    def kill(self) -> None:
+        self.ended.append("kill")
+
+    def wait(self, timeout: float) -> None:
+        if self.stubborn and "kill" not in self.ended:
+            raise subprocess.TimeoutExpired("service", timeout)
+
+
+@pytest.mark.parametrize(("lives", "message", "started"), [
+    ({}, None, 4),
+    ({"gateway": 3}, "stopped unexpectedly", 4),
+    ({"importer": 0}, "exited before readiness", 3),
+])
+def test_launcher_stops_every_service_it_started(monkeypatch, lives, message, started) -> None:
+    children: list[_Child] = []
+
+    def start(command: list[str], env: dict[str, str]) -> _Child:
+        role = env["SPECTRA_SERVICE_ROLE"]
+        children.append(_Child(command, lives.get(role, float("inf")), stubborn=role == "ledger"))
+        return children[-1]
+
+    class Ready:
+        status = 200
+        __enter__ = lambda self: self  # noqa: E731
+        __exit__ = lambda self, *_exc: None  # noqa: E731
+
+    def pause(_seconds: float) -> None:
+        if not lives:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(launcher.subprocess, "Popen", start)
+    monkeypatch.setattr(launcher, "urlopen", lambda *_args, **_kwargs: Ready())
+    monkeypatch.setattr(launcher.time, "sleep", pause)
+    if message:
+        with pytest.raises(RuntimeError, match=message):
+            launcher.launch_local_services(Settings(service_role="launcher"))
+    else:
+        launcher.launch_local_services(Settings(service_role="launcher"))
+    assert len(children) == started
+    running = [child for child in children if child.lives > 0]
+    assert all(child.ended[0] == "terminate" for child in running)
+    assert children[0].ended == ["terminate", "kill"]
+
+
+def test_launcher_refuses_unusable_ports(monkeypatch) -> None:
+    settings = Settings(service_role="launcher")
+    with pytest.raises(ValueError, match="must differ"):
+        launcher.launch_local_services(settings, port=8081)
+    monkeypatch.setenv("SPECTRA_LEDGER_PORT", "70000")
+    with pytest.raises(ValueError, match="between 1 and 65535"):
+        launcher.launch_local_services(settings)

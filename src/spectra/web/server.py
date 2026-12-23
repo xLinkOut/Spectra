@@ -52,6 +52,7 @@ from spectra.review import (
     apply_review_state,
 )
 from spectra.rules import VALID_RULE_TYPES, normalize_rule_type
+from spectra.spreadsheet import spreadsheet_safe
 
 logger = logging.getLogger("spectra.web")
 
@@ -417,7 +418,7 @@ def _csv_safe_value(value: Any) -> Any:
         return ""
     if isinstance(value, bool):
         return "1" if value else "0"
-    return value
+    return spreadsheet_safe(value)
 
 
 def _transactions_to_csv(rows: list[dict[str, Any]]) -> str:

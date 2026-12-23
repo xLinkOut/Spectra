@@ -1064,6 +1064,13 @@
         });
     }
 
+    // Quote text for CSV and stop spreadsheets from running it as a formula.
+    function csvCell(value) {
+        const text = String(value ?? '');
+        const safe = /^ *[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
+        return `"${safe.replaceAll('"', '""')}"`;
+    }
+
     async function exportCSV() {
         try {
             // Fetch ALL transactions (paginate through)
@@ -1084,7 +1091,7 @@
 
             let csv = 'Date,Merchant,Category,Amount\n';
             for (const t of allTx) {
-                csv += `${t.date},"${t.merchant}","${t.category}",${t.amount}\n`;
+                csv += `${csvCell(t.date)},${csvCell(t.merchant)},${csvCell(t.category)},${Number(t.amount)}\n`;
             }
 
             const blob = new Blob([csv], { type: 'text/csv' });

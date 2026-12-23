@@ -20,6 +20,7 @@ from spectra.ai import CategorisedTransaction
 from spectra.config import load_settings
 from spectra.import_service import parse_file, prepare_import
 from spectra.dashboard import refresh_dashboard
+from spectra.request_guard import install_request_guard
 from spectra.sheets import SheetsClient
 from spectra.services.clients import EnrichmentClient, LedgerClient, ServiceUnavailable
 from spectra.services.contracts import CommitImportRequest, ImportConfirmRequest
@@ -28,6 +29,7 @@ from spectra.services.importer.store import ImportJobStore
 
 logger = logging.getLogger("spectra.services.importer")
 app = FastAPI(title="Spectra Import", version="1.0", docs_url=None, redoc_url=None)
+install_request_guard(app)
 _IMPORT_SLOTS = threading.BoundedSemaphore(2)
 
 

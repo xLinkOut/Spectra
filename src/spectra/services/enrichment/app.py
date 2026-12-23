@@ -12,11 +12,13 @@ from spectra.config import load_settings
 from spectra.fx import FXConversionError, convert_currency_result
 from spectra.local_categorizer import categorise_local
 from spectra.ml_classifier import train_classifier
+from spectra.request_guard import install_request_guard
 from spectra.services.contracts import CategorizeRequest, FxConvertRequest
 from spectra.services.enrichment.storage import FXRateCache
 
 logger = logging.getLogger("spectra.services.enrichment")
 app = FastAPI(title="Spectra Enrichment", version="1.0", docs_url=None, redoc_url=None)
+install_request_guard(app)
 
 
 @app.get("/health/live")

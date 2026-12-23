@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from spectra.money import as_decimal, quantize_money
+from spectra.spreadsheet import spreadsheet_safe
 
 logger = logging.getLogger("spectra.budget")
 
@@ -93,7 +94,7 @@ def sync_budget_sheet(sheets_client: Any, categories: list[str], currency: str =
         _apply_budget_header_formatting(sheets_client, ws.id)
 
     # Append any new categories (budget = 0, user fills them in)
-    new_rows = [[cat, 0] for cat in sorted(categories) if cat not in existing_cats]
+    new_rows = [[spreadsheet_safe(cat), 0] for cat in sorted(categories) if cat not in existing_cats]
     if new_rows:
         ws.append_rows(new_rows, value_input_option="USER_ENTERED")
         logger.info("Added %d new categories to Budget tab", len(new_rows))

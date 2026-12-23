@@ -14,6 +14,7 @@ import gspread
 from google.oauth2.service_account import Credentials
 
 from spectra.ai import CategorisedTransaction
+from spectra.spreadsheet import spreadsheet_safe
 
 logger = logging.getLogger("spectra.sheets")
 
@@ -372,8 +373,9 @@ class SheetsClient:
 
             rows: list[list[Any]] = [
                 [
-                    t.date, t.original_description, t.clean_name, t.category,
-                    t.amount, t.currency, t.recurring,
+                    t.date, spreadsheet_safe(t.original_description),
+                    spreadsheet_safe(t.clean_name), spreadsheet_safe(t.category),
+                    t.amount, t.currency, spreadsheet_safe(t.recurring),
                     t.original_amount if t.original_amount is not None else "",
                     t.original_currency if t.original_currency is not None else "",
                 ]

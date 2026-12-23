@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import httpx
 
+from spectra.db import BookmarkDB
 from spectra.pipeline import run_inbox
 from tests.test_services_integration import LocalServiceStack, _events, service_stack  # noqa: F401
 
@@ -44,6 +46,18 @@ def test_statements_follow_their_account(service_stack: LocalServiceStack, tmp_p
             assert saved.status_code == 200, saved.text
         assert client.get("/api/transactions").json()["total"] == 4
         assert client.get("/api/transactions", params={"account_id": ids["Example"]}).json()["total"] == 2
+
+        # The same statement again saves nothing but shows the account is current.
+        def updated() -> str:
+            accounts = client.get("/api/accounts").json()["accounts"]
+            return next(row["last_updated_on"] for row in accounts if row["account_id"] == ids["Example"])
+
+        assert updated() == date.today().isoformat()
+        with BookmarkDB(service_stack.settings().db_path) as db:
+            db._conn.execute("UPDATE accounts SET last_updated_on = ''")
+            db._conn.commit()
+        assert upload(STATEMENT, account_id=ids["Example"])["transactions"] == []
+        assert updated() == date.today().isoformat()
 
         inspection = client.post("/api/upload/inspect", files=_file(STATEMENT)).json()
         assert inspection["unidentified"] == 2

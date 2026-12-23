@@ -18,6 +18,8 @@ _ACCOUNT_COLUMN_DEFS = {
     "is_joint": "INTEGER NOT NULL DEFAULT 0",
     "is_archived": "INTEGER NOT NULL DEFAULT 0",
     "opening_balance_decimal": "TEXT NOT NULL DEFAULT '0'",
+    # Day of the last statement that reached the newest saved movement.
+    "last_updated_on": "TEXT NOT NULL DEFAULT ''",
 }
 _TABLES = """
 CREATE TABLE IF NOT EXISTS account_aliases (
@@ -61,7 +63,7 @@ class AccountStore:
         rows = self._conn.execute(
             """SELECT a.account_id, a.display_name, a.currency, a.balance, a.balance_decimal,
                       a.balance_as_of, a.balance_source, a.account_type, a.last_digits,
-                      a.is_joint, a.is_archived, a.opening_balance_decimal,
+                      a.is_joint, a.is_archived, a.opening_balance_decimal, a.last_updated_on,
                       COUNT(t.tx_id), MIN(t.date), MAX(t.date)
                FROM accounts a LEFT JOIN tx_history t ON t.account_id = a.account_id
                GROUP BY a.account_id
@@ -75,7 +77,8 @@ class AccountStore:
                 "account_type": row[7], "account_type_label": ACCOUNT_TYPES.get(row[7], row[7]),
                 "last_digits": row[8], "is_joint": bool(row[9]), "is_archived": bool(row[10]),
                 "opening_balance": str(row[11]),
-                "transaction_count": int(row[12]), "first_date": row[13], "last_date": row[14],
+                "last_updated_on": row[12],
+                "transaction_count": int(row[13]), "first_date": row[14], "last_date": row[15],
             }
             for row in rows
         ]
@@ -293,6 +296,22 @@ class AccountStore:
         ).fetchone()
         return str(row[0]) if row else ""
 
+    def mark_accounts_updated(self, statement_dates: dict[str, str]) -> None:
+        """Note today's update of accounts whose statement is not an older one.
+
+        ``statement_dates`` holds the newest movement in the statement for each
+        account. An unused card has no new movements and is still up to date.
+        """
+        with self._conn:
+            self._mark_accounts_updated(statement_dates)
+
+    def _mark_accounts_updated(self, statement_dates: dict[str, str]) -> None:
+        self._conn.executemany(
+            """UPDATE accounts SET last_updated_on = ? WHERE account_id = ? AND ? >= COALESCE(
+                   (SELECT MAX(date) FROM tx_history WHERE tx_history.account_id = accounts.account_id), '')""",
+            [(date.today().isoformat(), key, newest) for key, newest in statement_dates.items()],
+        )
+
     def _remember_import(self, account_links: dict[str, str], import_format: dict[str, str]) -> None:
         self._conn.executemany(
             "INSERT OR REPLACE INTO account_aliases (alias, account_id) VALUES (?, ?)",
@@ -362,6 +381,11 @@ class AccountStore:
             return {"error": "Import not found.", "not_found": True}
         groups = {str(row[1]) for row in rows if row[1]}
         with self._conn:
+            self._conn.execute(
+                """UPDATE accounts SET last_updated_on = '' WHERE account_id IN
+                       (SELECT account_id FROM tx_history WHERE import_batch_id = ?)""",
+                (batch,),
+            )
             self._conn.executemany(
                 "DELETE FROM seen_transactions WHERE tx_id = ?", [(row[0],) for row in rows],
             )

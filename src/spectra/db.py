@@ -545,6 +545,7 @@ class BookmarkDB(AccountStore, ContributionStore):
         existing_transfer_updates: list[dict[str, Any]] | None = None,
         account_links: dict[str, str] | None = None,
         import_format: dict[str, str] | None = None,
+        statement_dates: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Atomically commit financial rows and an idempotent retry receipt."""
         key = str(idempotency_key).strip()
@@ -565,6 +566,7 @@ class BookmarkDB(AccountStore, ContributionStore):
                 existing_transfer_updates=existing_transfer_updates,
             )
             self._remember_import(account_links or {}, import_format or {})
+            self._mark_accounts_updated(statement_dates or {})
             result = {"ok": True, "transaction_count": len(transactions)}
             self._conn.execute(
                 "INSERT INTO import_commits (idempotency_key, result_json) VALUES (?, ?)",

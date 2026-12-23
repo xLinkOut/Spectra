@@ -174,6 +174,7 @@ def confirm_review(
         existing_transfer_updates=transfer_updates,
         account_links=(context or {}).get("account_links", {}),
         import_format=(context or {}).get("import_format", {}),
+        statement_dates=(context or {}).get("statement_dates", {}),
     ))
     review_count = sum(1 for tx in rows if tx.needs_review)
     transfer_count = sum(1 for tx in rows if tx.transfer_status == "suggested")

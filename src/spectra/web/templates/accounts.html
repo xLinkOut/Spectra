@@ -204,7 +204,8 @@
                     </div>
                 </td>
                 <td>${escapeHtml(item.account_type_label)}</td>
-                <td>${escapeHtml(item.last_date || '—')}</td>
+                <td>${escapeHtml(item.last_date || '—')}
+                    ${item.last_updated_on > (item.last_date || '') ? `<div class="table-cell-muted">Checked on ${escapeHtml(item.last_updated_on)}</div>` : ''}</td>
                 <td style="text-align:right">${balanceHtml(item)}</td>
                 <td style="text-align:right">${item.transaction_count}</td>
                 <td><div class="account-actions">

@@ -248,9 +248,9 @@
 
         panel.style.display = 'block';
         list.innerHTML = insights.map(item => `
-            <a class="insight-card insight-${item.severity || 'info'}" href="${item.href || '#'}">
-                <div class="insight-title">${item.title}</div>
-                <div class="insight-detail">${item.detail}</div>
+            <a class="insight-card insight-${escapeHtml(item.severity || 'info')}" href="${escapeHtml(item.href || '#')}">
+                <div class="insight-title">${escapeHtml(item.title)}</div>
+                <div class="insight-detail">${escapeHtml(item.detail)}</div>
             </a>
         `).join('');
     }
@@ -307,7 +307,7 @@
                 merchantList.innerHTML = data.top_merchants.map((m, i) => `
                 <li class="merchant-item">
                     <span class="merchant-rank">${i + 1}</span>
-                    <span class="merchant-name">${m.name}</span>
+                    <span class="merchant-name">${escapeHtml(m.name)}</span>
                     <span class="merchant-amount">${formatCurrency(m.total)}</span>
                 </li>
             `).join('');

@@ -80,7 +80,7 @@
             return `
             <div class="budget-card" style="animation-delay: ${i * 0.05}s">
                 <div class="budget-card-header">
-                    <span class="budget-category">${item.category}</span>
+                    <span class="budget-category">${escapeHtml(item.category)}</span>
                     <span class="budget-status-label status-${item.status}"><span class="budget-status-dot" aria-hidden="true"></span>${statusLabel}</span>
                 </div>
                 <div class="budget-amounts">
@@ -88,7 +88,7 @@
                         ${formatCurrency(item.spent)}
                     </span>
                     <span class="budget-sep"> / </span>
-                    <span class="budget-limit-display" onclick="editLimit(this, '${item.category}', ${hasLimit ? item.limit : ''})"
+                    <span class="budget-limit-display" onclick="editLimit(this, ${jsArg(item.category)}, ${hasLimit ? Number(item.limit) : 'null'})"
                           title="Click to set limit">
                         ${hasLimit ? formatCurrency(item.limit) : 'Set limit'}
                     </span>

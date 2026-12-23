@@ -95,19 +95,10 @@
         return window.SpectraTheme?.getCssVar(name, fallback) || fallback;
     }
 
-    function escapeHtml(value) {
-        return String(value ?? '')
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
-
     function categoryOptionsHtml(selected = '') {
         return categories.map(cat => {
             const isSelected = cat === selected ? 'selected' : '';
-            return `<option value="${cat}" ${isSelected}>${cat}</option>`;
+            return `<option value="${escapeHtml(cat)}" ${isSelected}>${escapeHtml(cat)}</option>`;
         }).join('');
     }
 
@@ -299,11 +290,11 @@
                 extraBadges.push(`<span class="settings-badge warning tx-meta-badge">Currency unknown</span>`);
             }
             const checkbox = isUncategorized
-                ? `<input type="checkbox" class="uncategorized-check" value="${t.id}" aria-label="Select transaction">`
+                ? `<input type="checkbox" class="uncategorized-check" value="${escapeHtml(t.id)}" aria-label="Select transaction">`
                 : '';
             const quickCategorySelect = isUncategorized
                 ? `<div class="quick-category-wrap">
-                    <select class="quick-category-select" onchange="applyQuickCategory('${t.id}', this)">
+                    <select class="quick-category-select" onchange="applyQuickCategory(${jsArg(t.id)}, this)">
                         <option value="">Assign…</option>
                         ${categoryOptionsHtml()}
                     </select>
@@ -312,15 +303,15 @@
 
             html += `<tr>
             <td>${checkbox}</td>
-            <td>${t.date}</td>
+            <td>${escapeHtml(t.date)}</td>
             <td>
-                <span class="editable" onclick="editField(this, '${t.id}', 'merchant')">${t.merchant}</span>
+                <span class="editable" onclick="editField(this, ${jsArg(t.id)}, 'merchant')">${escapeHtml(t.merchant)}</span>
                 ${extraBadges.length ? `<div class="tx-meta-row">${extraBadges.join('')}</div>` : ''}
             </td>
             <td>
-                <span class="${badgeClass}" onclick="editField(this, '${t.id}', 'category')">
+                <span class="${badgeClass}" onclick="editField(this, ${jsArg(t.id)}, 'category')">
                     <span class="badge-dot" style="${dotColor}"></span>
-                    ${t.category}
+                    ${escapeHtml(t.category)}
                 </span>
                 ${quickCategorySelect}
             </td>
@@ -431,7 +422,7 @@
             return;
         }
 
-        const res = await fetch(`/api/transactions/${txId}`, {
+        const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ category }),
@@ -467,7 +458,7 @@
             if (newVal && newVal !== current) {
                 const body = {};
                 body[field] = newVal;
-                await fetch(`/api/transactions/${txId}`, {
+                await fetch(`/api/transactions/${encodeURIComponent(txId)}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body),

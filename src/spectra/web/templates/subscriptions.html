@@ -113,7 +113,7 @@
 
         const rows = sortedItems.map(item => `
             <tr>
-                <td>${item.merchant}</td>
+                <td>${escapeHtml(item.merchant)}</td>
                 <td>
                     <span class="cadence-badge ${cadenceClass(item.cadence_days)}">${cadenceLabel(item.cadence_days)}</span>
                     <span class="cadence-days">${item.cadence_days}d</span>

@@ -218,6 +218,23 @@
             return defaultCurrency;
         }
 
+        // Escape untrusted text for HTML content and quoted attributes.
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#39;');
+        }
+
+        // Encode a value as a JavaScript literal inside an inline event handler.
+        // HTML escaping alone is not enough there: the browser decodes entities
+        // before it parses the handler as JavaScript.
+        function jsArg(value) {
+            return escapeHtml(JSON.stringify(value ?? null));
+        }
+
         const themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
         function emitThemeChange(detail) {

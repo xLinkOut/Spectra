@@ -123,15 +123,6 @@
     const zone = document.getElementById('uploadZone');
     const fileInput = document.getElementById('fileInput');
 
-    function escapeHtml(value) {
-        return String(value ?? '')
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
-
     function normalizePreviewText(value) {
         return String(value || '')
             .toLowerCase()
@@ -260,7 +251,7 @@
 
         const suggestionsHtml = suggestions.length
             ? `<div class="preview-suggestions">${suggestions.map(item => `
-                <button class="btn btn-secondary btn-sm preview-suggestion-btn" type="button" onclick='applyCategorySuggestion(${index}, ${JSON.stringify(String(item.category))})'>
+                <button class="btn btn-secondary btn-sm preview-suggestion-btn" type="button" onclick="applyCategorySuggestion(${index}, ${jsArg(String(item.category))})">
                     ${escapeHtml(item.category)}${item.score != null ? ` · ${Math.round(Number(item.score) * 100)}%` : ''}
                 </button>
             `).join('')}</div>`

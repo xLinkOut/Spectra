@@ -18,6 +18,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- Statements whose dates include a time, such as Revolut CSV exports, are no longer skipped
+- Pending, reverted, and declined rows are ignored, and Revolut fees are included in the amount
 - The dashboard no longer fails when a budget limit is set and projected spending is below it
 - Two movements inside the same account are no longer suggested as a transfer
 - Saving an import from the browser no longer fails when a transaction has a whole amount such as `-30.00`

@@ -85,6 +85,13 @@ _FIELD_ALIASES = {
 # A running balance is never the amount of a movement, even in headers such as
 # "Importo saldo" that also contain an amount alias.
 _BALANCE_WORDS = {"saldo", "balance"}
+_TIME_SUFFIX_RE = re.compile(r"[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:Z|[+-]\d{2}:?\d{2})?$")
+# Rows that never moved money, or have not yet. A pending row is imported from
+# a later statement, once it is final.
+_UNSETTLED_STATES = {
+    "pending", "reverted", "declined", "failed", "cancelled", "canceled",
+    "in attesa", "stornato", "stornata", "annullato", "annullata", "rifiutato", "rifiutata",
+}
 _NUMERIC_DATE_RE = re.compile(
     r"^\s*(?P<a>\d{1,4})[\/\-.](?P<b>\d{1,2})[\/\-.](?P<c>\d{1,4})\s*$"
 )
@@ -187,7 +194,7 @@ def _infer_day_first_preference(raw_dates: list[str]) -> bool:
     month_first_votes = 0
 
     for raw in raw_dates:
-        match = _NUMERIC_DATE_RE.match(str(raw or ""))
+        match = _NUMERIC_DATE_RE.match(_TIME_SUFFIX_RE.sub("", str(raw or "").strip()))
         if not match:
             continue
         a = int(match.group("a"))
@@ -210,7 +217,7 @@ def _parse_date(raw: str, prefer_day_first: bool = True) -> str:
     """Normalize date to YYYY-MM-DD from common formats."""
     from datetime import datetime
 
-    s = raw.strip()
+    s = _TIME_SUFFIX_RE.sub("", raw.strip())
     if re.fullmatch(r"\d{8}", s):
         dt = datetime.strptime(s, "%Y%m%d")
         if dt.year < 2000 or dt.year > 2100:
@@ -578,6 +585,11 @@ def parse_csv(
             f"Cannot find amount column in CSV headers: {headers}"
         )
 
+    names = [_normalize_header_name(header) for header in headers]
+    state_index = next((i for i, name in enumerate(names) if name in {"state", "status", "stato"}), None)
+    # Revolut lists the fee apart from the amount; both leave the balance.
+    fee_index = names.index("fee") if {"product", "state", "fee"} <= set(names) else None
+
     transactions: list[ParsedTransaction] = []
     skipped = 0
     day_first = _infer_day_first_preference(
@@ -596,6 +608,12 @@ def parse_csv(
             continue
         # Skip rows that are too short
         if len(row) <= max(col.values()):
+            continue
+
+        if (
+            state_index is not None and state_index < len(row)
+            and _normalize(row[state_index]) in _UNSETTLED_STATES
+        ):
             continue
 
         try:
@@ -626,6 +644,8 @@ def parse_csv(
                 raise ValueError("Missing description")
 
             amount = _parse_row_amount(row, col)
+            if fee_index is not None and fee_index < len(row) and row[fee_index].strip():
+                amount = round(amount - abs(_parse_amount(row[fee_index])), 4)
 
             row_currency = _resolve_row_currency(row, col, currency)
             account_identity = (

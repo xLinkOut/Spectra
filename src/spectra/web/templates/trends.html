@@ -144,7 +144,7 @@
     function renderYearTabs() {
         const tabs = document.getElementById('yearTabs');
         tabs.innerHTML = trendsData.years.map(y => `
-            <button class="year-tab" id="tab-${y}" onclick="selectYear('${y}')">${y}</button>
+            <button class="year-tab" id="tab-${escapeHtml(y)}" onclick="selectYear(${jsArg(y)})">${escapeHtml(y)}</button>
         `).join('');
     }
 

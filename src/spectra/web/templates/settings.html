@@ -349,15 +349,6 @@
 <script>
     let settingsCategories = [];
 
-    function escapeHtml(value) {
-        return String(value ?? '')
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
-
     function ordSuffix(d) {
         if (d >= 11 && d <= 13) return 'th';
         switch (d % 10) {
@@ -726,9 +717,9 @@
                         <span>${rule.is_active ? 'On' : 'Off'}</span>
                     </label>
                 </td>
-                <td><code>${rule.rule_type}</code></td>
+                <td><code>${escapeHtml(rule.rule_type)}</code></td>
                 <td><code>${escapeHtml(rule.pattern)}</code></td>
-                <td>${rule.category}</td>
+                <td>${escapeHtml(rule.category)}</td>
                 <td style="text-align:right;">
                     <button class="btn btn-secondary btn-sm" type="button" onclick="moveRule(${rule.id}, 'up')">↑</button>
                     <button class="btn btn-secondary btn-sm" type="button" onclick="moveRule(${rule.id}, 'down')">↓</button>
@@ -943,7 +934,7 @@
         datalist.innerHTML = settingsCategories
             .slice()
             .sort((a, b) => a.localeCompare(b))
-            .map(cat => `<option value="${cat}"></option>`)
+            .map(cat => `<option value="${escapeHtml(cat)}"></option>`)
             .join('');
     }
 

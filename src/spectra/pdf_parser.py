@@ -7,8 +7,10 @@ import hashlib
 import re
 from pathlib import Path
 
+from spectra.column_labels import ColumnLabels
 from spectra.csv_parser import (
     ParsedTransaction,
+    _currency_columns,
     _make_id,
     _map_columns,
     _parse_amount,
@@ -24,6 +26,7 @@ logger = logging.getLogger("spectra.pdf_parser")
 def parse_pdf(
     file_path: str | Path,
     currency: str = "EUR",
+    labels: ColumnLabels | None = None,
 ) -> list[ParsedTransaction]:
     """Extract transactions from a bank PDF statement.
 
@@ -54,7 +57,7 @@ def parse_pdf(
 
     with pdfplumber.open(path) as pdf:
         # ── Strategy 1: Table extraction ─────────────────────────
-        table_transactions = _extract_from_tables(pdf, currency)
+        table_transactions = _extract_from_tables(pdf, currency, labels)
 
         # ── Strategy 2: Text-based regex extraction ───────────────
         text_transactions = _extract_from_text_with_pypdf(path, PdfReader, currency)
@@ -97,7 +100,9 @@ def parse_pdf(
 # ── Strategy 1: Table extraction ─────────────────────────────────
 
 
-def _extract_from_tables(pdf: Any, currency: str) -> list[ParsedTransaction]:
+def _extract_from_tables(
+    pdf: Any, currency: str, labels: ColumnLabels | None = None,
+) -> list[ParsedTransaction]:
     """Try to extract transaction tables from each PDF page."""
     all_rows: list[list[str]] = []
     header: list[str] | None = None
@@ -110,7 +115,7 @@ def _extract_from_tables(pdf: Any, currency: str) -> list[ParsedTransaction]:
 
             # Find the header row (first row with recognizable column names)
             potential_header = [str(c or "").strip() for c in table[0]]
-            col_map = _map_columns(potential_header)
+            col_map = _map_columns(potential_header, labels)
 
             if "date" in col_map and ("amount" in col_map or "credit" in col_map or "debit" in col_map):
                 if header is None:
@@ -123,16 +128,18 @@ def _extract_from_tables(pdf: Any, currency: str) -> list[ParsedTransaction]:
     if not all_rows or header is None:
         return []
 
-    return _rows_to_transactions(header, all_rows, currency)
+    return _rows_to_transactions(header, all_rows, currency, labels)
 
 
 def _rows_to_transactions(
     header: list[str],
     rows: list[list[str]],
     currency: str,
+    labels: ColumnLabels | None = None,
 ) -> list[ParsedTransaction]:
     """Convert table rows to ParsedTransaction objects using column mapping."""
-    col = _map_columns(header)
+    col = _map_columns(header, labels)
+    currency_columns = _currency_columns(header, labels)
     transactions: list[ParsedTransaction] = []
     skipped = 0
     occurrences: dict[tuple[str, str, float, str, str], int] = {}
@@ -165,7 +172,7 @@ def _rows_to_transactions(
             statement_category = row[col["category"]].strip() if "category" in col else ""
             statement_category = statement_category.replace("€", "").strip()
 
-            row_currency = _resolve_row_currency(row, col, currency.upper())
+            row_currency = _resolve_row_currency(row, currency_columns, currency.upper())
             account_identity = row[col["account"]].strip() if "account" in col and col["account"] < len(row) else ""
             account_name = _safe_account_label(account_identity)
             account_id = (

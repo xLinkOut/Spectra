@@ -738,3 +738,21 @@ tr:has(.row-menu[open]) { position: relative; z-index: 5; }
 
 /* Read by screen readers only. */
 .sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Column names: a list of removable labels per field. */
+.column-labels { align-items: flex-start; }
+.column-labels .settings-label { flex: 0 0 230px; }
+.label-editor { display: grid; flex: 1; gap: 10px; min-width: 0; }
+.label-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.label-chip { display: inline-flex; align-items: center; padding-left: 10px; border-radius: 14px; background: var(--bg-hover); color: var(--text); font-size: 12px; overflow-wrap: anywhere; }
+.label-chip button { width: 28px; height: 28px; flex-shrink: 0; border: 0; border-radius: 50%; background: none; color: var(--text-muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.label-chip button:hover { color: var(--negative); }
+.label-form { display: flex; gap: 8px; }
+.label-form input { width: 200px; min-width: 0; }
+
+@media (max-width: 768px) {
+    .column-labels { flex-direction: column; }
+    .column-labels .settings-label { flex: none; }
+    .label-editor { width: 100%; }
+    .label-form input { flex: 1; }
+}

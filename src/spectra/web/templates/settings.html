@@ -12,6 +12,7 @@
 <nav class="section-nav settings-nav" aria-label="{{ _("Settings sections") }}">
     <a class="section-nav-link" href="#settings-setup">{{ _("General") }}</a>
     <a class="section-nav-link" href="#settings-automation">{{ _("Automation") }}</a>
+    <a class="section-nav-link" href="#settings-import">{{ _("Import") }}</a>
     <a class="section-nav-link" href="#settings-data">{{ _("Data and security") }}</a>
 </nav>
 
@@ -256,6 +257,46 @@
                 <small>{{ _("Auto-sync transactions when {variable} is configured.", variable="<code>SPREADSHEET_ID</code>") }}</small>
             </div>
             <span class="settings-badge" id="sheetsStatus">—</span>
+        </div>
+    </div>
+</section>
+
+<section class="settings-section" id="settings-import">
+    <h2 class="sr-only">{{ _("Import") }}</h2>
+
+    <div class="settings-group" id="settings-columns">
+        <h3>{{ _("Column names in statements") }}</h3>
+        <p class="settings-group-copy">{{ _("How Spectra finds each value in CSV, XLSX, and PDF tables. Capital letters and punctuation do not matter, and extra words before or after a name are accepted. Changes apply to the next import.") }}</p>
+        {% for field, title, hint in [
+            ("date", _("Date"), _("If several columns match, the first one is used.")),
+            ("description", _("Description"), ""),
+            ("amount", _("Amount"), _("One column with positive and negative values.")),
+            ("debit", _("Money out"), _("Used with “Money in” when there is no amount column.")),
+            ("credit", _("Money in"), ""),
+            ("currency", _("Currency"), ""),
+            ("counterpart", _("Counterparty"), _("Who paid or was paid.")),
+            ("detail", _("Details"), _("Added to the description.")),
+            ("category", _("Category"), ""),
+            ("account", _("Account"), _("IBAN, number, or name of the account.")),
+            ("balance", _("Balance"), _("Never read as an amount.")),
+            ("fee", _("Fee"), _("Subtracted from the amount. Remove the name if your bank already includes it. Needs the exact name.")),
+            ("state", _("Status"), _("Needs the exact name.")),
+            ("skipped_state", _("Statuses to skip"), _("Rows with these values in the status column are not imported.")),
+        ] %}
+        <div class="settings-row column-labels" data-field="{{ field }}" data-title="{{ title }}">
+            <div class="settings-label">{{ title }}{% if hint %}<small>{{ hint }}</small>{% endif %}</div>
+            <div class="label-editor">
+                <ul class="label-chips"></ul>
+                <form class="label-form">
+                    <input class="settings-input" name="label" maxlength="60" autocomplete="off" required aria-label="{{ _("New name for {field}", field=title) }}" placeholder="{{ _("Add a name") }}">
+                    <button class="btn btn-secondary btn-sm" type="submit">{{ _("Add") }}</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+        <div class="settings-row">
+            <div class="settings-label">{{ _("Original names") }}<small>{{ _("Removes the names you added and brings back the ones you removed.") }}</small></div>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="resetColumnLabels()">{{ _("Restore") }}</button>
         </div>
     </div>
 </section>
@@ -807,6 +848,56 @@
         `;
     }
 
+    let columnLabels = {};
+
+    function renderColumnLabels(labels) {
+        columnLabels = labels;
+        document.querySelectorAll('.column-labels').forEach(row => {
+            row.querySelector('.label-chips').innerHTML = (labels[row.dataset.field] || []).map(label => `
+                <li class="label-chip">${escapeHtml(label)}<button type="button" data-label="${escapeHtml(label)}" aria-label="{{ _("Remove {name}", name="${escapeHtml(label)}") }}">×</button></li>
+            `).join('');
+        });
+    }
+
+    async function sendColumnLabels(method, path, body) {
+        const res = await fetch(`/api/settings/column-labels${path}`, {
+            method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (res.ok) renderColumnLabels(data.labels);
+        else showToast(data.error, 'error');
+        return res.ok;
+    }
+
+    function initColumnLabels() {
+        const plain = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        document.querySelectorAll('.column-labels').forEach(row => {
+            const field = row.dataset.field;
+            row.querySelector('.label-chips').addEventListener('click', async event => {
+                const label = event.target.dataset.label;
+                if (label && await sendColumnLabels('DELETE', '', { field, label })) row.querySelector('input').focus();
+            });
+            row.querySelector('form').addEventListener('submit', async event => {
+                event.preventDefault();
+                const input = row.querySelector('input');
+                const owner = Array.from(document.querySelectorAll('.column-labels')).find(other =>
+                    (other === row || ![field, other.dataset.field].includes('skipped_state'))
+                    && (columnLabels[other.dataset.field] || []).some(label => plain(label) === plain(input.value)));
+                if (owner) {
+                    showToast({{ _js("“{name}” is already used for {field}. Remove it there first.", name="input.value.trim()", field="owner.dataset.title") }}, 'error');
+                } else if (await sendColumnLabels('POST', '', { field, label: input.value })) {
+                    input.value = '';
+                }
+            });
+        });
+        fetch('/api/settings/column-labels').then(res => res.json()).then(data => renderColumnLabels(data.labels || {}));
+    }
+
+    async function resetColumnLabels() {
+        if (!confirm({{ _js("Restore the original column names? The names you added will be removed.") }})) return;
+        if (await sendColumnLabels('POST', '/reset', {})) showToast({{ _js("Original names restored") }});
+    }
+
     async function loadRules() {
         const res = await fetch('/api/settings/rules');
         const data = await res.json();
@@ -1211,6 +1302,7 @@
     initThemePreference();
     loadCategoryHints();
     loadRules();
+    initColumnLabels();
     loadLearning();
     loadSettings();
 

@@ -1030,7 +1030,7 @@ def test_upload_preview_includes_local_review_metadata(
     monkeypatch.setattr(
         csv_parser,
         "parse_csv",
-        lambda _path, currency="EUR": [
+        lambda _path, currency="EUR", labels=None: [
             SimpleNamespace(
                 id="upload-local-1",
                 raw_description="MYSTERY STORE 123",
@@ -1106,7 +1106,7 @@ def test_upload_preview_omits_local_review_metadata_for_cloud_mode(
     monkeypatch.setattr(
         csv_parser,
         "parse_csv",
-        lambda _path, currency="EUR": [
+        lambda _path, currency="EUR", labels=None: [
             SimpleNamespace(
                 id="upload-cloud-1",
                 raw_description="SPOTIFY AB",
@@ -1227,7 +1227,7 @@ def test_apple_shell_is_shared_by_every_finance_screen(
     response = client.get(path)
 
     assert response.status_code == 200
-    assert 'href="/static/apple.css?v=20261223b"' in response.text
+    assert 'href="/static/apple.css?v=20261223c"' in response.text
     assert "Private on this device" in response.text
     assert 'aria-label="Main navigation"' in response.text
     assert "cdn." not in response.text

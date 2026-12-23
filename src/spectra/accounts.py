@@ -9,12 +9,12 @@ import re
 import unicodedata
 from typing import Any
 
+from spectra.column_labels import ColumnLabels, normalize_label
 from spectra.csv_parser import (
     ParsedTransaction,
     _detect_delimiter,
     _locate_header_row,
     _make_id,
-    _normalize_header_name,
 )
 
 ACCOUNT_TYPES = {
@@ -54,13 +54,13 @@ def find_account(accounts: list[dict[str, Any]], reference: str) -> dict[str, An
     return matches[0] if len(matches) == 1 else None
 
 
-def statement_signature(content: bytes, suffix: str) -> str:
+def statement_signature(content: bytes, suffix: str, labels: ColumnLabels | None = None) -> str:
     """Identify a statement layout without keeping any of its data."""
     if suffix == ".xlsx":
         from spectra.xlsx_parser import xlsx_layout
 
         try:
-            layout = xlsx_layout(content)
+            layout = xlsx_layout(content, labels)
         except ValueError:
             return ""
         return "xlsx-" + hashlib.sha256(layout.encode("utf-8")).hexdigest()[:20]
@@ -73,11 +73,11 @@ def statement_signature(content: bytes, suffix: str) -> str:
     delimiter = _detect_delimiter(text[:2000])
     try:
         _index, headers, _rows, _columns = _locate_header_row(
-            list(csv.reader(io.StringIO(text), delimiter=delimiter))
+            list(csv.reader(io.StringIO(text), delimiter=delimiter)), labels
         )
     except (ValueError, csv.Error):
         return ""
-    layout = delimiter + "|".join(_normalize_header_name(header) for header in headers)
+    layout = delimiter + "|".join(normalize_label(header) for header in headers)
     return "csv-" + hashlib.sha256(layout.encode("utf-8")).hexdigest()[:20]
 
 

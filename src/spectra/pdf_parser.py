@@ -13,6 +13,7 @@ from spectra.csv_parser import (
     _map_columns,
     _parse_amount,
     _parse_date,
+    _resolve_row_currency,
     _safe_account_label,
 )
 from spectra.money import decimal_text
@@ -164,7 +165,7 @@ def _rows_to_transactions(
             statement_category = row[col["category"]].strip() if "category" in col else ""
             statement_category = statement_category.replace("€", "").strip()
 
-            row_currency = row[col["currency"]].strip().upper() if "currency" in col and col["currency"] < len(row) else currency.upper()
+            row_currency = _resolve_row_currency(row, col, currency.upper())
             account_identity = row[col["account"]].strip() if "account" in col and col["account"] < len(row) else ""
             account_name = _safe_account_label(account_identity)
             account_id = (

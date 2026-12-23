@@ -11,6 +11,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Launcher auto-update on `start` for clean Git clones with fast-forwardable upstream changes; updated launches rebuild the Docker image automatically
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
+### Fixed
+- Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
+- A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
 - Local ML categorization now trains on weighted hybrid examples (`user overrides` > `merchant memory` > `history` > seed data) and uses richer TF-IDF word + char features
 - Local classification decisions now require both confidence and top-1/top-2 margin before auto-assigning a category; uncertain rows stay reviewable instead of being forced aggressively

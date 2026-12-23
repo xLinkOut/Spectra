@@ -68,15 +68,6 @@
     let reviewPage = 1;
     let reviewCategories = [];
 
-    function escapeHtml(value) {
-        return String(value ?? '')
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
-
     async function loadReviewCategories() {
         try {
             const res = await fetch('/api/categories/options');
@@ -161,7 +152,7 @@
         }
         return `<div class="review-suggestions">
             ${suggestions.map(suggestion => `
-                <button class="btn btn-secondary btn-sm review-suggestion" type="button" onclick="applySuggestion(${index}, ${JSON.stringify(String(suggestion.category))})">
+                <button class="btn btn-secondary btn-sm review-suggestion" type="button" onclick="applySuggestion(${index}, ${jsArg(String(suggestion.category))})">
                     ${escapeHtml(suggestion.category)}${suggestion.score != null ? ` · ${Math.round(Number(suggestion.score) * 100)}%` : ''}
                 </button>
             `).join('')}
@@ -226,8 +217,8 @@
                     <button class="btn btn-primary btn-sm" type="button" onclick="saveReview(${index}, true)">Save review</button>
                     <button class="btn btn-secondary btn-sm" type="button" onclick="saveReview(${index}, false)">Mark reviewed</button>
                     ${item.transfer_status === 'suggested' && item.transfer_group_id ? `
-                        <button class="btn btn-success btn-sm" type="button" onclick="confirmTransfer(${JSON.stringify(item.transfer_group_id)})">Confirm transfer</button>
-                        <button class="btn btn-secondary btn-sm" type="button" onclick="dismissTransfer(${JSON.stringify(item.transfer_group_id)})">Dismiss transfer</button>
+                        <button class="btn btn-success btn-sm" type="button" onclick="confirmTransfer(${jsArg(item.transfer_group_id)})">Confirm transfer</button>
+                        <button class="btn btn-secondary btn-sm" type="button" onclick="dismissTransfer(${jsArg(item.transfer_group_id)})">Dismiss transfer</button>
                     ` : ''}
                 </div>
             </article>

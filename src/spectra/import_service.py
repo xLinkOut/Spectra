@@ -218,9 +218,17 @@ def load_existing_transfer_candidates(
             amount=float(tx.amount),
             currency=tx.currency,
             exclude_ids=[str(tx.id)],
+            account_id=str(tx.account_id or ""),
         ):
             candidates.setdefault(str(row["id"]), row)
     return list(candidates.values())
+
+
+def load_account_types(db: Any) -> dict[str, str]:
+    return {
+        account["account_id"]: account["account_type"]
+        for account in db.list_accounts() if not account["is_archived"]
+    }
 
 
 def prepare_import(
@@ -410,6 +418,7 @@ def prepare_import(
     existing_candidates = load_existing_transfer_candidates(db, categorised)
     transfer_updates = match_internal_transfers(
         categorised, existing_candidates=existing_candidates,
+        account_types=load_account_types(db),
     )
     report(100, f"{len(categorised)} transaction(s) ready for review")
     return ImportPreparation(

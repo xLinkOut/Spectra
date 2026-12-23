@@ -90,6 +90,7 @@
     let currentPage = 1;
     let categories = [];
     let uncategorizedOnly = false;
+    let accountList = [];
 
     function themeVar(name, fallback = '') {
         return window.SpectraTheme?.getCssVar(name, fallback) || fallback;
@@ -265,6 +266,7 @@
             <th>Merchant</th>
             <th>Category</th>
             <th style="text-align:right">Amount</th>
+            <th>Transfer</th>
         </tr></thead><tbody>`;
 
         for (const t of txns) {
@@ -318,6 +320,7 @@
             <td class="amount ${amountClass}" style="text-align:right">${t.currency
                 ? formatCurrency(t.amount, t.currency)
                 : `${escapeHtml(t.amount_decimal ?? String(t.amount))} · unknown currency`}</td>
+            <td>${transferSelectHtml(t)}</td>
         </tr>`;
         }
 
@@ -327,6 +330,35 @@
             check.addEventListener('change', updateSelectAllButtonState);
         });
         updateSelectAllButtonState();
+    }
+
+    function transferSelectHtml(t) {
+        const isTransfer = t.transfer_status === 'confirmed';
+        const others = accountList.filter(item => item.account_id !== t.account_id && !item.is_archived);
+        return `<select class="settings-select transfer-select" aria-label="Transfer" onchange="setTransfer(${jsArg(t.id)}, this)">
+            <option value="">${isTransfer ? 'Transfer' : 'No'}</option>
+            ${isTransfer
+                ? '<option value="no">Not a transfer</option>'
+                : others.map(item => `<option value="${escapeHtml(item.account_id)}">${t.amount < 0 ? 'To' : 'From'} ${escapeHtml(item.name)}</option>`).join('')
+                    + '<option value="other">Another account of mine</option>'}
+        </select>`;
+    }
+
+    async function setTransfer(txId, select) {
+        const choice = select.value;
+        if (!choice) return;
+        const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}/transfer`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ is_transfer: choice !== 'no', account_id: ['no', 'other'].includes(choice) ? '' : choice }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showToast(data.error || 'Transfer update failed', 'error');
+        } else {
+            showToast(choice === 'no' ? 'No longer a transfer' : data.paired ? 'Transfer linked to the matching transaction' : 'Marked as transfer');
+        }
+        loadTransactions(currentPage);
     }
 
     function renderPagination(page, total) {
@@ -498,6 +530,7 @@
         const res = await fetch('/api/accounts');
         if (!res.ok) return;
         const { accounts, unassigned_count: unassigned } = await res.json();
+        accountList = accounts;
         const select = document.getElementById('accountFilter');
         const options = accounts.map(item => [item.account_id, item.name]);
         if (unassigned) options.push(['none', 'No account']);

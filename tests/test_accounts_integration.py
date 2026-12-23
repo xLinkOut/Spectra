@@ -77,3 +77,37 @@ def test_statements_follow_their_account(service_stack: LocalServiceStack, tmp_p
 
         for page in ("/accounts", "/upload", "/transactions"):
             assert client.get(page).status_code == 200
+
+
+def test_card_statement_completes_a_marked_transfer(service_stack: LocalServiceStack) -> None:  # noqa: F811
+    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as client:
+        assert client.patch("/api/settings/preferences", json={"base_currency": "EUR"}).status_code == 200
+        ids = {
+            kind: client.post("/api/accounts", json={"name": kind, "account_type": kind}).json()["account"]["account_id"]
+            for kind in ("checking", "credit_card")
+        }
+
+        def save(kind: str, rows: str) -> None:
+            events = _events(client.post(
+                "/api/upload", files=_file(HEADER + rows), data={"account_id": ids[kind]},
+            ).text)
+            saved = client.post("/api/confirm", json={
+                "job_id": events[-1]["job_id"], "transactions": events[-1]["transactions"],
+            })
+            assert saved.status_code == 200, saved.text
+
+        save("checking", "10/12/2026;NEXI 555;-850,00\n")
+        debit = client.get("/api/transactions").json()["transactions"][0]
+        marked = client.post(f"/api/transactions/{debit['id']}/transfer", json={"account_id": ids["credit_card"]})
+        assert marked.json()["paired"] is False
+
+        save("credit_card", "11/12/2026;PAGAMENTO 777;850,00\n04/12/2026;ZARA MILANO;-850,00\n")
+        rows = {row["amount"]: row for row in client.get(
+            "/api/transactions", params={"account_id": ids["credit_card"]},
+        ).json()["transactions"]}
+        debit = client.get("/api/transactions", params={"account_id": ids["checking"]}).json()["transactions"][0]
+        assert rows[850]["transfer_status"] == debit["transfer_status"] == "confirmed"
+        assert rows[850]["transfer_group_id"] == debit["transfer_group_id"]
+        assert debit["transfer_account_id"] == ""
+        balances = {row["account_id"]: row["computed_balance"] for row in client.get("/api/accounts").json()["accounts"]}
+        assert balances == {ids["checking"]: "-850.00", ids["credit_card"]: "0.00"}

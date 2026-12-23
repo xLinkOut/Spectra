@@ -1495,6 +1495,92 @@ def api_move_account_transactions(account_id: str, body: dict[str, Any]):
         )
 
 
+@app.get("/api/accounts/{account_id}/contributions")
+def api_account_contributions(account_id: str):
+    """Return what each person paid into an account, per financial cycle."""
+    with _get_db() as db:
+        data = db.account_movements(account_id)
+        cycle_rule = _load_app_preferences(db)["cycle_rule"]
+    if data.get("error"):
+        return _ledger_result(data)
+
+    currency = data["account"]["currency"]
+    member_ids = [member["id"] for member in data["members"]]
+    current = cycle_start_for(date.today(), cycle_rule)
+
+    def empty() -> dict[Any, Decimal]:
+        return {key: Decimal(0) for key in (*member_ids, "other", "spent")}
+
+    periods = {current: empty()}
+    totals = empty()
+    for row in data["movements"]:
+        amount = as_decimal(row["amount"])
+        if amount > 0:
+            # A refund or interest belongs to nobody.
+            key = row["contributor_id"] or "other"
+        elif row["excluded_from_spend"]:
+            continue
+        else:
+            key, amount = "spent", -amount
+        bucket = periods.setdefault(cycle_start_for(parse_iso_date(row["date"]), cycle_rule), empty())
+        bucket[key] += amount
+        totals[key] += amount
+
+    def wire(values: dict[Any, Decimal]) -> dict[str, Any]:
+        return {
+            "members": {str(key): decimal_text(values[key], currency) for key in member_ids},
+            "other": decimal_text(values["other"], currency),
+            "spent": decimal_text(values["spent"], currency),
+        }
+
+    return {
+        "currency": currency,
+        "members": data["members"],
+        "periods": [
+            {
+                "label": format_cycle_label(start, next_cycle_start(start, cycle_rule)),
+                "is_current": start == current, **wire(periods[start]),
+            }
+            for start in sorted(periods, reverse=True)[:12]
+        ],
+        "totals": wire(totals),
+        "payments": [row for row in data["movements"] if as_decimal(row["amount"]) > 0][:50],
+    }
+
+
+@app.post("/api/accounts/{account_id}/members")
+def api_add_account_member(account_id: str, body: dict[str, Any]):
+    """Add a person who pays into a joint account."""
+    fields = {key: body[key] for key in ("name", "match_text", "expected") if key in body}
+    with _get_db() as db:
+        return _ledger_result(db.save_member(account_id, fields))
+
+
+@app.patch("/api/accounts/{account_id}/members/{member_id}")
+def api_update_account_member(account_id: str, member_id: int, body: dict[str, Any]):
+    """Change a person's name, matching text, or expected amount."""
+    fields = {key: body[key] for key in ("name", "match_text", "expected") if key in body}
+    with _get_db() as db:
+        return _ledger_result(db.save_member(account_id, fields, member_id))
+
+
+@app.delete("/api/accounts/{account_id}/members/{member_id}")
+def api_delete_account_member(account_id: str, member_id: int):
+    """Remove a person; their payments become unassigned."""
+    with _get_db() as db:
+        return _ledger_result(db.delete_member(account_id, member_id))
+
+
+@app.post("/api/transactions/{tx_id}/contributor")
+def api_set_contributor(tx_id: str, body: dict[str, Any]):
+    """Say who made a payment: a member id, 0 for nobody, or null for automatic."""
+    member_id = body.get("member_id")
+    if member_id is not None and (isinstance(member_id, bool) or not isinstance(member_id, int)):
+        return JSONResponse({"error": "member_id must be a number or null"}, status_code=400)
+    with _get_db() as db:
+        return _ledger_result(db.set_contributor(tx_id, member_id))
+
+
 @app.get("/api/imports")
 def api_imports():
     """Return recent imports that can still be undone."""

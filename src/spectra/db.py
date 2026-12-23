@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from spectra.account_store import AccountStore
+from spectra.contributions import ContributionStore
 from spectra.money import as_decimal, decimal_text, minor_units
 from spectra.private_files import prepare_private_file
 
@@ -192,7 +193,7 @@ transfer_account_id
 """
 
 
-class BookmarkDB(AccountStore):
+class BookmarkDB(AccountStore, ContributionStore):
     """Thin wrapper around a SQLite database for dedup tracking."""
 
     def __init__(self, db_path: Path | str) -> None:
@@ -271,6 +272,7 @@ class BookmarkDB(AccountStore):
             )
         """)
         self._migrate_accounts()
+        self._migrate_contributions()
         self._conn.executescript(
             """
             CREATE INDEX IF NOT EXISTS idx_tx_history_date_desc ON tx_history(date DESC);
@@ -1613,6 +1615,7 @@ class BookmarkDB(AccountStore):
             "seen_transactions",
             "accounts",
             "account_aliases",
+            "account_members",
             "account_import_formats",
             "import_commits",
             "merchant_categories",

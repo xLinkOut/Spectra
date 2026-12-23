@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Joint accounts: list who pays in, with an expected amount per person and cycle, and see contributions, other income, and spending
 - Account balances and the total per currency, with an optional check against the balance shown by the bank
 - Account filter on Dashboard, Budget, Trends, Subscriptions, and Review
 - Transfers: top-ups of cards and digital accounts, and credit card settlements, are suggested as transfers; any single transaction can be marked as one

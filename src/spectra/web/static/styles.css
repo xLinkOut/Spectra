@@ -2850,3 +2850,6 @@ thead {
 #tableBody td.amount { white-space: nowrap; }
 .account-filter[hidden] { display: none; }
 .dashboard-controls:has(> .account-filter[hidden]:only-child) { display: none; }
+.joint-account { margin-top: 28px; }
+.joint-account details summary { padding: 14px 16px; cursor: pointer; font-size: 13px; }
+.joint-expected { width: 110px; text-align: right; }

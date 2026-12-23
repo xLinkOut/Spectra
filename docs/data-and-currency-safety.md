@@ -33,7 +33,7 @@ denomination of old amounts, so those rows are preserved with an unknown-currenc
 the current preference is not used to guess. They stay available in Transactions and exports but
 are excluded from currency-specific totals.
 
-Open **Settings → Confirm historical currencies** to review affected rows and explicitly assign
+Open **Settings → General → Confirm historical currencies** to review affected rows and explicitly assign
 each currency. For currencies whose minor-unit precision would change the historical amount,
 provide a corrected exact amount as part of that confirmation. Confirmation is recorded as
 user-provided metadata. Do not confirm a currency based only on the current base-currency setting.

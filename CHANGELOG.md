@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- The dashboard shows the total balance and the spending of the last 12 cycles
 - **Review** shows each suggested transfer once, confirms several at once, and saves several categories together
 - Automatic backups of the database, daily by default, with frequency, number of copies, and **Back up now** in **Settings → Backups**; the dashboard warns when one fails
 - Interface in Italian, following the browser or chosen in **Settings → Language**; stored categories, exports, and command-line messages stay in English
@@ -23,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- Buttons in the dark theme are readable, no text is smaller than 11 pixels, every field has a name for screen readers, and merchants and categories can be edited from the keyboard
 - On phones, tables are shown as cards, so amounts, categories, and balances are visible without scrolling sideways
 - Budget warnings compare each category with its own limit, instead of all spending with the sum of the limits
 - The cycle forecast counts rent, subscriptions, and other once-per-cycle payments once, instead of multiplying them by the days left
@@ -39,6 +41,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
+- Settings are split into three tabs; Transactions keeps the less used filters under **More filters** and transfer choices in a row menu
 - Local ML categorization now trains on weighted hybrid examples (`user overrides` > `merchant memory` > `history` > seed data) and uses richer TF-IDF word + char features
 - Local classification decisions now require both confidence and top-1/top-2 margin before auto-assigning a category; uncertain rows stay reviewable instead of being forced aggressively
 - Added `numpy` as an explicit runtime dependency because the local classifier now imports it directly

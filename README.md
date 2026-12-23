@@ -74,7 +74,7 @@ Set it when you use a domain name, for example `SPECTRA_ALLOWED_HOSTS=spectra.ho
 
 #### Optional login
 
-Set a password in **Settings → Login** to protect the web app; without one, anyone who can reach
+Set a password in **Settings → Data and security** to protect the web app; without one, anyone who can reach
 the page can read your data. Use HTTPS (for example through a reverse proxy) when you open Spectra
 from other devices, because plain HTTP does not hide the password on the network. If you forget the
 password, turn the login off from the machine that runs Spectra:
@@ -347,10 +347,10 @@ you are sure none is missing, **Adjust opening balance** absorbs it.
 
 The dashboard reminds you when an account has had no new statement for 30 days. Importing its latest
 statement, even without new movements, or choosing **Nothing new** clears the reminder. Change the
-interval or turn it off in **Settings → Reminders**.
+interval or turn it off in **Settings → General**.
 
 The interface is in English or Italian. It follows the browser unless you choose one in
-**Settings → Language**. Built-in categories are only shown translated: the database, CSV exports, and
+**Settings → General**. Built-in categories are only shown translated: the database, CSV exports, and
 command-line messages keep the English names. Translations are in `src/spectra/web/locales/`.
 
 For an account marked as **Joint**, add the people who pay into it and, if you like, what each is
@@ -360,7 +360,7 @@ transfer, and can be corrected by hand. Unclear ones are left unassigned.
 #### Automatic backups
 
 Spectra copies its database to `data/backups` every day if something changed, and keeps the last 10
-copies. Change the frequency and the number of copies, or make one now, in **Settings → Backups**. The
+copies. Change the frequency and the number of copies, or make one now, in **Settings → Data and security**. The
 dashboard warns you when a backup fails.
 
 By default the copies are on the same disk as the database. To protect against a disk failure, set

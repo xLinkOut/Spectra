@@ -113,6 +113,7 @@ _REMINDER_SETTING_KEY = "account_reminder_days"
 _DEFAULT_REMINDER_DAYS = 30
 _VALID_REMINDER_DAYS = {0, 14, 30, 45, 60, 90}
 _LANGUAGE_SETTING_KEY = "language"
+_HISTORY_CYCLES = 12
 _VALID_LANGUAGES = {AUTO_LANGUAGE, *LANGUAGES}
 _VALID_THEME_PREFERENCES = {"auto", "light", "dark"}
 _VALID_SUMMARY_SCOPES = {"cycle", "90d", "ytd"}
@@ -1060,6 +1061,9 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
         scope_label = translate_message(f"Year to date ({_cycle_label(period_start, period_end)})")
 
     burn_rate = None
+    history_starts = [cycle_start_for(today, cycle_rule)]
+    while len(history_starts) < _HISTORY_CYCLES:
+        history_starts.insert(0, cycle_start_for(history_starts[0] - timedelta(days=1), cycle_rule))
 
     with _get_db() as db:
         base_currency = _resolve_base_currency(load_settings(), db)
@@ -1095,7 +1099,7 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
         return {
             "total_spent": 0, "total_income": 0, "subscriptions": 0,
             "uncategorized": 0, "uncategorized_total": 0, "by_category": {}, "monthly": {},
-            "monthly_ranges": {}, "top_merchants": [], "current_cycle": _build_cycle_payload(cycle_rule),
+            "monthly_ranges": {}, "cycle_history": [], "top_merchants": [], "current_cycle": _build_cycle_payload(cycle_rule),
             "scope": scope, "scope_label": scope_label,
             "base_currency": base_currency,
             "non_base_currency_count": non_base_currency_count,
@@ -1122,6 +1126,8 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
     merchant_totals: Counter = Counter()
     in_scope_count = 0
 
+    spent_by_cycle = dict.fromkeys(history_starts, Decimal(0))
+
     def _monthly_bucket(tx_date):
         if scope == "cycle":
             bucket_start = cycle_start_for(tx_date, cycle_rule)
@@ -1136,6 +1142,10 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
 
     for tx_date_str, clean_name, amount_text, cat in rows:
         tx_date = parse_iso_date(tx_date_str)
+        if amount_text < 0 and tx_date >= history_starts[0]:
+            start = cycle_start_for(tx_date, cycle_rule)
+            if start in spent_by_cycle:
+                spent_by_cycle[start] -= amount_text
         if not (period_start <= tx_date < period_end):
             continue
 
@@ -1164,6 +1174,17 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
     sorted_months = sorted(monthly.keys())[-6:]
     monthly_data = {m: float(quantize_money(monthly[m], base_currency)) for m in sorted_months}
     monthly_ranges_data = {m: monthly_ranges[m] for m in sorted_months}
+
+    # Cycles before the first expense say nothing.
+    first_spent = next((index for index, start in enumerate(history_starts) if spent_by_cycle[start]), None)
+    cycle_history = [] if first_spent is None else [
+        {
+            "start": start.isoformat(),
+            "end": next_cycle_start(start, cycle_rule).isoformat(),
+            "spent": float(quantize_money(spent_by_cycle[start], base_currency)),
+        }
+        for start in history_starts[first_spent:]
+    ]
 
     # Top 5
     top5 = [
@@ -1205,6 +1226,7 @@ def api_summary(scope: str = Query("cycle"), account_id: str = Query("")):
         },
         "monthly": monthly_data,
         "monthly_ranges": monthly_ranges_data,
+        "cycle_history": cycle_history,
         "top_merchants": top5,
         "current_cycle": _build_cycle_payload(cycle_rule),
         "scope": scope,

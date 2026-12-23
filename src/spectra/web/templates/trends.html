@@ -242,7 +242,7 @@
             const x = left + plotWidth * index / 3;
             const value = maxValue * index / 3;
             return `<line x1="${x}" y1="${top - 6}" x2="${x}" y2="${height - 10}" stroke="${theme.gridColor}"/>
-                <text x="${x}" y="${height - 1}" text-anchor="middle" fill="${theme.mutedColor}" font-size="10">${escapeTrendText(formatCurrency(value))}</text>`;
+                <text x="${x}" y="${height - 1}" text-anchor="middle" fill="${theme.mutedColor}" font-size="11">${escapeTrendText(formatCurrency(value))}</text>`;
         }).join('');
         const bars = entries.map(([label, rawValue], index) => {
             const value = Number(rawValue);

@@ -7,56 +7,18 @@
         <h1 class="page-title">{{ _("Settings") }}</h1>
         <p class="page-subtitle">{{ _("Set up Spectra once, then keep your day-to-day preferences and automation easy to review.") }}</p>
     </div>
-    <div class="page-header-actions">
-        <a href="/upload" class="btn btn-secondary btn-sm">{{ _("Upload") }}</a>
-        <a href="/transactions" class="btn btn-secondary btn-sm">{{ _("Transactions") }}</a>
-    </div>
 </div>
 
-<section class="settings-overview" aria-label="{{ _("Settings overview") }}">
-    <article class="settings-overview-card" id="setupStatusCard">
-        <span class="settings-overview-title">{{ _("Setup status") }}</span>
-        <strong class="settings-overview-value" id="setupStatusValue">{{ _("Loading…") }}</strong>
-        <p class="settings-overview-hint" id="setupStatusHint">{{ _("Checking your current setup.") }}</p>
-        <a class="settings-overview-link" id="setupStatusAction" href="#settings-setup">{{ _("Review basics") }}</a>
-    </article>
-    <article class="settings-overview-card">
-        <span class="settings-overview-title">{{ _("Base currency") }}</span>
-        <strong class="settings-overview-value" id="overviewCurrencyValue">—</strong>
-        <p class="settings-overview-hint" id="overviewCurrencyHint">{{ _("Used across charts, budgets, and trends.") }}</p>
-        <a class="settings-overview-link" href="#settings-currency">{{ _("Edit currency") }}</a>
-    </article>
-    <article class="settings-overview-card">
-        <span class="settings-overview-title">{{ _("Financial cycle") }}</span>
-        <strong class="settings-overview-value" id="overviewCycleValue">—</strong>
-        <p class="settings-overview-hint" id="overviewCycleHint">{{ _("Used for dashboard, budgets, and trends.") }}</p>
-        <a class="settings-overview-link" href="#settings-cycle">{{ _("Edit cycle") }}</a>
-    </article>
-    <article class="settings-overview-card">
-        <span class="settings-overview-title">{{ _("Local data") }}</span>
-        <strong class="settings-overview-value" id="overviewDataValue">—</strong>
-        <p class="settings-overview-hint" id="overviewDataHint">{{ _("Loading your current library.") }}</p>
-        <a class="settings-overview-link" href="#settings-database">{{ _("View stats") }}</a>
-    </article>
-</section>
-
 <nav class="section-nav settings-nav" aria-label="{{ _("Settings sections") }}">
-    <a class="section-nav-link" href="#settings-setup">{{ _("Setup") }}</a>
+    <a class="section-nav-link" href="#settings-setup">{{ _("General") }}</a>
     <a class="section-nav-link" href="#settings-automation">{{ _("Automation") }}</a>
-    <a class="section-nav-link" href="#settings-environment">{{ _("Environment") }}</a>
-    <a class="section-nav-link" href="#settings-danger">{{ _("Danger zone") }}</a>
+    <a class="section-nav-link" href="#settings-data">{{ _("Data and security") }}</a>
 </nav>
 
 <section class="settings-section" id="settings-setup">
-    <div class="settings-section-head">
-        <div>
-            <div class="settings-section-eyebrow">{{ _("Recommended first") }}</div>
-            <h2>{{ _("First-Time Setup & Preferences") }}</h2>
-            <p>{{ _("Finish the required first-run steps once, then use the rest of Settings for preferences, learning, and optional integrations.") }}</p>
-        </div>
-    </div>
+    <h2 class="sr-only">{{ _("General") }}</h2>
 
-    <div class="settings-group" id="setupChecklistGroup">
+    <div class="settings-group" id="setupChecklistGroup" hidden>
         <h3>{{ _("First-Time Setup Checklist") }}</h3>
         <p class="settings-group-copy">{{ _("Required before import: save your base currency. Optional later: Google Sheets sync. Spectra will keep redirecting first-run traffic here until the required setup is complete.") }}</p>
         <div class="settings-checklist" id="setupChecklist">
@@ -79,7 +41,7 @@
                     <small>{{ _("New transactions are converted when a verified rate is available. Each saved amount keeps its own currency; changing this preference never relabels history. Other-currency amounts stay visible and are excluded from base-currency totals. Historic amounts with unsupported precision require an explicit correction.") }}</small>
             </div>
             <div class="settings-control-group">
-                <select class="settings-select" id="baseCurrencySelect">
+                <select class="settings-select" id="baseCurrencySelect" aria-label="{{ _("Base currency") }}">
                     <option value="EUR">EUR</option>
                     <option value="USD">USD</option>
                     <option value="GBP">GBP</option>
@@ -111,7 +73,7 @@
                 <small>{{ _("Auto follows your system appearance, or force Light or Dark manually.") }}</small>
             </div>
             <div class="settings-control-group">
-                <select class="settings-select" id="themePreference" data-theme-select>
+                <select class="settings-select" id="themePreference" aria-label="{{ _("Theme") }}" data-theme-select>
                     <option value="auto">{{ _("Auto") }}</option>
                     <option value="light">{{ _("Light") }}</option>
                     <option value="dark">{{ _("Dark") }}</option>
@@ -136,53 +98,6 @@
                 </select>
             </div>
         </div>
-    </div>
-
-    <div class="settings-group" id="settings-backups">
-        <h3>{{ _("Backups") }}</h3>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Automatic backup") }}
-                <small>{{ _("Copies the database when something has changed since the last copy. Copies go to data/backups unless you chose another folder.") }}</small>
-            </div>
-            <div class="settings-control-group">
-                <select class="settings-select" id="backupEvery" aria-label="{{ _("Automatic backup") }}" onchange="saveBackupChoice('backup_every_days', this)">
-                    {% for days, label in ((0, _("Off")), (1, _("Every day")), (7, _("Every week")), (30, _("Every 30 days"))) %}<option value="{{ days }}" {% if days == backup_every_days %}selected{% endif %}>{{ label }}</option>
-                    {% endfor %}
-                </select>
-                <select class="settings-select" id="backupKeep" aria-label="{{ _("Copies to keep") }}" onchange="saveBackupChoice('backup_keep', this)">
-                    {% for count in (5, 10, 20, 50) %}<option value="{{ count }}" {% if count == backup_keep %}selected{% endif %}>{{ _("Keep {n} copies", n=count) }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-        </div>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Last backup") }}
-                <small id="backupStatus" role="status">{{ _("Loading...") }}</small>
-            </div>
-            <div class="settings-control-group">
-                <button class="btn btn-secondary btn-sm" id="backupNow" type="button" onclick="backUpNow()">{{ _("Back up now") }}</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="settings-group" id="settings-login">
-        <h3>{{ _("Login") }}</h3>
-        <form class="settings-row" id="loginForm" onsubmit="saveLogin(event)">
-            <div class="settings-label">
-                {{ _("Password") }}
-                <small>{{ _("Optional. When a password is set, Spectra asks for it on every new browser and remembers it for 30 days. Changing it signs out the other browsers.") }}</small>
-            </div>
-            <div class="settings-control-group">
-                <span class="settings-badge {{ 'local' if login_enabled }}">{{ _("On") if login_enabled else _("Off") }}</span>
-                {% if login_enabled %}<input class="settings-input" name="current" type="password" required autocomplete="current-password" placeholder="{{ _("Current password") }}" aria-label="{{ _("Current password") }}">{% endif %}
-                <input class="settings-input" name="password" type="password" minlength="10" maxlength="200" {% if not login_enabled %}required{% endif %} autocomplete="new-password" placeholder="{{ _("New password") }}" aria-label="{{ _("New password") }}">
-                <input class="settings-input" name="repeat" type="password" maxlength="200" autocomplete="new-password" placeholder="{{ _("Repeat new password") }}" aria-label="{{ _("Repeat new password") }}">
-                <button class="btn btn-primary btn-sm" type="submit">{{ _("Change password") if login_enabled else _("Turn on login") }}</button>
-                {% if login_enabled %}<button class="btn btn-secondary btn-sm" type="button" onclick="disableLogin()">{{ _("Turn off login") }}</button>{% endif %}
-            </div>
-        </form>
     </div>
 
     <div class="settings-group" id="settings-language">
@@ -210,7 +125,7 @@
                 <small>{{ _("Choose a fixed day (1-28) or use the last Monday-Friday of each month.") }}</small>
             </div>
             <div class="settings-control-group">
-                <select class="settings-select" id="cycleMode" onchange="updateCycleModeUI()">
+                <select class="settings-select" id="cycleMode" aria-label="{{ _("Financial month starts on") }}" onchange="updateCycleModeUI()">
                     <option value="fixed">{{ _("Fixed day") }}</option>
                     <option value="last_business_day">{{ _("Last business day") }}</option>
                 </select>
@@ -244,13 +159,7 @@
 </section>
 
 <section class="settings-section" id="settings-automation">
-    <div class="settings-section-head">
-        <div>
-            <div class="settings-section-eyebrow">{{ _("Power features") }}</div>
-            <h2>{{ _("Automation & Learning") }}</h2>
-            <p>{{ _("Use these when you want Spectra to get smarter over time without losing control of individual decisions.") }}</p>
-        </div>
-    </div>
+    <h2 class="sr-only">{{ _("Automation") }}</h2>
 
     <div class="settings-group">
         <h3>{{ _("Your Custom Rules") }}</h3>
@@ -261,12 +170,12 @@
                 <small>{{ _("Match by keyword or regex, then assign a category before built-in intelligence runs.") }}</small>
             </div>
             <div class="settings-control-group rules-builder">
-                <select id="ruleType" class="settings-select">
+                <select id="ruleType" aria-label="{{ _("Type") }}" class="settings-select">
                     <option value="contains">{{ _("Contains") }}</option>
                     <option value="regex">{{ _("Regex") }}</option>
                 </select>
-                <input type="text" id="rulePattern" class="settings-input" placeholder="{{ _("e.g. amazon|amzn|prime") }}" />
-                <input type="text" id="ruleCategory" class="settings-input" placeholder="{{ _("Category (e.g. Shopping)") }}" list="categoryHints" />
+                <input type="text" id="rulePattern" aria-label="{{ _("Pattern") }}" class="settings-input" placeholder="{{ _("e.g. amazon|amzn|prime") }}" />
+                <input type="text" id="ruleCategory" aria-label="{{ _("Category") }}" class="settings-input" placeholder="{{ _("Category (e.g. Shopping)") }}" list="categoryHints" />
                 <datalist id="categoryHints"></datalist>
                 <button class="btn btn-primary btn-sm" type="button" onclick="createRule()">{{ _("Add rule") }}</button>
             </div>
@@ -283,7 +192,7 @@
         <div class="settings-inline-panel">
             <div class="settings-inline-panel-header">{{ _("Test current builder") }}</div>
             <div class="settings-control-group rules-builder" style="margin-top:0;">
-                <input type="text" id="ruleSampleText" class="settings-input" placeholder="{{ _("Sample transaction text to test") }}" />
+                <input type="text" id="ruleSampleText" aria-label="{{ _("Sample transaction text to test") }}" class="settings-input" placeholder="{{ _("Sample transaction text to test") }}" />
                 <button class="btn btn-secondary btn-sm" type="button" onclick="testRule()">{{ _("Test rule") }}</button>
             </div>
             <div class="table-cell-muted" id="ruleTestResult">{{ _("Add a rule or sample text to preview its impact.") }}</div>
@@ -331,16 +240,6 @@
             </div>
         </div>
     </div>
-</section>
-
-<section class="settings-section" id="settings-environment">
-    <div class="settings-section-head">
-        <div>
-            <div class="settings-section-eyebrow">{{ _("Read-only context") }}</div>
-            <h2>{{ _("Environment & Data") }}</h2>
-            <p>{{ _("These sections help you understand the current runtime, what is connected, and what is stored locally.") }}</p>
-        </div>
-    </div>
 
     <div class="settings-group" id="settings-provider">
         <h3>{{ _("AI Provider") }}</h3>
@@ -357,6 +256,68 @@
                 <small>{{ _("Auto-sync transactions when {variable} is configured.", variable="<code>SPREADSHEET_ID</code>") }}</small>
             </div>
             <span class="settings-badge" id="sheetsStatus">—</span>
+        </div>
+    </div>
+</section>
+
+<section class="settings-section" id="settings-data">
+    <h2 class="sr-only">{{ _("Data and security") }}</h2>
+
+    <div class="settings-group" id="settings-login">
+        <h3>{{ _("Login") }}</h3>
+        <form class="settings-row" id="loginForm" onsubmit="saveLogin(event)">
+            <div class="settings-label">
+                {{ _("Password") }}
+                <small>{{ _("Optional. When a password is set, Spectra asks for it on every new browser and remembers it for 30 days. Changing it signs out the other browsers.") }}</small>
+            </div>
+            <div class="settings-control-group">
+                <span class="settings-badge {{ 'local' if login_enabled }}">{{ _("On") if login_enabled else _("Off") }}</span>
+                {% if login_enabled %}<input class="settings-input" name="current" type="password" required autocomplete="current-password" placeholder="{{ _("Current password") }}" aria-label="{{ _("Current password") }}">{% endif %}
+                <input class="settings-input" name="password" type="password" minlength="10" maxlength="200" {% if not login_enabled %}required{% endif %} autocomplete="new-password" placeholder="{{ _("New password") }}" aria-label="{{ _("New password") }}">
+                <input class="settings-input" name="repeat" type="password" maxlength="200" autocomplete="new-password" placeholder="{{ _("Repeat new password") }}" aria-label="{{ _("Repeat new password") }}">
+                <button class="btn btn-primary btn-sm" type="submit">{{ _("Change password") if login_enabled else _("Turn on login") }}</button>
+                {% if login_enabled %}<button class="btn btn-secondary btn-sm" type="button" onclick="disableLogin()">{{ _("Turn off login") }}</button>{% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="settings-group" id="settings-backups">
+        <h3>{{ _("Backups") }}</h3>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Automatic backup") }}
+                <small>{{ _("Copies the database when something has changed since the last copy. Copies go to data/backups unless you chose another folder.") }}</small>
+            </div>
+            <div class="settings-control-group">
+                <select class="settings-select" id="backupEvery" aria-label="{{ _("Automatic backup") }}" onchange="saveBackupChoice('backup_every_days', this)">
+                    {% for days, label in ((0, _("Off")), (1, _("Every day")), (7, _("Every week")), (30, _("Every 30 days"))) %}<option value="{{ days }}" {% if days == backup_every_days %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <select class="settings-select" id="backupKeep" aria-label="{{ _("Copies to keep") }}" onchange="saveBackupChoice('backup_keep', this)">
+                    {% for count in (5, 10, 20, 50) %}<option value="{{ count }}" {% if count == backup_keep %}selected{% endif %}>{{ _("Keep {n} copies", n=count) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Last backup") }}
+                <small id="backupStatus" role="status">{{ _("Loading...") }}</small>
+            </div>
+            <div class="settings-control-group">
+                <button class="btn btn-secondary btn-sm" id="backupNow" type="button" onclick="backUpNow()">{{ _("Back up now") }}</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="settings-group">
+        <h3>{{ _("Export") }}</h3>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Download Transactions") }}
+                <small>{{ _("Export all transactions as a CSV file.") }}</small>
+            </div>
+            <button class="btn btn-secondary" onclick="exportCSV()">{{ _("Download CSV") }}</button>
         </div>
     </div>
 
@@ -392,28 +353,7 @@
         </div>
     </div>
 
-    <div class="settings-group">
-        <h3>{{ _("Export") }}</h3>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Download Transactions") }}
-                <small>{{ _("Export all transactions as a CSV file.") }}</small>
-            </div>
-            <button class="btn btn-secondary" onclick="exportCSV()">{{ _("Download CSV") }}</button>
-        </div>
-    </div>
-</section>
-
-<section class="settings-section" id="settings-danger">
-    <div class="settings-section-head">
-        <div>
-            <div class="settings-section-eyebrow">{{ _("Advanced") }}</div>
-            <h2>{{ _("Danger Zone") }}</h2>
-            <p>{{ _("Destructive actions stay here so they are still available, but clearly separated from normal preferences.") }}</p>
-        </div>
-    </div>
-
-    <div class="settings-group settings-danger-zone">
+    <div class="settings-group settings-danger-zone" id="settings-danger">
         <h3>{{ _("Danger Zone") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
@@ -429,6 +369,22 @@
 {% block scripts %}
 <script>
     let settingsCategories = [];
+
+    // Each section is a tab; a link to a group inside one opens its tab.
+    function showSettingsTab() {
+        const target = document.getElementById(location.hash.slice(1));
+        const sections = Array.from(document.querySelectorAll('.settings-section'));
+        const current = target?.closest('.settings-section') || sections[0];
+        sections.forEach(section => { section.hidden = section !== current; });
+        document.querySelectorAll('.settings-nav a').forEach(link => {
+            if (link.hash === `#${current.id}`) link.setAttribute('aria-current', 'true');
+            else link.removeAttribute('aria-current');
+        });
+        if (target && target !== current) target.scrollIntoView({ block: 'center' });
+        else window.scrollTo(0, 0);
+    }
+    window.addEventListener('hashchange', showSettingsTab);
+    showSettingsTab();
 
     async function saveLanguage(select) {
         const res = await fetch('/api/settings/preferences', {
@@ -539,14 +495,6 @@
         }
     }
 
-    function formatCycleOverview(settings) {
-        if ((settings.cycle_mode || 'fixed') === 'last_business_day') {
-            return {{ _js("Last business day") }};
-        }
-        const day = settings.fixed_cycle_start_day || settings.cycle_start_day || settings.pay_day || 1;
-        return {{ _js("Fixed day · {day}", day="day + ordSuffix(day)") }};
-    }
-
     function setupStatusBadgeClass(status) {
         switch (status) {
             case 'complete':
@@ -581,6 +529,7 @@
     function renderSetupChecklist(settings) {
         const setup = settings.setup_status || settings;
         const checklist = document.getElementById('setupChecklist');
+        document.getElementById('setupChecklistGroup').hidden = !setup.is_first_run && !setup.requires_base_currency_setup;
         const continueBtn = document.getElementById('setupContinueBtn');
         const skipOptionalBtn = document.getElementById('skipOptionalBtn');
 
@@ -609,73 +558,6 @@
 
         if (skipOptionalBtn) {
             skipOptionalBtn.setAttribute('href', Boolean(setup.can_start_import) ? '/upload' : '#settings-provider');
-        }
-    }
-
-    function updateSettingsOverview(settings) {
-        const setup = settings.setup_status || settings;
-        const requiresCurrencySetup = Boolean(setup.requires_base_currency_setup);
-        const isFirstRun = Boolean(setup.is_first_run);
-        const setupCard = document.getElementById('setupStatusCard');
-        const setupValue = document.getElementById('setupStatusValue');
-        const setupHint = document.getElementById('setupStatusHint');
-        const setupAction = document.getElementById('setupStatusAction');
-        const currencyValue = document.getElementById('overviewCurrencyValue');
-        const currencyHint = document.getElementById('overviewCurrencyHint');
-        const cycleValue = document.getElementById('overviewCycleValue');
-        const cycleHint = document.getElementById('overviewCycleHint');
-        const dataValue = document.getElementById('overviewDataValue');
-        const dataHint = document.getElementById('overviewDataHint');
-
-        if (setupCard) {
-            setupCard.classList.toggle('is-warning', requiresCurrencySetup);
-        }
-        if (setupValue) {
-            setupValue.textContent = requiresCurrencySetup
-                ? {{ _js("Action required") }}
-                : (isFirstRun ? {{ _js("Ready to import") }} : {{ _js("Configured") }});
-        }
-        if (setupHint) {
-            setupHint.textContent = requiresCurrencySetup
-                ? {{ _js("Save your base currency before the first import.") }}
-                : (isFirstRun
-                    ? {{ _js("Required setup is complete. You can continue to upload.") }}
-                    : {{ _js("Core preferences are configured and ready to use.") }});
-        }
-        if (setupAction) {
-            setupAction.textContent = requiresCurrencySetup
-                ? {{ _js("Choose base currency") }}
-                : (Boolean(setup.can_start_import) && isFirstRun ? {{ _js("Continue to upload") }} : {{ _js("Review basics") }});
-            setupAction.setAttribute('href', requiresCurrencySetup ? '#settings-currency' : (isFirstRun ? '/upload' : '#settings-setup'));
-        }
-
-        if (currencyValue) {
-            currencyValue.textContent = String(settings.currency || '—').toUpperCase();
-        }
-        if (currencyHint) {
-            currencyHint.textContent = requiresCurrencySetup
-                ? {{ _js("Required before import. Defaulting to {currency} until you save.", currency="String(settings.currency || 'EUR').toUpperCase()") }}
-                : {{ _js("Used across charts, budgets, and trends.") }};
-        }
-
-        if (cycleValue) {
-            cycleValue.textContent = formatCycleOverview(settings);
-        }
-        if (cycleHint) {
-            cycleHint.textContent = settings.current_cycle?.label
-                ? {{ _js("Current cycle: {cycle}", cycle="settings.current_cycle.label") }}
-                : {{ _js("Used for dashboard, budgets, and trends.") }};
-        }
-
-        if (dataValue) {
-            dataValue.textContent = {{ _js("{n} transactions", n="Number(settings.tx_count || 0).toLocaleString(UI_LOCALE)") }};
-        }
-        if (dataHint) {
-            const merchantCount = Number(settings.merchant_count || 0).toLocaleString(UI_LOCALE);
-            const feedbackCount = Number(settings.feedback_count || 0).toLocaleString(UI_LOCALE);
-            dataHint.textContent = Number(settings.tx_count || 0) === 0
-                ? {{ _js("No imports yet. Your first upload will build local history.") }}
-                : {{ _js("{merchants} learned merchants · {events} feedback events", merchants="merchantCount", events="feedbackCount") }};
         }
     }
 
@@ -1135,7 +1017,6 @@
                 updateThemePreferenceUI(state);
             }
             updateCycleUI(s);
-            updateSettingsOverview(s);
             renderSetupChecklist(s);
 
             // Provider badge

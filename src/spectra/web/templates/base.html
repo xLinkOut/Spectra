@@ -62,8 +62,8 @@
 
         applyTheme(getThemePreference());
     </script>
-    <link rel="stylesheet" href="/static/styles.css?v=20261223e">
-    <link rel="stylesheet" href="/static/apple.css?v=20261223a">
+    <link rel="stylesheet" href="/static/styles.css?v=20261223f">
+    <link rel="stylesheet" href="/static/apple.css?v=20261223b">
 </head>
 
 <body data-page="{{ request.url.path }}">
@@ -88,12 +88,11 @@
                 <line x1="22" y1="20" x2="36" y2="25" stroke="#9B51E0" stroke-width="2" stroke-linecap="round" />
             </svg>
             <span>Spectra</span>
-            <span class="sidebar-brand-caption">{{ _("PERSONAL FINANCE") }}</span>
         </div>
         <nav aria-label="{{ _("Main navigation") }}">
             <ul class="sidebar-nav">
                 <li class="sidebar-nav-heading">{{ _("Overview") }}</li>
-                <li><a href="/" class="{% if request.url.path == '/' %}active{% endif %}">
+                <li><a href="/" {% if request.url.path == '/' %}class="active" aria-current="page"{% endif %}>
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="3" y="12" width="4" height="9" rx="1" />
@@ -102,7 +101,7 @@
                         </svg>
                         {{ _("Dashboard") }}
                     </a></li>
-                <li><a href="/transactions" class="{% if request.url.path == '/transactions' %}active{% endif %}">
+                <li><a href="/transactions" {% if request.url.path == '/transactions' %}class="active" aria-current="page"{% endif %}>
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <line x1="8" y1="6" x2="21" y2="6" />
@@ -114,7 +113,7 @@
                         </svg>
                         {{ _("Transactions") }}
                     </a></li>
-                <li><a href="/accounts" class="{% if request.url.path == '/accounts' %}active{% endif %}">
+                <li><a href="/accounts" {% if request.url.path == '/accounts' %}class="active" aria-current="page"{% endif %}>
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M3 10l9-6 9 6" />
@@ -122,7 +121,7 @@
                         </svg>
                         {{ _("Accounts") }}
                     </a></li>
-                <li><a href="/budget" class="{% if request.url.path == '/budget' %}active{% endif %}">
+                <li><a href="/budget" {% if request.url.path == '/budget' %}class="active" aria-current="page"{% endif %}>
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="2" y="4" width="20" height="16" rx="2" />
@@ -131,7 +130,7 @@
                         </svg>
                         {{ _("Budget") }}
                     </a></li>
-                <li><a href="/trends" class="{% if request.url.path == '/trends' %}active{% endif %}">
+                <li><a href="/trends" {% if request.url.path == '/trends' %}class="active" aria-current="page"{% endif %}>
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
@@ -140,7 +139,7 @@
                         {{ _("Trends") }}
                     </a></li>
                 <li class="sidebar-nav-heading">{{ _("Activity") }}</li>
-                <li><a href="/review" class="{% if request.url.path == '/review' %}active{% endif %}">
+                <li><a href="/review" {% if request.url.path == '/review' %}class="active" aria-current="page"{% endif %}>
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M9 11l3 3L22 4" />
@@ -148,7 +147,7 @@
                         </svg>
                         {{ _("Review") }}
                     </a></li>
-                <li><a href="/subscriptions" class="{% if request.url.path == '/subscriptions' %}active{% endif %}">
+                <li><a href="/subscriptions" {% if request.url.path == '/subscriptions' %}class="active" aria-current="page"{% endif %}>
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M17 1l4 4-4 4" />
@@ -158,7 +157,7 @@
                         </svg>
                         {{ _("Subscriptions") }}
                     </a></li>
-                <li><a href="/upload" class="{% if request.url.path == '/upload' %}active{% endif %}">
+                <li><a href="/upload" {% if request.url.path == '/upload' %}class="active" aria-current="page"{% endif %}>
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="16 16 12 12 8 16" />
@@ -168,7 +167,7 @@
                         {{ _("Upload") }}
                     </a></li>
                 <li class="sidebar-nav-heading">{{ _("Preferences") }}</li>
-                <li><a href="/settings" class="{% if request.url.path == '/settings' %}active{% endif %}">
+                <li><a href="/settings" {% if request.url.path == '/settings' %}class="active" aria-current="page"{% endif %}>
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="3" />
@@ -187,27 +186,15 @@
 
     <main class="main">
         <header class="app-topbar">
-            <div class="app-topbar-context">
-                <span class="app-topbar-kicker">{{ _("SPECTRA · PERSONAL FINANCE") }}</span>
-                <span class="app-topbar-location">
-                    {% if request.url.path == '/' %}{{ _("Overview") }}
-                    {% elif request.url.path == '/transactions' %}{{ _("Transactions") }}
-                    {% elif request.url.path == '/accounts' %}{{ _("Accounts") }}
-                    {% elif request.url.path == '/budget' %}{{ _("Budget") }}
-                    {% elif request.url.path == '/trends' %}{{ _("Trends") }}
-                    {% elif request.url.path == '/review' %}{{ _("Review") }}
-                    {% elif request.url.path == '/subscriptions' %}{{ _("Subscriptions") }}
-                    {% elif request.url.path == '/upload' %}{{ _("Import") }}
-                    {% elif request.url.path == '/settings' %}{{ _("Settings") }}
-                    {% else %}{{ _("Workspace") }}{% endif %}
-                </span>
-            </div>
+            <span class="app-topbar-brand" aria-hidden="true">Spectra</span>
+            <span class="local-status"><span class="local-status-dot"></span>{{ _("Private on this device") }}</span>
             <div class="app-topbar-actions">
-                <span class="local-status"><span class="local-status-dot"></span>{{ _("Private on this device") }}</span>
+{% if request.url.path != '/upload' %}
                 <a href="/upload" class="btn btn-primary topbar-import">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
                     {{ _("Import statement") }}
                 </a>
+                {% endif %}
             </div>
         </header>
         <div class="main-inner">
@@ -394,9 +381,9 @@
             }, 4000);
         }
 
-        function formatCurrency(amount, currency = undefined) {
+        function formatCurrency(amount, currency = undefined, extra = {}) {
             // Without "always", Italian writes 1234,00 next to 12.345,00.
-            const options = { style: 'currency', currency: currency || defaultCurrency, useGrouping: 'always' };
+            const options = { style: 'currency', currency: currency || defaultCurrency, useGrouping: 'always', ...extra };
             return new Intl.NumberFormat(UI_LOCALE, options).format(amount);
         }
 
@@ -433,6 +420,20 @@
             toggle.setAttribute('aria-expanded', String(isOpen));
             toggle.setAttribute('aria-label', isOpen ? {{ _js("Close navigation") }} : {{ _js("Open navigation") }});
         }
+
+        // Row menus: one open at a time, closed by Escape or a click elsewhere.
+        document.addEventListener('click', event => {
+            document.querySelectorAll('.row-menu[open]').forEach(menu => {
+                if (!menu.contains(event.target)) menu.open = false;
+            });
+        });
+        document.addEventListener('keydown', event => {
+            const menu = event.key === 'Escape' && document.querySelector('.row-menu[open]');
+            if (menu) {
+                menu.open = false;
+                menu.querySelector('summary').focus();
+            }
+        });
 
         // Close sidebar on outside click (mobile)
         document.addEventListener('click', e => {

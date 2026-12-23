@@ -9,27 +9,33 @@
     </div>
     <div class="page-header-actions">
         <button class="btn btn-secondary btn-sm" type="button" onclick="exportTransactions()">{{ _("Export CSV") }}</button>
-        <a href="/upload" class="btn btn-secondary btn-sm">{{ _("Upload more") }}</a>
     </div>
 </div>
 
 <div class="table-container">
-    <div class="table-toolbar">
-        <input type="text" id="searchInput" placeholder="{{ _("Search merchants...") }}" style="flex:1; max-width: 260px;">
-        <select id="categoryFilter">
+    <div class="table-toolbar tx-toolbar">
+        <input type="text" id="searchInput" aria-label="{{ _("Search merchants...") }}" placeholder="{{ _("Search merchants...") }}">
+        <select id="accountFilter" aria-label="{{ _("Account") }}"><option value="">{{ _("All accounts") }}</option></select>
+        <label class="toolbar-date">{{ _("From") }} <input type="date" id="dateFrom" title="{{ _("From date") }}"></label>
+        <label class="toolbar-date">{{ _("Until") }} <input type="date" id="dateTo" title="{{ _("To date") }}"></label>
+        <button class="btn btn-secondary btn-sm" id="moreFiltersBtn" type="button" aria-controls="moreFilters" aria-expanded="false" onclick="toggleMoreFilters()">{{ _("More filters") }}</button>
+        <button class="btn btn-secondary btn-sm" id="uncatToggleBtn" type="button" aria-pressed="false" onclick="toggleUncategorizedQueue()">{{ _("Only uncategorized") }}</button>
+    </div>
+    <div class="table-toolbar" id="moreFilters" hidden>
+        <select id="categoryFilter" aria-label="{{ _("Category") }}">
             <option value="">{{ _("All categories") }}</option>
         </select>
-        <select id="reviewFilter">
+        <select id="reviewFilter" aria-label="{{ _("Review") }}">
             <option value="">{{ _("Any review state") }}</option>
             <option value="needs_review">{{ _("Needs review") }}</option>
             <option value="clean">{{ _("Reviewed / clean") }}</option>
         </select>
-        <select id="recurringFilter">
+        <select id="recurringFilter" aria-label="{{ _("Recurring") }}">
             <option value="">{{ _("Any recurring state") }}</option>
             <option value="Subscription">{{ _("Subscription") }}</option>
             <option value="Salary/Income">{{ _("Salary / Income") }}</option>
         </select>
-        <select id="sourceFilter">
+        <select id="sourceFilter" aria-label="{{ _("Source") }}">
             <option value="">{{ _("Any source") }}</option>
             <option value="override">{{ _("Override") }}</option>
             <option value="rule">{{ _("Rule") }}</option>
@@ -41,24 +47,18 @@
             <option value="openai">OpenAI</option>
             <option value="gemini">Gemini</option>
         </select>
-        <select id="transferFilter">
+        <select id="transferFilter" aria-label="{{ _("Transfer") }}">
             <option value="">{{ _("Any transfer state") }}</option>
             <option value="suggested">{{ _("Suggested transfer") }}</option>
             <option value="confirmed">{{ _("Confirmed transfer") }}</option>
             <option value="dismissed">{{ _("Dismissed transfer") }}</option>
         </select>
-        <select id="accountFilter" aria-label="{{ _("Account") }}"><option value="">{{ _("All accounts") }}</option></select>
-        <input type="date" id="dateFrom" title="{{ _("From date") }}">
-        <input type="date" id="dateTo" title="{{ _("To date") }}">
-        <button class="btn btn-secondary btn-sm" type="button" onclick="resetTransactionFilters()">{{ _("Reset filters") }}</button>
-        <button class="btn btn-secondary btn-sm" id="uncatToggleBtn" type="button" onclick="toggleUncategorizedQueue()">{{ _("Inbox zero: OFF") }}</button>
     </div>
 
     <div class="results-summary" id="resultsSummary">
         <div class="results-summary-badges">
             <span class="settings-badge local" id="resultsCountBadge">{{ _("Loading…") }}</span>
-            <span class="settings-badge" id="resultsFilterBadge">{{ _("No filters") }}</span>
-            <span class="settings-badge warning" id="resultsModeBadge" style="display:none;">{{ _("Inbox zero") }}</span>
+            <button class="btn btn-secondary btn-sm" id="resetFiltersBtn" type="button" onclick="resetTransactionFilters()" hidden>{{ _("Reset filters") }}</button>
         </div>
         <div class="table-cell-muted" id="resultsSummaryText">{{ _("Loading transactions…") }}</div>
     </div>
@@ -67,7 +67,7 @@
         <div class="uncat-queue-info" id="uncatQueueInfo">{{ _("Uncategorized queue") }}</div>
         <div class="uncat-queue-actions">
             <button class="btn btn-secondary btn-sm" type="button" id="selectAllVisibleBtn" onclick="toggleSelectAllVisible()">{{ _("Select all visible") }}</button>
-            <select id="bulkCategorySelect" class="settings-select">
+            <select id="bulkCategorySelect" aria-label="{{ _("Category") }}" class="settings-select">
                 <option value="">{{ _("Choose category…") }}</option>
             </select>
             <button class="btn btn-primary btn-sm" type="button" onclick="applyBulkCategory()">{{ _("Apply to selected") }}</button>
@@ -81,6 +81,7 @@
         </div>
     </div>
 
+    <datalist id="txCategoryHints"></datalist>
     <div class="pagination" id="pagination"></div>
 </div>
 {% endblock %}
@@ -137,6 +138,9 @@
             select.appendChild(opt);
         });
 
+        document.getElementById('txCategoryHints').innerHTML = categories
+            .map(category => `<option value="${escapeHtml(labelOf(category))}"></option>`).join('');
+
         const bulkSelect = document.getElementById('bulkCategorySelect');
         bulkSelect.innerHTML = '<option value="">{{ _("Choose category…") }}</option>' + categoryOptionsHtml();
     }
@@ -156,7 +160,7 @@
 
         const subtitle = document.getElementById('txSubtitle');
         subtitle.textContent = uncategorizedOnly
-            ? {{ _js("Inbox zero mode — {n} uncategorized transaction(s)", n="data.total") }}
+            ? {{ _js("{n} uncategorized transaction(s)", n="data.total") }}
             : {{ _js("Review, search, and fix merchants or categories directly from your ledger.") }};
 
         const queue = document.getElementById('uncatQueue');
@@ -202,27 +206,38 @@
 
     function updateResultsSummary(data, filters) {
         const countBadge = document.getElementById('resultsCountBadge');
-        const filterBadge = document.getElementById('resultsFilterBadge');
-        const modeBadge = document.getElementById('resultsModeBadge');
         const summaryText = document.getElementById('resultsSummaryText');
-        if (!countBadge || !filterBadge || !modeBadge || !summaryText) {
+        if (!countBadge || !summaryText) {
             return;
         }
 
         const total = Number(data.total || 0);
         const filterCount = activeFilterCount(filters);
         countBadge.textContent = (total === 1 ? {{ _js("1 result") }} : {{ _js("{n} results", n="total") }});
-        filterBadge.textContent = filterCount ? (filterCount === 1 ? {{ _js("1 filter active") }} : {{ _js("{n} filters active", n="filterCount") }}) : {{ _js("No filters") }};
+        document.getElementById('resetFiltersBtn').hidden = !filterCount && !filters.uncategorizedOnly;
+        updateMoreFiltersButton();
 
         if (filters.uncategorizedOnly) {
-            modeBadge.style.display = '';
-            summaryText.textContent = {{ _js("Only uncategorized transactions are shown so you can reach inbox zero faster.") }};
+            summaryText.textContent = {{ _js("Choose a category for each row, or select several and assign them together.") }};
         } else {
-            modeBadge.style.display = 'none';
             summaryText.textContent = filterCount
                 ? {{ _js("Showing the transactions that match your current filters.") }}
                 : {{ _js("Click a merchant or category to edit it in place.") }};
         }
+    }
+
+    const MORE_FILTERS = ['categoryFilter', 'reviewFilter', 'recurringFilter', 'sourceFilter', 'transferFilter'];
+
+    function updateMoreFiltersButton() {
+        const count = MORE_FILTERS.filter(id => document.getElementById(id).value).length;
+        document.getElementById('moreFiltersBtn').textContent = count
+            ? {{ _js("More filters ({n})", n="count") }} : {{ _js("More filters") }};
+    }
+
+    function toggleMoreFilters() {
+        const panel = document.getElementById('moreFilters');
+        panel.hidden = !panel.hidden;
+        document.getElementById('moreFiltersBtn').setAttribute('aria-expanded', String(!panel.hidden));
     }
 
     function resetTransactionFilters() {
@@ -236,7 +251,7 @@
         document.getElementById('transferFilter').value = '';
         document.getElementById('accountFilter').value = '';
         uncategorizedOnly = false;
-        document.getElementById('uncatToggleBtn').textContent = {{ _js("Inbox zero: OFF") }};
+        document.getElementById('uncatToggleBtn').setAttribute('aria-pressed', 'false');
         document.getElementById('categoryFilter').disabled = false;
         loadTransactions(1);
     }
@@ -251,7 +266,7 @@
             <div class="empty-state">
                 <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg></div>
                 <h3>${hasFilters ? {{ _js("No matching transactions") }} : {{ _js("No transactions found") }}}</h3>
-                <p>${hasFilters ? {{ _js("Try clearing filters or turning off inbox zero mode.") }} : {{ _js("Upload transactions to get started.") }}}</p>
+                <p>${hasFilters ? {{ _js("Try clearing the filters.") }} : {{ _js("Upload transactions to get started.") }}}</p>
                 ${hasFilters
                     ? '<button class="btn btn-secondary" type="button" onclick="resetTransactionFilters()" style="margin-top:16px;">{{ _("Clear filters") }}</button>'
                     : '<a href="/upload" class="btn btn-primary" style="margin-top:16px;">{{ _("Upload Transactions") }}</a>'}
@@ -259,14 +274,14 @@
             return;
         }
 
-        let html = `<table class="tx-table">
+        let html = `<table class="tx-table ${uncategorizedOnly ? 'has-select' : ''}">
         <thead><tr>
-            <th style="width:40px"><span class="sr-only">{{ _("Select") }}</span></th>
+            ${uncategorizedOnly ? '<th class="tx-select"><span class="sr-only">{{ _("Select") }}</span></th>' : ''}
             <th>{{ _("Date") }}</th>
             <th>{{ _("Merchant") }}</th>
             <th>{{ _("Category") }}</th>
             <th style="text-align:right">{{ _("Amount") }}</th>
-            <th>{{ _("Transfer") }}</th>
+            <th data-label=""><span class="sr-only">{{ _("Actions") }}</span></th>
         </tr></thead><tbody>`;
 
         for (const t of txns) {
@@ -282,7 +297,8 @@
             if (t.transfer_status && t.transfer_status !== 'none') {
                 extraBadges.push(`<span class="settings-badge tx-meta-badge">${escapeHtml(labelOf(t.transfer_status))}</span>`);
             }
-            if (t.classification_source) {
+            // How a category was found matters only while it is in doubt.
+            if (t.needs_review && t.classification_source) {
                 extraBadges.push(`<span class="settings-badge local tx-meta-badge">${escapeHtml(labelOf(t.classification_source))}</span>`);
             }
             if (t.account_name) {
@@ -296,7 +312,7 @@
                 : '';
             const quickCategorySelect = isUncategorized
                 ? `<div class="quick-category-wrap">
-                    <select class="quick-category-select" onchange="applyQuickCategory(${jsArg(t.id)}, this)">
+                    <select class="quick-category-select" aria-label="{{ _("Category") }}" onchange="applyQuickCategory(${jsArg(t.id)}, this)">
                         <option value="">{{ _("Assign…") }}</option>
                         ${categoryOptionsHtml()}
                     </select>
@@ -304,23 +320,26 @@
                 : '';
 
             html += `<tr>
-            <td class="tx-select">${checkbox}</td>
+            ${uncategorizedOnly ? `<td class="tx-select">${checkbox}</td>` : ''}
             <td class="date-cell">${formatSpectraDate(t.date)}</td>
             <td class="tx-merchant">
-                <span class="editable" onclick="editField(this, ${jsArg(t.id)}, 'merchant')">${escapeHtml(t.merchant)}</span>
+                <button type="button" class="editable" title="{{ _("Edit") }}" onclick="editField(this, ${jsArg(t.id)}, 'merchant')">${escapeHtml(t.merchant)}</button>
                 ${extraBadges.length ? `<div class="tx-meta-row">${extraBadges.join('')}</div>` : ''}
             </td>
             <td class="tx-category">
-                <span class="${badgeClass}" onclick="editField(this, ${jsArg(t.id)}, 'category')">
+                <button type="button" class="${badgeClass}" title="{{ _("Edit") }}" onclick="editField(this, ${jsArg(t.id)}, 'category')">
                     <span class="badge-dot" style="${dotColor}"></span>
                     ${escapeHtml(labelOf(t.category))}
-                </span>
+                </button>
                 ${quickCategorySelect}
             </td>
             <td class="amount ${amountClass}" style="text-align:right">${t.currency
                 ? formatCurrency(t.amount, t.currency)
                 : `${escapeHtml(t.amount_decimal ?? String(t.amount))} · {{ _("unknown currency") }}`}</td>
-            <td class="tx-transfer">${transferSelectHtml(t)}</td>
+            <td class="tx-menu"><details class="row-menu">
+                <summary aria-label="{{ _("Actions for {name}", name="${escapeHtml(t.merchant)}") }}">⋯</summary>
+                <div class="row-menu-panel"><label>{{ _("Transfer between my accounts") }} ${transferSelectHtml(t)}</label></div>
+            </details></td>
         </tr>`;
         }
 
@@ -335,7 +354,7 @@
     function transferSelectHtml(t) {
         const isTransfer = t.transfer_status === 'confirmed';
         const others = accountList.filter(item => item.account_id !== t.account_id && !item.is_archived);
-        return `<select class="settings-select transfer-select" aria-label="{{ _("Transfer") }}" onchange="setTransfer(${jsArg(t.id)}, this)">
+        return `<select class="settings-select transfer-select" onchange="setTransfer(${jsArg(t.id)}, this)">
             <option value="">${isTransfer ? {{ _js("Transfer") }} : {{ _js("No") }}}</option>
             ${isTransfer
                 ? '<option value="no">{{ _("Not a transfer") }}</option>'
@@ -471,7 +490,7 @@
 
     function toggleUncategorizedQueue() {
         uncategorizedOnly = !uncategorizedOnly;
-        document.getElementById('uncatToggleBtn').textContent = uncategorizedOnly ? {{ _js("Inbox zero: ON") }} : {{ _js("Inbox zero: OFF") }};
+        document.getElementById('uncatToggleBtn').setAttribute('aria-pressed', String(uncategorizedOnly));
         document.getElementById('categoryFilter').disabled = uncategorizedOnly;
         loadTransactions(1);
     }
@@ -481,21 +500,28 @@
         const input = document.createElement('input');
         input.className = 'edit-input';
         input.value = current;
+        input.setAttribute('aria-label', field === 'category' ? {{ _js("Category") }} : {{ _js("Merchant") }});
+        if (field === 'category') input.setAttribute('list', 'txCategoryHints');
         el.replaceWith(input);
         input.focus();
         input.select();
 
+        // Enter and Escape redraw the table, which also takes the focus away.
+        let done = false;
         async function save() {
+            if (done) return;
+            done = true;
             const newVal = input.value.trim();
             if (newVal && newVal !== current) {
                 const body = {};
                 body[field] = field === 'category' ? categoryOfLabel(newVal) : newVal;
-                await fetch(`/api/transactions/${encodeURIComponent(txId)}`, {
+                const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body),
                 });
-                showToast(field === 'category' ? {{ _js("Category updated") }} : {{ _js("Merchant updated") }});
+                if (res.ok) showToast(field === 'category' ? {{ _js("Category updated") }} : {{ _js("Merchant updated") }});
+                else showToast((await res.json().catch(() => ({}))).error || {{ _js("Update failed") }}, 'error');
             }
             loadTransactions(currentPage);
         }
@@ -503,7 +529,10 @@
         input.addEventListener('blur', save);
         input.addEventListener('keydown', e => {
             if (e.key === 'Enter') save();
-            if (e.key === 'Escape') loadTransactions(currentPage);
+            if (e.key === 'Escape') {
+                done = true;
+                loadTransactions(currentPage);
+            }
         });
     }
 

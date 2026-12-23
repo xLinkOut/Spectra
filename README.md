@@ -6,7 +6,7 @@
 
 <p align="center">
   Local-first personal finance dashboard for bank exports.<br>
-  Import CSV, PDF, or OFX files, review transactions, categorize them, and explore them in a local web UI.
+  Import CSV, XLSX, PDF, or OFX files, review transactions, categorize them, and explore them in a local web UI.
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@ You export your bank statement, import it into Spectra, review the transactions,
 
 Main capabilities:
 
-- Import bank exports in `CSV`, `PDF`, and `OFX`
+- Import bank exports in `CSV`, `XLSX`, `PDF`, and `OFX`
 - Normalize messy statement formats and deduplicate transactions
 - Categorize transactions with `local`, `OpenAI`, or `Gemini` providers
 - Review and correct imports before saving them
@@ -49,7 +49,7 @@ Currency handling, historical database migrations, backups, and offline behavior
 2. Start Spectra locally.
 3. Open `http://localhost:8080`.
 4. On the first run, Spectra redirects you to **Settings** to complete the required setup.
-5. Upload a `CSV`, `PDF`, or `OFX` file.
+5. Upload a `CSV`, `XLSX`, `PDF`, or `OFX` file.
 6. Review merchants and categories before importing.
 7. Use the dashboard to inspect spending, budgets, trends, and recurring payments.
 
@@ -326,6 +326,17 @@ uv run python -m spectra --inbox inbox/ --dry-run
 uv run spectra --file export.csv --account "Credit Generic"
 ```
 
+### How statement columns are recognized
+
+In `CSV` and `XLSX` files Spectra looks for the first row with a date, a description, and an amount
+(or separate credit and debit) column, so title lines above the table are skipped. Columns are found
+by name, in Italian and English, whatever their order: for example `Data operazione`, `Causale`,
+`Importo`, or `Dare` and `Avere`. When two columns fit the same field, the first one is used; balance
+columns are never read as amounts. The names are listed at the top of `src/spectra/csv_parser.py`.
+
+In a workbook, Spectra reads the first visible sheet with those columns, plus any other sheet with the
+same columns. The older `.xls` format is not supported: save the file as `.xlsx` or `CSV` first.
+
 ### Several accounts
 
 Create one entry in **Accounts** for each bank account or card you export, then pick it when you
@@ -339,7 +350,7 @@ undone from **Upload → Recent imports**.
 
 Money moved between your own accounts is not spending. Spectra suggests matching pairs in **Review**,
 including card top-ups and the monthly credit card debit. When only one side is imported, set it
-yourself in the **Transfer** column of **Transactions**; the other side is linked if it arrives later.
+yourself in the row menu (⋯) of **Transactions**; the other side is linked if it arrives later.
 
 **Accounts** also shows a balance: the opening balance plus every saved movement. Enter the balance
 shown by the bank and its date to check it. A difference usually means a missing statement; once

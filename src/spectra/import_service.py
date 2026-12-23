@@ -34,8 +34,11 @@ class ImportPreparation:
     import_batch_id: str
 
 
+STATEMENT_SUFFIXES = frozenset({".csv", ".xlsx", ".pdf", ".ofx"})
+
+
 def parse_file(file_path: str | Path, currency: str) -> list[ParsedTransaction]:
-    """Parse CSV, PDF, or OFX exports through one shared dispatch point."""
+    """Parse CSV, XLSX, PDF, or OFX exports through one shared dispatch point."""
     path = Path(file_path)
     ext = path.suffix.lower()
     if ext == ".pdf":
@@ -44,6 +47,9 @@ def parse_file(file_path: str | Path, currency: str) -> list[ParsedTransaction]:
     if ext == ".ofx":
         from spectra.ofx_parser import parse_ofx
         return parse_ofx(path, currency=currency)
+    if ext == ".xlsx":
+        from spectra.xlsx_parser import parse_xlsx
+        return parse_xlsx(path, currency=currency)
     from spectra.csv_parser import parse_csv
     return parse_csv(path, currency=currency)
 

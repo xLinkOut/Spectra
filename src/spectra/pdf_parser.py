@@ -11,11 +11,14 @@ from spectra.column_labels import ColumnLabels
 from spectra.csv_parser import (
     ParsedTransaction,
     _currency_columns,
+    _date_columns,
     _make_id,
     _map_columns,
     _parse_amount,
     _parse_date,
+    _parse_row_date,
     _resolve_row_currency,
+    _row_width,
     _safe_account_label,
 )
 from spectra.money import decimal_text
@@ -140,6 +143,8 @@ def _rows_to_transactions(
     """Convert table rows to ParsedTransaction objects using column mapping."""
     col = _map_columns(header, labels)
     currency_columns = _currency_columns(header, labels)
+    dates = _date_columns(header, labels)
+    width = _row_width(col, dates)
     transactions: list[ParsedTransaction] = []
     skipped = 0
     occurrences: dict[tuple[str, str, float, str, str], int] = {}
@@ -147,14 +152,13 @@ def _rows_to_transactions(
     for row in rows:
         if not any(c.strip() for c in row):
             continue
-        if len(row) <= max(col.values()):
+        if len(row) < width:
             continue
 
         try:
-            raw_date = row[col["date"]].strip()
-            if not raw_date:
+            date = _parse_row_date(row, dates)
+            if not date:
                 continue
-            date = _parse_date(raw_date)
             description = row[col.get("description", -1)].strip() if "description" in col else ""
 
             if "amount" in col:

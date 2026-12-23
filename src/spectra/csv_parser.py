@@ -232,18 +232,24 @@ def _map_columns(headers: list[str], labels: ColumnLabels | None = None) -> dict
     """Find the column of each field from the known labels.
 
     A header equal to a label is certain, so those are assigned first. The
-    others only contain a label, such as "Importo (EUR)".
+    others only contain a label, such as "Importo (EUR)". With several dates,
+    "date" is the preferred one.
     """
     labels = labels or default_labels()
     names = [normalize_label(header) for header in headers]
     mapping: dict[str, int] = {}
     exact = [labels.exact_field(name) for name in names]
+    dates = labels.date_columns(names)
+    if dates:
+        mapping["date"] = dates[0]
     for index, field in enumerate(exact):
         if field in MAPPED_FIELDS:
             mapping.setdefault(field, index)
 
     for index, name in enumerate(names):
-        if exact[index]:
+        # Another date column ("Value date") must not fall through to the
+        # currency or amount labels.
+        if exact[index] or labels.is_date(name):
             continue
         is_balance = labels.is_balance(name)
         for field in MAPPED_FIELDS:
@@ -254,14 +260,36 @@ def _map_columns(headers: list[str], labels: ColumnLabels | None = None) -> dict
             if field not in mapping:
                 mapping[field] = index
                 break
-            if field == "date":
-                # A second date column ("Data valuta", "Value date") must not
-                # fall through to the currency or amount labels.
-                break
 
     if "description" not in mapping and "detail" in mapping:
         mapping["description"] = mapping.pop("detail")
     return mapping
+
+
+def _date_columns(headers: list[str], labels: ColumnLabels | None = None) -> list[int]:
+    """Columns with the date of a row, the preferred one first."""
+    return (labels or default_labels()).date_columns([normalize_label(header) for header in headers])
+
+
+def _parse_row_date(row: list[str], columns: list[int], prefer_day_first: bool = True) -> str:
+    """Read the first usable date of a row; empty when it has none."""
+    error: ValueError | None = None
+    for index in columns:
+        raw = row[index].strip() if index < len(row) else ""
+        if not raw:
+            continue
+        try:
+            return _parse_date(raw, prefer_day_first=prefer_day_first)
+        except ValueError as exc:
+            error = error or exc
+    if error:
+        raise error
+    return ""
+
+
+def _row_width(col: dict[str, int], dates: list[int]) -> int:
+    """How many cells a row needs; any of the dates is enough."""
+    return max(min(dates), *(index for field, index in col.items() if field != "date")) + 1
 
 
 def _currency_columns(headers: list[str], labels: ColumnLabels | None = None) -> list[int]:
@@ -273,7 +301,7 @@ def _currency_columns(headers: list[str], labels: ColumnLabels | None = None) ->
         if labels.exact_field(name) == "currency"
         or (
             not labels.exact_field(name)
-            and labels.matches("currency", name) and not labels.matches("date", name)
+            and labels.matches("currency", name) and not labels.is_date(name)
         )
     ]
 
@@ -540,14 +568,16 @@ def parse_rows(
     # A fee listed apart from the amount also leaves the balance.
     fee_index = exact.index("fee") if "fee" in exact else None
     currency_columns = _currency_columns(headers, labels)
+    dates = _date_columns(headers, labels)
+    width = _row_width(col, dates)
 
     transactions: list[ParsedTransaction] = []
     skipped = 0
     day_first = _infer_day_first_preference(
         [
-            candidate_row[col["date"]].strip()
-            for candidate_row in data_rows[:25]
-            if len(candidate_row) > col["date"] and candidate_row[col["date"]].strip()
+            candidate_row[index].strip()
+            for candidate_row in data_rows[:25] for index in dates
+            if len(candidate_row) > index and candidate_row[index].strip()
         ]
     )
 
@@ -558,7 +588,7 @@ def parse_rows(
         if not any(c.strip() for c in row):
             continue
         # Skip rows that are too short
-        if len(row) <= max(col.values()):
+        if len(row) < width:
             continue
 
         if (
@@ -568,11 +598,9 @@ def parse_rows(
             continue
 
         try:
-            raw_date = row[col["date"]].strip()
-            if not raw_date:
+            date = _parse_row_date(row, dates, day_first)
+            if not date:
                 continue
-
-            date = _parse_date(raw_date, prefer_day_first=day_first)
 
             # Primary description + optional detail column (merged for AI context)
             primary_description = row[col["description"]].strip() if "description" in col else ""

@@ -19,12 +19,17 @@ MAPPED_FIELDS = (
     "amount", "credit", "debit", "currency", "account",
 )
 _AMOUNT_FIELDS = ("amount", "credit", "debit")
+# In order of preference, after the one chosen in Settings.
+DATE_FIELDS = ("date", "booking_date", "value_date")
+DATE_SETTING = "statement_date"
 # Values of the state column, not column names.
 _VALUE_FIELD = "skipped_state"
-FIELDS = (*MAPPED_FIELDS, "balance", "fee", "state", _VALUE_FIELD)
+FIELDS = (*DATE_FIELDS, *MAPPED_FIELDS[1:], "balance", "fee", "state", _VALUE_FIELD)
 _DEFAULTS_PATH = Path(__file__).parent / "defaults" / "column_labels.json"
 _MAX_LABEL_LENGTH = 60
 _MAX_LABELS_PER_FIELD = 200
+# Transaction date names that databases with a single date field lack.
+_ADDED_DATE_LABELS = ("started date", "data e ora")
 
 
 def normalize_label(value: str) -> str:
@@ -36,7 +41,8 @@ def normalize_label(value: str) -> str:
 class ColumnLabels:
     """The labels of every field, ready to be matched with headers."""
 
-    def __init__(self, labels: dict[str, list[str]]) -> None:
+    def __init__(self, labels: dict[str, list[str]], preferred_date: str | None = None) -> None:
+        self._date_order = sorted(DATE_FIELDS, key=lambda field: field != preferred_date)
         self._labels = {field: {normalize_label(label) for label in labels.get(field, [])} for field in FIELDS}
         self._exact = {
             label: field for field in FIELDS if field != _VALUE_FIELD for label in self._labels[field]
@@ -48,12 +54,38 @@ class ColumnLabels:
 
     def matches(self, field: str, name: str) -> bool:
         """Whether a normalized header starts or ends with a label of the field."""
+        return bool(self._longest_match(field, name))
+
+    def _longest_match(self, field: str, name: str) -> str:
         compact = name.replace(" ", "")
-        return any(
-            name == label or name.startswith(f"{label} ") or name.endswith(f" {label}")
+        return max((
+            label for label in self._labels[field]
+            if name == label or name.startswith(f"{label} ") or name.endswith(f" {label}")
             or compact == label.replace(" ", "")
-            for label in self._labels[field]
-        )
+        ), key=len, default="")
+
+    def is_date(self, name: str) -> bool:
+        """Whether a normalized header names any kind of date."""
+        exact = self.exact_field(name)
+        return exact in DATE_FIELDS if exact else any(self.matches(field, name) for field in DATE_FIELDS)
+
+    def date_columns(self, names: list[str]) -> list[int]:
+        """The date columns among normalized headers, the one to use first."""
+        known: list[tuple[int, bool, int]] = []
+        vague: list[int] = []
+        for index, name in enumerate(names):
+            if not self.is_date(name):
+                continue
+            exact = self.exact_field(name)
+            label, field = (name, exact) if exact else max(
+                ((self._longest_match(field, name), field) for field in DATE_FIELDS), key=lambda match: len(match[0]),
+            )
+            if exact or " " in label:
+                known.append((self._date_order.index(field), not exact, index))
+            else:
+                # "Data scadenza" only contains "data": any known date is better.
+                vague.append(index)
+        return [index for *_rank, index in sorted(known)] or vague[:1]
 
     def is_balance(self, name: str) -> bool:
         """A running balance is never the amount, even in "Importo saldo"."""
@@ -88,6 +120,7 @@ class ColumnLabelStore:
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'column_labels'"
         ).fetchone()
         if exists:
+            self._split_date_labels()
             return
         self._conn.commit()
         with self._conn:
@@ -102,6 +135,31 @@ class ColumnLabelStore:
                    )"""
             )
             self._insert_default_labels()
+            self._mark_dates_split()
+
+    def _split_date_labels(self) -> None:
+        """Give booking and value dates their own field, once."""
+        if self._conn.execute("SELECT 1 FROM app_settings WHERE key = ?", (DATE_SETTING,)).fetchone():
+            return
+        defaults = default_label_lists()
+        self._conn.commit()
+        with self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            for field in DATE_FIELDS:
+                for label in _ADDED_DATE_LABELS if field == "date" else defaults[field]:
+                    name = normalize_label(label)
+                    self._conn.execute(
+                        "UPDATE column_labels SET field = ? WHERE field = 'date' AND name = ?", (field, name),
+                    )
+                    self._conn.execute(
+                        """INSERT INTO column_labels (field, name, label) SELECT ?, ?, ?
+                           WHERE NOT EXISTS (SELECT 1 FROM column_labels WHERE name = ? AND field != ?)""",
+                        (field, name, label, name, _VALUE_FIELD),
+                    )
+            self._mark_dates_split()
+
+    def _mark_dates_split(self) -> None:
+        self._conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'date')", (DATE_SETTING,))
 
     def _insert_default_labels(self) -> None:
         self._conn.executemany(
@@ -140,8 +198,8 @@ class ColumnLabelStore:
 
     def delete_column_label(self, field: str, label: str) -> dict[str, list[str]]:
         labels = self.list_column_labels()
-        required = _AMOUNT_FIELDS if field in _AMOUNT_FIELDS else (field,)
-        if field in ("date", "description", *_AMOUNT_FIELDS) and sum(len(labels[item]) for item in required) <= 1:
+        required = next((group for group in (_AMOUNT_FIELDS, DATE_FIELDS) if field in group), (field,))
+        if field in ("description", *DATE_FIELDS, *_AMOUNT_FIELDS) and sum(len(labels[item]) for item in required) <= 1:
             raise ValueError("Keep at least one name: without it no statement can be read.")
         self._conn.execute(
             "DELETE FROM column_labels WHERE field = ? AND name = ?", (field, normalize_label(label)),

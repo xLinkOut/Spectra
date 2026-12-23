@@ -2846,3 +2846,5 @@ thead {
 .account-choice-new { display: flex; flex-wrap: wrap; gap: 8px; }
 .account-choice-new[hidden] { display: none; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.transfer-select { max-width: 150px; }
+#tableBody td.amount { white-space: nowrap; }

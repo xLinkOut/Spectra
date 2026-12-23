@@ -6,6 +6,7 @@ from typing import Any
 
 from spectra.ai import CategorisedTransaction
 from spectra.review import (
+    TRANSFER_STATUS_CONFIRMED,
     TRANSFER_STATUS_NONE,
     apply_review_state,
     match_internal_transfers,
@@ -71,6 +72,7 @@ def _review_transaction(payload: dict[str, Any], *, base_currency: str) -> Categ
         currency_source=str(payload.get("currency_source", "parser") or "parser"),
         import_batch_id=str(payload.get("import_batch_id", "") or ""),
         transfer_group_id=str(payload.get("transfer_group_id", "") or ""),
+        transfer_account_id=str(payload.get("transfer_account_id", "") or ""),
         transfer_status=str(payload.get("transfer_status", TRANSFER_STATUS_NONE) or TRANSFER_STATUS_NONE),
         excluded_from_spend=bool(payload.get("excluded_from_spend", False)),
     )
@@ -126,6 +128,11 @@ def confirm_review(
         })
         return result
 
+    for row in unseen:
+        # A link to a transfer already in the ledger must be made again here,
+        # so that both sides are saved together.
+        if row.get("transfer_status") == TRANSFER_STATUS_CONFIRMED and row.get("transfer_group_id"):
+            row.update(transfer_status=TRANSFER_STATUS_NONE, transfer_group_id="", excluded_from_spend=False)
     rows = [_review_transaction(row, base_currency=base_currency) for row in unseen]
     feedback: list[dict[str, Any]] = []
     mappings: dict[str, str] = {}
@@ -152,10 +159,12 @@ def confirm_review(
                     }
                 learned += 1
 
-    from spectra.import_service import load_existing_transfer_candidates
+    from spectra.import_service import load_account_types, load_existing_transfer_candidates
 
     candidates = load_existing_transfer_candidates(ledger, rows)
-    transfer_updates = match_internal_transfers(rows, existing_candidates=candidates)
+    transfer_updates = match_internal_transfers(
+        rows, existing_candidates=candidates, account_types=load_account_types(ledger),
+    )
     commit = ledger.commit_import(CommitImportRequest(
         idempotency_key=idempotency_key,
         transactions=[row.model_dump(mode="json") for row in rows],

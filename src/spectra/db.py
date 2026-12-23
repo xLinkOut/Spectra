@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS tx_history (
     conversion_source TEXT NOT NULL DEFAULT '',
     conversion_error TEXT NOT NULL DEFAULT '',
     currency_source TEXT NOT NULL DEFAULT '',
-    account_id TEXT NOT NULL DEFAULT ''
+    account_id TEXT NOT NULL DEFAULT '',
+    transfer_account_id TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS accounts (
@@ -153,6 +154,7 @@ _TX_HISTORY_COLUMN_DEFS: dict[str, str] = {
     "conversion_error": "TEXT NOT NULL DEFAULT ''",
     "currency_source": "TEXT NOT NULL DEFAULT ''",
     "account_id": "TEXT NOT NULL DEFAULT ''",
+    "transfer_account_id": "TEXT NOT NULL DEFAULT ''",
 }
 
 _TX_HISTORY_SELECT_COLUMNS = """
@@ -185,7 +187,8 @@ conversion_date,
 conversion_source,
 conversion_error,
 currency_source,
-account_id
+account_id,
+transfer_account_id
 """
 
 
@@ -315,6 +318,7 @@ class BookmarkDB(AccountStore):
             "conversion_error": str(row[27] or ""),
             "currency_source": str(row[28] or ""),
             "account_id": str(row[29] or ""),
+            "transfer_account_id": str(row[30] or ""),
         }
 
     # ── Transaction dedup ────────────────────────────────────────
@@ -365,9 +369,9 @@ class BookmarkDB(AccountStore):
             transfer_group_id, transfer_status, excluded_from_spend, original_amount,
             original_currency, original_amount_decimal, original_amount_minor,
             conversion_rate, conversion_date, conversion_source, conversion_error,
-            currency_source, account_id
+            currency_source, account_id, transfer_account_id
         """
-        placeholders = ", ".join("?" for _ in range(30))
+        placeholders = ", ".join("?" for _ in range(31))
         rows = []
         account_rows: dict[str, tuple[Any, ...]] = {}
         for tx in transactions:
@@ -433,6 +437,7 @@ class BookmarkDB(AccountStore):
                 str(getattr(tx, "conversion_source", "") or ""),
                 str(getattr(tx, "conversion_error", "") or ""),
                 str(getattr(tx, "currency_source", "parser") or "parser"), account_id,
+                str(getattr(tx, "transfer_account_id", "") or ""),
             ))
 
         if rows:
@@ -953,8 +958,13 @@ class BookmarkDB(AccountStore):
         amount: float,
         currency: str | None = None,
         exclude_ids: list[str] | None = None,
+        account_id: str = "",
     ) -> list[dict[str, Any]]:
-        """Return nearby same-amount rows that could form a transfer pair."""
+        """Return nearby same-amount rows that could form a transfer pair.
+
+        With an account, rows of that same account are left out and transfers
+        already marked as going to it are included.
+        """
         from datetime import datetime, timedelta
 
         exclude_ids = exclude_ids or []
@@ -966,10 +976,18 @@ class BookmarkDB(AccountStore):
             "date >= ?",
             "date <= ?",
             "ABS(ABS(amount) - ?) <= 0.01",
-            "transfer_status NOT IN ('confirmed', 'dismissed')",
-            "excluded_from_spend = 0",
+            """((transfer_status NOT IN ('confirmed', 'dismissed') AND excluded_from_spend = 0)
+                OR (transfer_status = 'confirmed' AND transfer_account_id != '' AND transfer_account_id = ?))""",
+            # A row already paired with a third one is not free.
+            """NOT EXISTS (SELECT 1 FROM tx_history other
+                WHERE tx_history.transfer_group_id != ''
+                  AND other.transfer_group_id = tx_history.transfer_group_id
+                  AND other.tx_id != tx_history.tx_id)""",
         ]
-        params: list[Any] = [date_from, date_to, abs(amount)]
+        params: list[Any] = [date_from, date_to, abs(amount), account_id]
+        if account_id:
+            where.append("account_id != ?")
+            params.append(account_id)
         if currency:
             where.append("amount_currency = ?")
             params.append(str(currency).upper())

@@ -51,6 +51,7 @@ from spectra.review import (
     TRANSFER_STATUS_NONE,
     TRANSFER_STATUS_SUGGESTED,
     apply_review_state,
+    build_transfer_group_id,
 )
 from spectra.rules import VALID_RULE_TYPES, normalize_rule_type, validate_pattern
 from spectra.spreadsheet import spreadsheet_safe
@@ -1308,6 +1309,77 @@ def api_review_transaction(tx_id: str, body: dict[str, Any]):
     return {"ok": True, "transaction": refreshed}
 
 
+def _set_transfer_state(db: LedgerClient, rows: list[dict[str, Any]], *, confirmed: bool) -> None:
+    """Confirm or dissolve one transfer, whether one or both sides are imported."""
+    for row in rows:
+        tx_id = str(row["id"])
+        if confirmed:
+            db.update_transaction(
+                tx_id,
+                category=_normalize_transfer_category(float(row["amount"])),
+                transfer_status=TRANSFER_STATUS_CONFIRMED,
+                excluded_from_spend=1,
+                needs_review=0,
+                review_reason="",
+            )
+            continue
+        updates: dict[str, Any] = {
+            "transfer_status": TRANSFER_STATUS_DISMISSED,
+            "transfer_group_id": "",
+            "transfer_account_id": "",
+            "excluded_from_spend": 0,
+        }
+        if row["transfer_status"] == TRANSFER_STATUS_CONFIRMED:
+            # Confirming replaced the original category.
+            updates["category"] = "Uncategorized"
+        db.update_transaction(tx_id, **updates)
+        _refresh_review_state(db, tx_id)
+
+
+@app.post("/api/transactions/{tx_id}/transfer")
+def api_mark_transfer(tx_id: str, body: dict[str, Any]):
+    """Mark one transaction as a transfer, or undo that, when no pair was found."""
+    is_transfer = _coerce_bool(body.get("is_transfer"), True)
+    counterpart = str(body.get("account_id") or "").strip()
+
+    with _get_db() as db:
+        tx = db.get_transaction(tx_id)
+        if not tx:
+            return JSONResponse({"error": "Transaction not found"}, status_code=404)
+        if counterpart and is_transfer:
+            if counterpart == tx["account_id"]:
+                return JSONResponse({"error": "Choose a different account"}, status_code=400)
+            if not db.get_account(counterpart):
+                return JSONResponse({"error": "Account not found"}, status_code=404)
+
+        group_id = tx["transfer_group_id"]
+        rows = db.get_transactions_by_transfer_group(group_id) if group_id else [tx]
+        if is_transfer and len(rows) == 1:
+            partner = None
+            if counterpart:
+                partner = next(
+                    (
+                        row for row in db.find_transfer_candidates(
+                            tx_date=tx["date"], amount=tx["amount"], currency=tx["currency"],
+                            exclude_ids=[tx_id], account_id=tx["account_id"],
+                        )
+                        if row["account_id"] == counterpart and row["amount"] * tx["amount"] < 0
+                    ),
+                    None,
+                )
+            rows = [tx, partner] if partner else [tx]
+            group_id = build_transfer_group_id(*(str(row["id"]) for row in rows))
+            for row in rows:
+                db.update_transaction(
+                    str(row["id"]), transfer_group_id=group_id,
+                    transfer_account_id="" if partner else counterpart,
+                )
+        _set_transfer_state(db, rows, confirmed=is_transfer)
+        refreshed = db.get_transaction(tx_id)
+
+    return {"ok": True, "transaction": refreshed, "paired": len(rows) > 1}
+
+
 @app.post("/api/transfers/confirm")
 def api_confirm_transfer_group(body: dict[str, Any]):
     """Confirm or dismiss a suggested transfer pair."""
@@ -1325,25 +1397,7 @@ def api_confirm_transfer_group(body: dict[str, Any]):
             return JSONResponse({"error": "Transfer group not found"}, status_code=404)
 
         tx_ids = [str(row["id"]) for row in rows]
-        if action == "confirm":
-            for row in rows:
-                db.update_transaction(
-                    str(row["id"]),
-                    category=_normalize_transfer_category(float(row["amount"])),
-                    transfer_status=TRANSFER_STATUS_CONFIRMED,
-                    excluded_from_spend=1,
-                    needs_review=0,
-                    review_reason="",
-                )
-        else:
-            for row in rows:
-                db.update_transaction(
-                    str(row["id"]),
-                    transfer_status=TRANSFER_STATUS_DISMISSED,
-                    excluded_from_spend=0,
-                )
-                _refresh_review_state(db, str(row["id"]))
-
+        _set_transfer_state(db, rows, confirmed=action == "confirm")
         updated_rows = [db.get_transaction(tx_id) for tx_id in tx_ids]
 
     return {"ok": True, "transfer_group_id": transfer_group_id, "action": action, "transactions": updated_rows}

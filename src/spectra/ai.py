@@ -56,6 +56,7 @@ class CategorisedTransaction(BaseModel):
     currency_source: str = "parser"
     import_batch_id: str = ""
     transfer_group_id: str = ""
+    transfer_account_id: str = ""  # other account when its side is not imported
     transfer_status: str = "none"
     excluded_from_spend: bool = False
 

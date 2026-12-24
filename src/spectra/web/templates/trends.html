@@ -2,6 +2,7 @@
 {% block title %}{{ _("Trends") }} — Spectra{% endblock %}
 
 {% block content %}
+{% from "_icons.html" import empty_state %}
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Trends") }}</h1>
@@ -14,6 +15,9 @@
     </label>
 </div>
 
+<div id="trendsEmpty" hidden></div>
+
+<div id="trendsData">
 <!-- Year tabs -->
 <div class="year-tabs" id="yearTabs"></div>
 
@@ -51,10 +55,12 @@
         <div id="categoryChart" class="trend-chart"></div>
     </div>
 </div>
+</div>
 
 {% endblock %}
 
 {% block scripts %}
+{% from "_icons.html" import empty_state %}
 <script>
     let trendsData = null;
     let selectedYear = null;
@@ -116,38 +122,27 @@
             .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
     }
 
-    const yearCardsHtml = document.getElementById('yearCards').innerHTML;
-
     async function loadTrends() {
         await loadCurrency();
         const res = await fetch(`/api/trends?account_id=${selectedAccount()}`);
         trendsData = await res.json();
 
-        if (!trendsData.years.length) {
+        const empty = !trendsData.years.length;
+        document.getElementById('trendsEmpty').hidden = !empty;
+        document.getElementById('trendsData').hidden = empty;
+        if (empty) {
             const excludedCount = Number(trendsData.non_base_currency_count || 0);
             const currency = String(trendsData.base_currency || defaultCurrency || 'EUR').toUpperCase();
-            document.getElementById('yearTabs').innerHTML = '';
-            document.getElementById('monthlyChart').innerHTML = '';
-            document.getElementById('categoryChart').innerHTML = '';
             selectedYear = null;
             document.querySelector('.page-subtitle').textContent = excludedCount
                 ? {{ _js("{n} transaction(s) in another or unknown currency are excluded from {currency} totals.", n="excludedCount", currency="currency") }}
                 : {{ _js("Year-over-year financial overview by financial cycle") }};
-            document.getElementById('yearCards').innerHTML = `
-                <div class="empty-state" style="grid-column:1/-1">
-                    <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 18h18M5 15l5-5 4 3 6-7"/><path d="M15 6h5v5"/></svg></div>
-                    <h3>${excludedCount ? `{{ _("No transactions in {currency}", currency="${escapeTrendText(currency)}") }}` : {{ _js("No data yet") }}}</h3>
-                    <p>${excludedCount
-                        ? {{ _js("These records remain in Transactions and exports. Confirm their denomination in Settings to include compatible history in currency-specific totals.") }}
-                        : {{ _js("Upload bank exports to see trends over time") }}}</p>
-                    ${excludedCount
-                        ? '<a href="/settings" class="btn btn-primary" style="margin-top:16px;">{{ _("Review historical currencies") }}</a>'
-                        : '<a href="/upload" class="btn btn-primary" style="margin-top:16px;">{{ _("Upload Transactions") }}</a>'}
-                </div>`;
+            document.getElementById('trendsEmpty').innerHTML = excludedCount
+                ? `{{ empty_state("trend", _("No transactions in {currency}", currency="${escapeTrendText(currency)}"), _("These records remain in Transactions and exports. Confirm their denomination in Settings to include compatible history in currency-specific totals."), _("Review historical currencies"), href="/settings") }}`
+                : `{{ empty_state("trend", _("No data for this account"), _("Import a bank statement to see how income and expenses change."), _("Import")) }}`;
             return;
         }
 
-        document.getElementById('yearCards').innerHTML = yearCardsHtml;
         renderYearTabs();
         selectYear(trendsData.years[trendsData.years.length - 1]);
     }

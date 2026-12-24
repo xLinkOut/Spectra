@@ -266,7 +266,7 @@ When Spectra starts for the first time:
 1. Save your **Base Currency** in **Settings**.
 2. Confirm the active categorization mode (`local`, `openai`, or `gemini`).
 3. Optionally configure Google Sheets sync.
-4. Continue to **Upload** and import your first statement.
+4. Continue to **Import** and import your first statement.
 5. Review categories and merchants before saving.
 
 Spectra blocks imports until the base currency has been saved once. Google Sheets remains optional.
@@ -338,11 +338,11 @@ have the same meaning, the one you chose last is read, and the other name stays 
 PDF files read as plain text and OFX files have no columns to check.
 
 A statement can have a transaction, a booking, and a value date. Spectra saves one per transaction: the
-transaction date, or the one chosen in **Settings → Import**, whatever the column order. A row without it
+transaction date, or the one chosen in **Settings → Imports**, whatever the column order. A row without it
 uses the next one available. Choose before the first import: the date is part of what identifies a
 transaction, so after a change the ones already saved can be imported again.
 
-The names are stored in the database. Add or remove them in **Settings → Import**, where you
+The names are stored in the database. Add or remove them in **Settings → Imports**, where you
 can also restore the original ones (`src/spectra/defaults/column_labels.json`).
 
 In a workbook, Spectra reads the first visible sheet with those columns, plus any other sheet with the

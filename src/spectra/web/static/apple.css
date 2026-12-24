@@ -851,3 +851,15 @@ input[type="checkbox"].switch:checked { background: var(--accent); }
 
 /* Editing a name or category in the transactions table. */
 .edit-field { display: grid; gap: 8px; max-width: 280px; }
+
+/* Empty pages and lists: the same box, whatever its text. */
+.empty-state { display: flex; min-height: 300px; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; }
+.empty-state .icon { margin: 0 0 12px; }
+.empty-state p { max-width: 440px; }
+.budget-grid > .empty-state { grid-column: 1 / -1; }
+#dashboardEmptyState { margin-bottom: 14px; }
+.main-inner.is-first-run > :not(.page-header, .first-run), .is-first-run .page-header-actions, .year-tabs:empty, .cards:empty { display: none !important; }
+.charts-row:has(> .chart-box[hidden]) { grid-template-columns: minmax(0, 1fr); }
+[hidden].chart-box, [hidden].charts-row, [hidden].table-container { display: none; }
+/* Pages with and without a scrollbar keep the same width. */
+html { scrollbar-gutter: stable; }

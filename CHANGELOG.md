@@ -13,8 +13,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A short first-run setup for language, theme, currency, time zone, and financial month, which can be opened again from **Settings → General**; the time zone decides when a new day starts, also in Docker, where it was always UTC
 - Search transactions from every page (also with the `/` key); the sidebar shows how many transactions to review and when the accounts were last updated, and switches between light and dark
 - After an upload, the page shows how each column is read, with a few of its values; changing one teaches Spectra that name for later files, and columns can be marked as not used
-- Statements with several dates use the transaction date whatever the column order, or the date chosen in **Settings → Import**; a row without it uses the next date available instead of being skipped
-- Column names recognized in statements are stored in the database and edited in **Settings → Import**; when a required column is missing, the page lists the columns of the file
+- Statements with several dates use the transaction date whatever the column order, or the date chosen in **Settings → Imports**; a row without it uses the next date available instead of being skipped
+- Column names recognized in statements are stored in the database and edited in **Settings → Imports**; when a required column is missing, the page lists the columns of the file
 - Import Excel (`.xlsx`) statements, from the web page, the command line, and the inbox folder
 - The dashboard shows the total balance and the spending of the last 12 cycles
 - **Review** shows each suggested transfer once, confirms several at once, and saves several categories together
@@ -27,7 +27,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Account filter on Dashboard, Budget, Trends, Subscriptions, and Review
 - Transfers: top-ups of cards and digital accounts, and credit card settlements, are suggested as transfers; any single transaction can be marked as one
 - Accounts: create one per bank account or card, choose it when importing (web, `--account`, or one inbox subfolder per account), and check duplicates inside each account
-- Recent imports can be undone from the Upload page
+- Recent imports can be undone from the Import page
 - Launcher auto-update on `start` for clean Git clones with fast-forwardable upstream changes; updated launches rebuild the Docker image automatically
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
@@ -53,6 +53,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
+- Pages and lists without data all show the same box, with one button to go on; before the first import, only that box is shown
 - Settings explain the more complex options behind an (i) instead of long descriptions
 - Options that are on or off use switches: login, automatic backups, reminders, joint accounts, and learning from corrections; settings have icons
 - Emptying the database makes a backup first and stops if that fails; the CSV downloaded from Settings has every column, including currency and account; the page is shorter

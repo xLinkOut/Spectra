@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Upload") }} — Spectra{% endblock %}
+{% block title %}{{ _("Import") }} — Spectra{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">{{ _("Upload") }}</h1>
+        <h1 class="page-title">{{ _("Import") }}</h1>
         <p class="page-subtitle">{{ _("Import a CSV, XLSX, PDF, or OFX export, review the suggestions, then save only what looks right.") }}</p>
     </div>
 </div>
 
-<section class="workflow-steps" aria-label="{{ _("Upload workflow") }}">
+<section class="workflow-steps" aria-label="{{ _("Import steps") }}">
     <article class="workflow-step">
         <span class="workflow-step-number">1</span>
         <div>
@@ -80,7 +80,7 @@
 <!-- Real progress UI (hidden until upload starts) -->
 <div id="processing" class="processing-inline-card" style="display:none;">
     <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
-        <span id="stepLabel" style="font-size:13px; font-weight:500; color:var(--text-muted);">{{ _("Uploading...") }}</span>
+        <span id="stepLabel" style="font-size:13px; font-weight:500; color:var(--text-muted);">{{ _("Reading the file…") }}</span>
         <span id="pctLabel"
             style="font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--accent);">0%</span>
     </div>
@@ -524,7 +524,7 @@
         } catch (err) {
             zone.style.display = '';
             fileInput.value = '';
-            showToast({{ _js("Upload failed: {reason}", reason="err.message") }}, 'error');
+            showToast({{ _js("Import failed: {reason}", reason="err.message") }}, 'error');
         }
     }
 
@@ -612,7 +612,7 @@
     async function processFile(file, accountId, accountMap) {
         const proc = document.getElementById('processing');
         proc.style.display = 'block';
-        setProgress(0, {{ _js("Connecting...") }});
+        setProgress(0, {{ _js("Connecting…") }});
 
         const form = new FormData();
         form.append('file', file);
@@ -677,7 +677,7 @@
         } catch (err) {
             document.getElementById('processing').style.display = 'none';
             zone.style.display = '';
-            showToast({{ _js("Upload failed: {reason}", reason="err.message") }}, 'error');
+            showToast({{ _js("Import failed: {reason}", reason="err.message") }}, 'error');
         }
     }
 
@@ -702,7 +702,7 @@
             td.innerHTML = '';
             const input = document.createElement('input');
             input.className = 'settings-input preview-input';
-            input.placeholder = {{ _js("Custom name...") }};
+            input.placeholder = {{ _js("Custom name…") }};
             input.onkeydown = (e) => {
                 if (e.key === 'Enter') {
                     if (input.value.trim()) updatePreviewField(index, 'recurring', input.value.trim());
@@ -736,7 +736,7 @@
                     <select class="settings-select preview-select" onchange="checkRecurringCustom(${index}, this)" aria-label="{{ _("Recurring") }}">
                         <option value="">{{ _("Not recurring") }}</option>
                         ${optionsHtml}
-                        <option value="__other__">{{ _("Other...") }}</option>
+                        <option value="__other__">{{ _("Other…") }}</option>
                     </select>`;
             }
 
@@ -787,7 +787,7 @@
     async function confirmImport() {
         const btn = document.getElementById('confirmBtn');
         btn.disabled = true;
-        btn.textContent = {{ _js("Saving...") }};
+        btn.textContent = {{ _js("Saving…") }};
 
         try {
             const res = await fetch('/api/confirm', {

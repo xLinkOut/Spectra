@@ -12,7 +12,7 @@
 <nav class="section-nav settings-nav" aria-label="{{ _("Settings sections") }}">
     <a class="section-nav-link" href="#settings-setup">{{ icon("sliders") }}{{ _("General") }}</a>
     <a class="section-nav-link" href="#settings-automation">{{ icon("bolt") }}{{ _("Automation") }}</a>
-    <a class="section-nav-link" href="#settings-import">{{ icon("download") }}{{ _("Import") }}</a>
+    <a class="section-nav-link" href="#settings-import">{{ icon("download") }}{{ _("Imports") }}</a>
     <a class="section-nav-link" href="#settings-data">{{ icon("shield") }}{{ _("Data and security") }}</a>
 </nav>
 
@@ -178,12 +178,12 @@
                 <button class="btn btn-primary btn-sm" type="submit">{{ _("Add rule") }}</button>
             </div>
         </form>
-        <div id="rulesList"><p class="settings-empty">{{ _("Loading rules...") }}</p></div>
+        <div id="rulesList"><p class="settings-empty">{{ _("Loading rules…") }}</p></div>
     </div>
 
     <div class="settings-group" id="settings-corrections">
         <h3>{{ icon("pencil") }}{{ _("Your corrections") }}</h3>
-        <div id="learningList"><p class="settings-empty">{{ _("Loading...") }}</p></div>
+        <div id="learningList"><p class="settings-empty">{{ _("Loading…") }}</p></div>
     </div>
 
     <div class="settings-group" id="settings-reapply" hidden>
@@ -199,7 +199,7 @@
 </section>
 
 <section class="settings-section" id="settings-import">
-    <h2 class="sr-only">{{ _("Import") }}</h2>
+    <h2 class="sr-only">{{ _("Imports") }}</h2>
 
     <div class="settings-group" id="settings-date">
         <h3>{{ icon("calendar") }}{{ _("Statements with several dates") }}</h3>
@@ -298,7 +298,7 @@
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Last backup") }}
-                <small id="backupStatus" role="status">{{ _("Loading...") }}</small>
+                <small id="backupStatus" role="status">{{ _("Loading…") }}</small>
             </div>
             <div class="settings-control-group">
                 <button class="btn btn-secondary btn-sm" id="showCopies" type="button" aria-expanded="false" aria-controls="backupCopies" onclick="toggleCopies()" hidden>{{ icon("history") }}{{ _("Restore a copy") }}</button>
@@ -313,7 +313,7 @@
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Transactions") }}
-                <small id="dataSummary">{{ _("Loading...") }}</small>
+                <small id="dataSummary">{{ _("Loading…") }}</small>
             </div>
             <button class="btn btn-secondary btn-sm" id="exportBtn" type="button" onclick="location.assign('/api/exports/transactions')" disabled>{{ icon("download") }}{{ _("Download CSV") }}</button>
         </div>
@@ -978,7 +978,7 @@
         container.innerHTML = `<ul class="corrections">${corrections.map(event => `
             <li>
                 <span class="correction-text">${escapeHtml(event.clean_name)} → <strong>${escapeHtml(labelOf(event.category))}</strong></span>
-                ${event.apply_to_future ? '' : `<span class="settings-badge">{{ _("Only this time") }}</span>`}
+                ${event.apply_to_future ? '' : `<span class="settings-badge">{{ _("Only this transaction") }}</span>`}
                 <time>${escapeHtml(formatTimestamp(event.created_at))}</time>
             </li>`).join('')}</ul>`;
     }

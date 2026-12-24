@@ -2,10 +2,11 @@
 {% block title %}{{ _("Dashboard") }} — Spectra{% endblock %}
 
 {% block content %}
+{% from "_icons.html" import empty_state %}
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Dashboard") }}</h1>
-        <p class="page-subtitle" id="subtitle">{{ _("Loading...") }}</p>
+        <p class="page-subtitle" id="subtitle">{{ _("Loading…") }}</p>
     </div>
 </div>
 <div class="dashboard-controls">
@@ -66,7 +67,7 @@
 </div>
 
 <div class="charts-row">
-    <div class="chart-box">
+    <div class="chart-box needs-spending">
         <h3>{{ _("Spending by Category") }}</h3>
         <div id="categoryChart" class="category-chart" aria-label="{{ _("Spending by category") }}"></div>
     </div>
@@ -76,19 +77,18 @@
     </div>
 </div>
 
-<div class="charts-row">
+<div class="charts-row needs-spending">
     <div class="chart-box">
         <h3>{{ _("Top Merchants") }}</h3>
         <ul class="merchant-list" id="topMerchants">
-            <li class="empty-state">
-                <p>{{ _("Loading...") }}</p>
-            </li>
+            <li class="chart-empty">{{ _("Loading…") }}</li>
         </ul>
     </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
+{% from "_icons.html" import empty_state %}
 <script>
     let dashboardData = null;
     const DASHBOARD_SCOPE_STORAGE_KEY = 'spectra-summary-scope';
@@ -262,7 +262,7 @@
                 <div class="inline-banner">
                     <span>{{ _("{account} was last updated {days} days ago.", account="<strong>${escapeHtml(item.name)}</strong>", days="${Number(item.days)}") }}</span>
                     <span class="reminder-actions">
-                        <a class="btn btn-primary btn-sm" href="/upload?account_id=${encodeURIComponent(item.account_id)}">{{ _("Import statement") }}</a>
+                        <a class="btn btn-primary btn-sm" href="/upload?account_id=${encodeURIComponent(item.account_id)}">{{ _("Import") }}</a>
                         <button class="btn btn-secondary btn-sm" type="button" onclick="markUpToDate(${jsArg(item.account_id)})">{{ _("Nothing new") }}</button>
                     </span>
                 </div>`).join('');
@@ -333,17 +333,10 @@
             renderInsights(data);
 
             document.getElementById('dashboardEmptyState')?.remove();
+            document.querySelectorAll('.needs-spending').forEach(box => { box.hidden = !data.has_data; });
             if (!data.has_data) {
-                document.getElementById('subtitle').textContent = {{ _js("No data yet") }};
-                if (!document.getElementById('dashboardEmptyState')) {
-                    document.getElementById('cards').insertAdjacentHTML('afterend',
-                        `<div class="empty-state" id="dashboardEmptyState" style="margin:-16px 0 24px;">
-                            <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 15v-3m4 3V8m4 7v-5"/></svg></div>
-                            <h3>{{ _("Your dashboard is empty") }}</h3>
-                            <p>{{ _("Upload a bank export to see your spending breakdown") }}</p>
-                            <a href="/upload" class="btn btn-primary" style="margin-top:16px;">{{ _("Upload Transactions") }}</a>
-                        </div>`);
-                }
+                document.getElementById('cards').insertAdjacentHTML('afterend',
+                    `<div id="dashboardEmptyState">{{ empty_state("chart", _("No transactions in this period"), _("Choose another period, or import a newer bank statement."), _("Import")) }}</div>`);
             }
 
             renderCharts(data);
@@ -352,7 +345,7 @@
             // Top merchants
             const merchantList = document.getElementById('topMerchants');
             if (data.top_merchants.length === 0) {
-                merchantList.innerHTML = '<li class="empty-state"><p>{{ _("No spending in this period yet") }}</p></li>';
+                merchantList.innerHTML = '<li class="chart-empty">{{ _("No spending in this period yet") }}</li>';
             } else {
                 merchantList.innerHTML = data.top_merchants.map((m, i) => `
                 <li class="merchant-item">

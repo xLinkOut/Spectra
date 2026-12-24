@@ -63,9 +63,19 @@
         applyTheme(getThemePreference());
     </script>
     <link rel="stylesheet" href="/static/styles.css?v=20261224e">
-    <link rel="stylesheet" href="/static/apple.css?v=20261224h">
+    <link rel="stylesheet" href="/static/apple.css?v=20261224i">
 </head>
 
+{% from "_icons.html" import empty_state %}
+{# Before the first import, these pages show only their title and one invitation. #}
+{% set invitation = {
+    "/": ("chart", _("Import a bank statement to see how you spend.")),
+    "/transactions": ("list", _("Import a bank statement to see your transactions.")),
+    "/budget": ("banknote", _("Import a bank statement to set a limit for each category.")),
+    "/trends": ("trend", _("Import a bank statement to see how income and expenses change.")),
+    "/review": ("check", _("Import a bank statement to check its categories and transfers.")),
+    "/subscriptions": ("calendar", _("Import a bank statement to find your recurring charges.")),
+}.get(request.url.path) if not has_transactions %}
 <body data-page="{{ request.url.path }}">
     <button class="menu-toggle" id="menuToggle" type="button" aria-label="{{ _("Open navigation") }}"
         aria-controls="sidebar" aria-expanded="false" onclick="toggleSidebar()">
@@ -165,7 +175,7 @@
                             <line x1="12" y1="12" x2="12" y2="21" />
                             <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
                         </svg>
-                        {{ _("Upload") }}
+                        {{ _("Import") }}
                     </a></li>
                 <li class="sidebar-nav-heading">{{ _("Preferences") }}</li>
                 <li><a href="/settings" {% if request.url.path == '/settings' %}class="active" aria-current="page"{% endif %}>
@@ -212,13 +222,14 @@
 {% if request.url.path != '/upload' %}
                 <a href="/upload" class="btn btn-primary topbar-import">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
-                    {{ _("Import statement") }}
+                    {{ _("Import") }}
                 </a>
                 {% endif %}
             </div>
         </header>
-        <div class="main-inner">
+        <div class="main-inner{% if invitation %} is-first-run{% endif %}">
             {% block content %}{% endblock %}
+            {% if invitation %}<div class="first-run">{{ empty_state(invitation[0], _("No data yet"), invitation[1], _("Import")) }}</div>{% endif %}
         </div>
     </main>
 

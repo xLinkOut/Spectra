@@ -99,3 +99,15 @@ def test_settings_know_the_original_column_names(client: TestClient, web_setting
     page = client.get("/settings").text
     found = re.search(r"const DEFAULT_LABELS = (\{.*\});", page)
     assert found and json.loads(found[1]) == default_label_lists()
+
+
+@pytest.mark.parametrize("path", ["/", "/transactions", "/budget", "/trends", "/review", "/subscriptions"])
+def test_pages_invite_to_import_only_before_the_first_import(client: TestClient, web_settings, path: str) -> None:  # noqa: F811
+    _seed(web_settings, [])
+    page = client.get(path).text
+    invitation = page.split('<div class="first-run">')[1].split("</main>")[0]
+    assert "is-first-run" in page
+    assert "No data yet" in invitation and '<a class="btn btn-primary" href="/upload">Import</a>' in invitation
+    _seed(web_settings, [("2026-06-09", -7)])
+    page = client.get(path).text
+    assert "is-first-run" not in page and '<div class="first-run">' not in page

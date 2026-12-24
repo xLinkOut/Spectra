@@ -2,6 +2,7 @@
 {% block title %}{{ _("Accounts") }} — Spectra{% endblock %}
 
 {% block content %}
+{% from "_icons.html" import empty_state %}
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Accounts") }}</h1>
@@ -39,7 +40,9 @@
     </div>
 </form>
 
-<div class="table-container">
+<div id="accountsEmpty" hidden>{{ empty_state("bank", _("No accounts yet"), _("Create one for each bank account or card you export."), _("New account"), onclick="openAccountForm()") }}</div>
+
+<div class="table-container" id="accountsTable">
     <table>
         <thead><tr>
             <th>{{ _("Account") }}</th><th>{{ _("Type") }}</th><th>{{ _("Latest transaction") }}</th><th style="text-align:right">{{ _("Balance") }}</th>
@@ -53,6 +56,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% from "_icons.html" import empty_state %}
 <script>
     let accountData = { accounts: [], account_types: {} };
     let editingId = null;
@@ -182,6 +186,8 @@
         document.getElementById('unassignedTarget').innerHTML = active
             .map(item => `<option value="${escapeHtml(item.account_id)}">${escapeHtml(item.name)}</option>`).join('');
 
+        document.getElementById('accountsEmpty').hidden = accountData.accounts.length > 0;
+        document.getElementById('accountsTable').hidden = !accountData.accounts.length;
         document.getElementById('accountRows').innerHTML = accountData.accounts.map(item => {
             const id = jsArg(item.account_id);
             const others = active.filter(other => other.account_id !== item.account_id && other.currency === item.currency);
@@ -216,7 +222,7 @@
                     </details>` : remove}
                 </div></td>
             </tr>`;
-        }).join('') || '<tr><td colspan="6">{{ _("No accounts yet. Create one for each bank account or card you export.") }}</td></tr>';
+        }).join('');
     }
 
     function balanceHtml(item) {

@@ -28,7 +28,7 @@
             </div>
             <div class="settings-control-group">
                 <select class="settings-select" id="baseCurrencySelect" aria-label="{{ _("Base currency") }}" onchange="saveBaseCurrency(this)">
-                    {% for code in currencies %}<option value="{{ code }}" {% if code == base_currency %}selected{% endif %}>{{ code }}</option>
+                    {% for code in currencies %}<option value="{{ code }}" {% if code == base_currency %}selected{% endif %}>{{ currency_label(code) }}</option>
                     {% endfor %}
                 </select>
             </div>

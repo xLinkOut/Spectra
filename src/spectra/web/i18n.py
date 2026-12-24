@@ -102,6 +102,18 @@ def translate_dates(text: str) -> str:
 
 
 _CURRENCY_SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£", "JPY": "¥"}
+# Shown next to the code in lists, where a symbol shared by two currencies is clear.
+_LIST_SYMBOLS = {
+    **_CURRENCY_SYMBOLS, "AUD": "A$", "BRL": "R$", "CAD": "C$", "CNY": "¥", "CZK": "Kč", "DKK": "kr", "HKD": "HK$",
+    "HUF": "Ft", "IDR": "Rp", "ILS": "₪", "INR": "₹", "ISK": "kr", "KRW": "₩", "MXN": "MX$", "MYR": "RM", "NOK": "kr",
+    "NZD": "NZ$", "PHP": "₱", "PLN": "zł", "RON": "lei", "SEK": "kr", "SGD": "S$", "THB": "฿", "TRY": "₺", "ZAR": "R",
+}
+
+
+def currency_label(code: str) -> str:
+    """Name a currency in a list: its code, and its symbol when it has one."""
+    symbol = _LIST_SYMBOLS.get(code)
+    return f"{code} ({symbol})" if symbol else code
 
 
 def format_money(amount: Decimal, currency: str) -> str:
@@ -163,6 +175,7 @@ def stored_value_labels() -> dict[str, str]:
 
 def install_template_helpers(environment: Environment) -> None:
     environment.globals.update(
+        currency_label=currency_label,
         _=html_text, _js=js_text, ui_language=current_language,
         ui_labels=stored_value_labels, category_labels=category_labels, ui_languages=LANGUAGES,
     )

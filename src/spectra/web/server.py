@@ -153,7 +153,12 @@ _VALID_THEME_PREFERENCES = {"auto", "light", "dark"}
 _VALID_SUMMARY_SCOPES = {"cycle", "90d", "ytd"}
 _CURRENCY_CODE_RE = re.compile(r"^[A-Z]{3}$")
 _SETUP_URL = "/welcome"
-_CURRENCIES = ("EUR", "USD", "GBP", "CHF", "JPY", "CAD", "AUD", "SEK", "NOK", "DKK")
+# The common ones first, then the others with daily rates.
+_CURRENCIES = (
+    "EUR", "USD", "GBP", "CHF", "JPY", "CAD", "AUD", "SEK", "NOK", "DKK",
+    "BRL", "CNY", "CZK", "HKD", "HUF", "IDR", "ILS", "INR", "ISK", "KRW", "MXN", "MYR", "NZD", "PHP", "PLN", "RON",
+    "SGD", "THB", "TRY", "ZAR",
+)
 _BASE_CURRENCY_SETUP_MESSAGE = (
     "Base currency not set. Open Settings and save your base currency before importing."
 )
@@ -964,7 +969,11 @@ def page_subscriptions(request: Request):
 def page_accounts(request: Request):
     if (redirect := _setup_redirect_if_needed(request)):
         return redirect
-    return templates.TemplateResponse(request, "accounts.html", _template_context(request))
+    context = _template_context(request)
+    with _get_db() as db:
+        used = [_resolve_base_currency(load_settings(), db), *(item["currency"] for item in db.list_accounts())]
+    context["currencies"] = list(dict.fromkeys((*_CURRENCIES, *used)))
+    return templates.TemplateResponse(request, "accounts.html", context)
 
 
 # ── Login ────────────────────────────────────────────────────────
@@ -1748,7 +1757,7 @@ def api_accounts():
 
 _ACCOUNT_FIELDS = (
     "name", "account_type", "currency", "last_digits", "is_joint", "is_archived",
-    "opening_balance", "bank_balance", "bank_balance_date",
+    "opening_balance", "bank_balance", "bank_balance_date", "logo",
 )
 
 

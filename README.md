@@ -355,9 +355,13 @@ upload a file. Duplicates are checked inside that account only, so the same fee 
 banks is kept twice. A file that names its account (for example with an IBAN column) is recognized
 from the second import on; only a hash of that identifier is stored.
 
+A debit card that draws straight from a current account is not a separate account: its payments are
+already in the account's statement. Create an entry for a card only when it has its own balance
+(prepaid) or is settled later (credit card).
+
 For folder imports, use one subfolder per account, named after it: `inbox/credit-generic/`.
 Folders that match no account are left untouched. An import saved under the wrong account can be
-undone from **Upload → Recent imports**.
+undone from **Import → Recent imports**.
 
 Money moved between your own accounts is not spending. Spectra suggests matching pairs in **Review**,
 including card top-ups and the monthly credit card debit. When only one side is imported, set it

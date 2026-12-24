@@ -75,3 +75,20 @@ def test_latest_statement_counts_even_without_recent_movements(
         assert _stale(client) == [("Card", 40)]
         db.mark_accounts_updated({ids["Card"]: _day(40)})
         assert _stale(client) == []
+
+
+def test_sidebar_status_follows_accounts_and_reviews(client: TestClient, web_settings, ids: dict[str, str]) -> None:  # noqa: F811
+    def status() -> tuple[int | None, int, int]:
+        data = client.get("/api/status").json()
+        return data["updated_days_ago"], data["stale_accounts"], data["review_count"]
+
+    assert status() == (5, 1, 0)
+    client.patch("/api/settings/preferences", json={"account_reminder_days": 0})
+    assert status() == (5, 0, 0)
+    with BookmarkDB(web_settings.db_path) as db:
+        db.save_history([_tx("r", ids["Card"], 1).model_copy(update={"needs_review": True})])
+    assert status() == (1, 0, 1)
+
+
+def test_sidebar_status_without_accounts(client: TestClient, web_settings) -> None:  # noqa: F811
+    assert client.get("/api/status").json() == {"review_count": 0, "updated_days_ago": None, "stale_accounts": 0}

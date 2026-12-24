@@ -439,3 +439,22 @@ class TestAdaptiveThresholdAndHybridFallback:
         results = categorise_local(rows, merchant_db={}, ml_classifier=object())
 
         assert [row.category for row in results] == ["Salary", "Other Income"]
+        assert all(row.needs_review for row in results)
+
+    @pytest.mark.parametrize(("confidence", "needs_review"), [(0.49, True), (0.5, False)])
+    def test_only_uncertain_predictions_reach_the_review(self, monkeypatch, confidence, needs_review):
+        from spectra.csv_parser import ParsedTransaction
+        from spectra.import_service import _source_as_dict, enrich_from_sources
+        from spectra.review import apply_review_state
+
+        prediction = SimpleNamespace(category="Shopping", confidence=confidence, margin=0.4, suggestions=[])
+        monkeypatch.setattr("spectra.ml_classifier.predict_details", lambda *_args, **_kwargs: prediction)
+        source = ParsedTransaction(
+            id="row-1", raw_description="NEGOZIO ESEMPIO", amount=-10.0, currency="EUR", date="2026-03-01",
+        )
+
+        results = categorise_local([_source_as_dict(source)], merchant_db={}, ml_classifier=object())
+        rows = enrich_from_sources(results, source_transactions=[source], import_batch_id="batch", provider="local")
+
+        assert [row.id for row in rows] == ["row-1"]
+        assert apply_review_state(rows[0])[0] is needs_review

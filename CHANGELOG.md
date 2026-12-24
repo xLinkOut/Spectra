@@ -40,6 +40,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Amounts written with a leading apostrophe (`'-12,30`), as some Italian banks do, keep their minus sign; expenses were imported as income
 - When a statement has both "Causale" and "Descrizione", the description is read from the second, and card payments, direct debits, and transfers in the "POS … C/O", "SDD A :", and "ORD:" formats show the name of the merchant
 - Income described as a salary is not filed under "Other Income"
+- With the local engine, only categories that are missing or less than 50% sure go to **Review**; before, every imported transaction did, even from known merchants
 - Applying rules and corrections to saved transactions no longer replaces a category that was changed for one transaction only
 - Google Sheets credentials given in base64 are no longer written to a temporary file that was never deleted
 - Wrong choices for a rule or for an old currency are explained, instead of reporting an unavailable service

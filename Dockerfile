@@ -10,8 +10,11 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 
-COPY . /app
+# Dependencies first: this slow layer is reused until they change.
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
 
+COPY . /app
 RUN uv sync --locked --no-dev
 
 ENV PATH="/app/.venv/bin:${PATH}"

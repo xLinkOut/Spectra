@@ -50,6 +50,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
+- The Docker image reinstalls the dependencies only when they change, so updates build much faster
 - Settings save the base currency and the start of the financial month as soon as they change, without a button; the day is chosen from a list, and languages show a flag
 - Settings no longer shows the setup checklist and has shorter descriptions
 - The local classifier trains about three times faster, so imports wait less; suggested categories are practically the same

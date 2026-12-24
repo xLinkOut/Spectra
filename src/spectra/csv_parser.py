@@ -67,7 +67,8 @@ def _detect_delimiter(sample: str) -> str:
 
 def _parse_amount(raw: str) -> float:
     """Parse an amount string handling Italian and English formats."""
-    cleaned = str(raw or "").strip()
+    # Some banks write '-12,30 so that spreadsheets read the amount as text.
+    cleaned = str(raw or "").strip().lstrip("'\u2019").strip()
     if not cleaned:
         raise ValueError(f"Cannot parse amount: {raw!r}")
 
@@ -232,9 +233,15 @@ class MissingColumnError(ValueError):
         self.headers = [header for header in headers if header.strip()]
 
 
+# Beside a real description, these only name the kind of movement ("Pagamento POS").
+_KIND_OF_MOVEMENT = frozenset({"causale", "operazione"})
+
+
 def _by_priority(names: list[str], labels: ColumnLabels) -> list[int]:
     """Column positions, from the left, after those chosen by the user."""
-    return sorted(range(len(names)), key=lambda index: -labels.priority(names[index]))
+    return sorted(
+        range(len(names)), key=lambda index: (-labels.priority(names[index]), names[index] in _KIND_OF_MOVEMENT),
+    )
 
 
 def _exact_column(headers: list[str], field: str, labels: ColumnLabels) -> int | None:
@@ -553,6 +560,10 @@ _COUNTERPART_CAPTURE_PATTERNS = [
     re.compile(r"(?i)\bbonifico\s+(?:istantaneo\s+)?a\s+vostro\s+favo(?:re)?\s+disposto\s+da\s+(?P<value>.+)$"),
     re.compile(r"(?i)\b(?:beneficiary|beneficiario|recipient|payee|counterparty|counterpart|destinatario|ordinante|mittente)\s*[:\-]?\s+(?P<value>.+)$"),
     re.compile(r"(?i)\bpresso\s+(?P<value>.+)$"),
+    # Card payments, direct debits, and transfers received, as some Italian banks write them.
+    re.compile(r"(?i)^POS\b.*?\bC/O\s+(?P<value>.+?)(?:(?:\s+[A-Z]{2})?\s+ITA)?\s*$"),
+    re.compile(r"(?i)^SDD\s+A\s*:\s*(?P<value>.+?)(?:\s+ADDEBITO\s+SDD\b.*)?$"),
+    re.compile(r"(?i)^ORD\s*:\s*(?P<value>[^:]+)"),
 ]
 
 

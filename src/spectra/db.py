@@ -1538,7 +1538,10 @@ class BookmarkDB(AccountStore, ContributionStore, ColumnLabelStore):
         ]
 
     def reapply_learning_to_history(self) -> dict[str, int]:
-        """Re-apply overrides, rules, and merchant mappings to historical rows."""
+        """Re-apply overrides, rules, and merchant mappings to historical rows.
+
+        A transaction whose last correction was for itself only stays as the user left it.
+        """
         from spectra.rules import first_matching_rule
 
         overrides = self.get_overrides()
@@ -1548,6 +1551,11 @@ class BookmarkDB(AccountStore, ContributionStore, ColumnLabelStore):
             """
             SELECT tx_id, original_description, clean_name, category
             FROM tx_history
+            WHERE NOT EXISTS (
+                SELECT 1 FROM learning_feedback AS last
+                WHERE last.id = (SELECT MAX(id) FROM learning_feedback WHERE tx_id = tx_history.tx_id)
+                  AND last.apply_to_future = 0 AND last.category = tx_history.category
+            )
             ORDER BY date ASC, tx_id ASC
             """
         ).fetchall()

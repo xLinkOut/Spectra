@@ -63,7 +63,7 @@
         applyTheme(getThemePreference());
     </script>
     <link rel="stylesheet" href="/static/styles.css?v=20261224a">
-    <link rel="stylesheet" href="/static/apple.css?v=20261224a">
+    <link rel="stylesheet" href="/static/apple.css?v=20261224b">
 </head>
 
 <body data-page="{{ request.url.path }}">
@@ -256,13 +256,13 @@
             const link = document.getElementById('updateStatus');
             const stale = Number(status.stale_accounts);
             const days = status.updated_days_ago;
-            link.hidden = !stale && days === null;
-            if (link.hidden) return;
+            link.hidden = false;
             link.classList.toggle('is-stale', stale > 0);
-            const when = new Intl.RelativeTimeFormat(UI_LANGUAGE, { numeric: 'auto' }).format(-Number(days), 'day');
+            link.classList.toggle('is-empty', days === null);
+            const when = days === null ? '' : new Intl.RelativeTimeFormat(UI_LANGUAGE, { numeric: 'auto' }).format(-Number(days), 'day');
             document.getElementById('updateStatusText').textContent = stale
                 ? {{ _js("{n} to update", n="stale") }}
-                : {{ _js("Updated {when}", when="when") }};
+                : days === null ? {{ _js("Never updated") }} : {{ _js("Updated {when}", when="when") }};
             link.title = stale ? {{ _js("Accounts to update: {n}", n="stale") }} : '';
         }
 

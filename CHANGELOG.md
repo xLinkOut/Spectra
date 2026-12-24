@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- The sidebar can be collapsed to its icons on wide screens, and the browser remembers it
+- Long pages have a button to go back to the top
 - Show the logos of merchants in **Transactions**, **Subscriptions**, and the dashboard, found by name with Logo.dev; optional and off by default. Frequent ones are downloaded once, within a monthly limit chosen in **Settings → Data and security**
 - Choose account logos from your own pictures, kept in the `logos` folder of the data directory, or search them by bank name with Logo.dev, optional and off by default, where new accounts take only a logo that matches their name, sharp ones first, in **Settings → Data and security**
 - Give each account a logo in **Accounts**, or keep its colored initials; the picture stays in the database. **Import** on an account opens the import page with that account already chosen
@@ -56,7 +58,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
-- A new, larger logo in the sidebar, easy to see in both themes and also used as the browser tab icon
+- A new, larger logo in the sidebar and on the sign-in and first-run pages, easy to see in both themes and also used as the browser tab icon
+- How sure Spectra is of a category to check is a small percentage next to it, in **Transactions** and before importing; its tooltip says how the category was found
 - Currency lists show symbols and include every currency with daily rates; the actions in **Accounts** are icons
 - Pages and lists without data all show the same box, with one button to go on; before the first import, only that box is shown
 - Settings explain the more complex options behind an (i) instead of long descriptions

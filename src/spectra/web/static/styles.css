@@ -1618,13 +1618,8 @@ td.amount.income {
     max-width: 320px;
 }
 
-.preview-review-block {
-    display: grid;
-    gap: 8px;
-    margin-top: 8px;
-}
-
 .preview-suggestions {
+    margin-top: 8px;
     display: flex;
     flex-wrap: wrap;
     gap: 8px;

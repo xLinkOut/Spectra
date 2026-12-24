@@ -11,13 +11,14 @@
         document.documentElement.dataset.theme =
             themePreference === 'auto' ? (systemDark ? 'dark' : 'light') : themePreference;
     </script>
-    <link rel="stylesheet" href="/static/styles.css?v=20261224e">
-    <link rel="stylesheet" href="/static/apple.css?v=20261224m">
+    <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v=20261224a">
+    <link rel="stylesheet" href="/static/styles.css?v=20261224f">
+    <link rel="stylesheet" href="/static/apple.css?v=20261224n">
 </head>
 
 <body class="login-page">
     <main class="login-card">
-        <h1>Spectra</h1>
+        <h1 class="login-brand"><img class="brand-icon" src="/static/logo.svg?v=20261224a" width="44" height="44" alt="">Spectra</h1>
         <form id="loginForm">
             <label for="password">{{ _("Password") }}</label>
             <input class="settings-input" id="password" name="password" type="password" required autofocus

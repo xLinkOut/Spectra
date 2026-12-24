@@ -283,15 +283,8 @@
             const badgeClass = isUncategorized ? 'badge badge-uncategorized' : 'badge';
             const dotColor = isUncategorized ? '' : `background:${getCategoryColor(t.category)}`;
             const extraBadges = [];
-            if (t.needs_review) {
-                extraBadges.push(`<span class="settings-badge warning tx-meta-badge">{{ _("Review") }}</span>`);
-            }
             if (t.transfer_status && t.transfer_status !== 'none') {
                 extraBadges.push(`<span class="settings-badge tx-meta-badge">${escapeHtml(labelOf(t.transfer_status))}</span>`);
-            }
-            // How a category was found matters only while it is in doubt.
-            if (t.needs_review && t.classification_source) {
-                extraBadges.push(`<span class="settings-badge local tx-meta-badge">${escapeHtml(labelOf(t.classification_source))}</span>`);
             }
             if (t.account_name) {
                 extraBadges.push(`<span class="settings-badge tx-meta-badge">${escapeHtml(t.account_name)}</span>`);
@@ -308,6 +301,7 @@
                         <option value="">{{ _("Assign…") }}</option>
                         ${categoryOptionsHtml()}
                     </select>
+                    ${confidencePill(t)}
                 </div>`
                 : '';
 
@@ -324,7 +318,7 @@
                     <span class="badge-dot" style="${dotColor}"></span>
                     ${escapeHtml(labelOf(t.category))}
                 </button>
-                ${quickCategorySelect}
+                ${quickCategorySelect || confidencePill(t)}
             </td>
             <td class="amount ${amountClass}" style="text-align:right">${t.currency
                 ? formatCurrency(t.amount, t.currency)

@@ -141,6 +141,11 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def logos_dir(self) -> Path:
+        """Pictures offered as account logos, kept next to the database."""
+        return self.db_path.parent / "logos"
+
+    @property
     def provider_ready(self) -> bool:
         """Whether the chosen categorization provider has what it needs."""
         if self.ai_provider == "local":

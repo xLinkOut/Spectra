@@ -1,0 +1,156 @@
+"""Saved account logos, and the optional Logo.dev search."""
+
+from __future__ import annotations
+
+import base64
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from spectra import logos
+from spectra.db import BookmarkDB
+from tests.test_web_server import client, web_settings  # noqa: F401
+
+PNG = b"\x89PNG\r\n\x1a\nlogo"
+KEY = "sk_test_123456"
+
+
+def data_url(content: bytes = PNG) -> str:
+    return "data:image/png;base64," + base64.b64encode(content).decode()
+
+
+@pytest.fixture
+def calls(monkeypatch: pytest.MonkeyPatch, web_settings) -> list[httpx.Request]:  # noqa: F811
+    """A Logo.dev that knows Hype, and whose first match for Sella has no logo."""
+    with BookmarkDB(web_settings.db_path) as db:
+        db.set_app_setting("base_currency", "EUR")
+    seen: list[httpx.Request] = []
+    known = {"Hype": ["hype.it", "hype.com"], "Banca Sella": ["nologo.it", "sella.it"], "Visa": ["visa.com"]}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.host == "img.logo.dev":
+            return httpx.Response(200, content=PNG)
+        if request.headers["authorization"] != f"Bearer {KEY}":
+            return httpx.Response(401, json={"msg": "invalid"})
+        if request.url.path == "/v2/search":
+            return httpx.Response(200, json={"data": [
+                {"name": domain, "domain": domain, "logo_url": f"https://img.logo.dev/{domain}?token=pk_x"}
+                for domain in known.get(request.url.params["q"], [])
+            ] + [{"name": "Bad", "domain": "../x", "logo_url": "javascript:alert(1)"}]})
+        if request.url.params["domain"] == "nologo.it":
+            return httpx.Response(202, json={"data": {"status": "not_indexed"}})
+        return httpx.Response(200, json={"data": {"url": "https://img.logo.dev/assets/sealed"}})
+
+    monkeypatch.setattr(logos, "_client", lambda: httpx.Client(transport=httpx.MockTransport(answer)))
+    return seen
+
+
+def turn_on(client: TestClient) -> None:  # noqa: F811
+    assert client.put("/api/settings/logo-dev", json={"enabled": True, "key": KEY}).status_code == 200
+
+
+def test_saved_pictures_are_offered_until_deleted(client: TestClient, web_settings, calls) -> None:  # noqa: F811
+    assert client.get("/api/logos").json() == {"logos": []}
+
+    def save(content: bytes) -> str:
+        return client.post("/api/logos", json={"name": "Crédit Agricole", "image": data_url(content)}).json()["file"]
+
+    assert [save(PNG), save(PNG), save(PNG + b"2")] == ["credit-agricole.png", "credit-agricole.png", "credit-agricole-2.png"]
+    assert client.post("/api/logos", json={"name": "../../x", "image": data_url(b"<svg/>")}).status_code == 400
+    assert client.post("/api/logos", json={"name": "../../x", "image": data_url()}).json()["file"] == "x.png"
+
+    folder = web_settings.logos_dir
+    (folder / "by_hand.webp").write_bytes(b"RIFF")
+    (folder / "page.svg").write_text("<svg/>")
+    (folder / "link.png").symlink_to(web_settings.db_path)
+    listed = [item["file"] for item in client.get("/api/logos").json()["logos"]]
+    assert listed == ["by_hand.webp", "credit-agricole-2.png", "credit-agricole.png", "x.png"]
+
+    picture = client.get("/api/logos/credit-agricole.png")
+    assert (picture.content, picture.headers["content-type"]) == (PNG, "image/png")
+    for name in ("page.svg", "link.png", "..%2Fweb.db", "missing.png"):
+        assert client.get(f"/api/logos/{name}").status_code == 404
+        assert client.delete(f"/api/logos/{name}").status_code == 404
+    assert client.delete("/api/logos/x.png").status_code == 200
+    assert client.get("/api/logos/x.png").status_code == 404
+    assert not calls
+
+
+def test_nothing_is_sent_while_the_search_is_off(client: TestClient, calls) -> None:  # noqa: F811
+    assert client.post("/api/logo-search", json={"name": "Hype"}).status_code == 409
+    assert client.post("/api/logo-search/logo", json={"domain": "hype.it"}).status_code == 409
+    assert client.post("/api/accounts", json={"name": "Hype"}).json()["account"]["logo"] == ""
+    assert 'id="logoResults"' not in client.get("/accounts").text
+    assert not calls
+
+
+def test_the_key_is_tried_kept_and_never_shown(client: TestClient, web_settings, calls) -> None:  # noqa: F811
+    def save(**body) -> tuple[int, str]:
+        response = client.put("/api/settings/logo-dev", json=body)
+        return response.status_code, response.json().get("error", "")
+
+    assert save(enabled=True)[0] == 400
+    assert save(enabled=True, key="pk_public_key")[0] == 400
+    assert not calls
+    assert save(enabled=True, key="sk_wrong_key") == (400, "Logo.dev does not accept this key.")
+    turn_on(client)
+    for path in ("/settings", "/accounts", "/api/settings"):
+        assert KEY not in client.get(path).text
+    # Off and on again uses the saved key; deleting it turns the search off.
+    assert save(enabled=False)[0] == 200
+    assert client.post("/api/logo-search", json={"name": "Hype"}).status_code == 409
+    assert save(enabled=True)[0] == 200
+    assert save(enabled=False, key="")[0] == 200
+    assert save(enabled=True)[0] == 400
+    with BookmarkDB(web_settings.db_path) as db:
+        assert db.get_app_setting(logos.KEY_SETTING) == ""
+
+
+def test_search_and_choice(client: TestClient, calls) -> None:  # noqa: F811
+    turn_on(client)
+    results = client.post("/api/logo-search", json={"name": "Conto Hype"}).json()["results"]
+    assert [item["domain"] for item in results] == ["hype.it", "hype.com"]
+    assert results[0]["preview"].startswith("https://img.logo.dev/hype.it?token=pk_x&")
+    assert client.post("/api/logo-search/logo", json={"domain": "hype.it"}).json() == {"logo": data_url()}
+    # The secret key goes to the API only, not to the address of the picture.
+    assert calls[-1].url.host == "img.logo.dev" and "authorization" not in calls[-1].headers
+    for domain in ("nologo.it", "http://localhost/", ""):
+        assert client.post("/api/logo-search/logo", json={"domain": domain}).status_code == 404
+
+
+def test_a_new_account_takes_the_first_logo_unless_one_was_chosen(client: TestClient, calls) -> None:  # noqa: F811
+    turn_on(client)
+
+    def created(**fields) -> str:
+        return client.post("/api/accounts", json=fields).json()["account"]["logo"]
+
+    assert created(name="Banca Sella / Hype") == data_url()
+    assert created(name="Unknown") == ""
+    before = len(calls)
+    assert created(name="Hype", logo="") == ""
+    assert created(name="Hype 2", logo=data_url(PNG + b"mine")) == data_url(PNG + b"mine")
+    assert len(calls) == before
+
+
+def test_search_failures_do_not_stop_an_account(client: TestClient, calls, monkeypatch) -> None:  # noqa: F811
+    turn_on(client)
+
+    def answer_with(status: int) -> None:
+        transport = httpx.MockTransport(lambda request: httpx.Response(status))
+        monkeypatch.setattr(logos, "_client", lambda: httpx.Client(transport=transport))
+
+    for status, message in ((429, "The Logo.dev limit has been reached. Try again later."),
+                            (500, "Logo.dev cannot be reached right now.")):
+        answer_with(status)
+        response = client.post("/api/logo-search", json={"name": "Hype"})
+        assert (response.status_code, response.json()["error"]) == (502, message)
+        assert client.post("/api/accounts", json={"name": f"Hype {status}"}).json()["account"]["logo"] == ""
+
+
+def test_search_terms_leave_out_generic_words() -> None:
+    assert logos.search_terms("Conto cointestato Banca Sella 1234") == ["Banca Sella", "Banca"]
+    assert logos.search_terms("N26") == ["N26"]
+    assert logos.search_terms("Carta 12") == []
+    assert logos.search_terms("a b c d") == ["a b c d", "a b c", "a b"]

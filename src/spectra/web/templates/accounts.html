@@ -25,10 +25,9 @@
 <form class="settings-group account-panel" id="accountForm" style="display:none;">
     <h2 class="account-panel-title" id="accountFormTitle">{{ _("New account") }}</h2>
     <div class="logo-field">
-        <span id="logoPreview"></span>
-        <button class="btn btn-secondary btn-sm" type="button" onclick="document.getElementById('logoFile').click()">{{ _("Choose a logo") }}</button>
-        <button class="btn btn-secondary btn-sm" type="button" id="logoRemove" onclick="setLogo('')">{{ _("Remove") }}</button>
-        <input type="file" id="logoFile" accept="image/*" hidden onchange="chooseLogo(this)">
+        <button class="avatar-button" type="button" id="logoPreview" title="{{ _("Choose a logo") }}" aria-label="{{ _("Choose a logo") }}" onclick="openLogoPicker(accountForm.elements.name.value, chooseFormLogo)"></button>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="openLogoPicker(accountForm.elements.name.value, chooseFormLogo)">{{ _("Choose a logo") }}</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="logoRemove" onclick="chooseFormLogo('')">{{ _("Remove") }}</button>
     </div>
     <div class="account-form-grid">
         <label>{{ _("Name") }} <input class="settings-input" name="name" required maxlength="60" autocomplete="off"></label>
@@ -59,6 +58,22 @@
 </div>
 
 <div id="jointAccounts"></div>
+
+<dialog class="confirm-dialog logo-dialog" id="logoDialog" aria-labelledby="logoTitle">
+    <div class="logo-dialog-head">
+        <h3 id="logoTitle">{{ _("Choose a logo") }}</h3>
+        <button class="icon-action" type="button" title="{{ _("Close") }}" aria-label="{{ _("Close") }}" onclick="logoDialog.close()">✕</button>
+    </div>
+    {% if logo_search %}<form class="logo-search" onsubmit="event.preventDefault(); searchLogos(this.elements.name.value)">
+        <input class="settings-input" name="name" type="search" maxlength="60" autocomplete="off" aria-label="{{ _("Bank name") }}" placeholder="{{ _("Bank name") }}">
+        <button class="btn btn-secondary btn-sm" type="submit">{{ _("Search") }}</button>
+    </form>{% endif %}
+    <div class="logo-grid" id="logoGrid"></div>
+    <p class="logo-note" id="logoNote" role="status" hidden></p>
+    {% if logo_search %}<div class="logo-grid" id="logoResults"></div>
+    <small class="table-cell-muted"><a href="https://logo.dev" target="_blank" rel="noopener noreferrer">{{ _("Logos provided by Logo.dev") }}</a></small>{% endif %}
+    <input type="file" id="logoFile" accept="image/*" hidden onchange="uploadLogo(this)">
+</dialog>
 {% endblock %}
 
 {% block scripts %}
@@ -214,7 +229,7 @@
             ].filter(Boolean).join(' · ');
             return `<tr>
                 <td><div class="account-name">
-                    ${accountAvatar(item.name, item.logo)}
+                    <button class="avatar-button" type="button" title="{{ _("Choose a logo") }}" aria-label="{{ _("Logo of {account}", account="${escapeHtml(item.name)}") }}" onclick="pickAccountLogo(${id})">${accountAvatar(item.name, item.logo)}</button>
                     <div>
                         <a href="/transactions?account_id=${encodeURIComponent(item.account_id)}">${escapeHtml(item.name)}</a>
                         ${details ? `<div class="table-cell-muted">${details}</div>` : ''}
@@ -247,7 +262,15 @@
         return `<span class="account-avatar" style="background:hsl(${hue} 45% 34%)" aria-hidden="true">${initials ? escapeHtml(initials) : `{{ icon("bank") }}`}</span>`;
     }
 
+    const logoDialog = document.getElementById('logoDialog');
+    const logoSearchOn = {{ logo_search|tojson }};
+    const logoNote = document.getElementById('logoNote');
     let formLogo = '';
+    let logoChosen = false;   // A choice made by hand is never replaced.
+    let formSearch = 0;       // Only the latest search may change the form.
+    let dialogSearch = 0;
+    let applyLogo = null;
+    let logoName = '';
 
     function setLogo(logo) {
         formLogo = logo;
@@ -255,12 +278,51 @@
         document.getElementById('logoRemove').hidden = !logo;
     }
 
-    // The picture is made small here, and never leaves this Spectra.
-    async function chooseLogo(input) {
-        const [file] = input.files;
-        input.value = '';
-        if (!file) return;
-        const url = URL.createObjectURL(file);
+    function chooseFormLogo(logo) {
+        logoChosen = true;
+        formSearch += 1;
+        setLogo(logo);
+    }
+
+    async function logoRequest(url, method, body) {
+        const res = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || {{ _js("Server error {code}", code="res.status") }});
+        return data;
+    }
+
+    // A new account takes the first logo found for its name, until one is chosen by hand.
+    async function suggestLogo() {
+        const name = accountForm.elements.name.value.trim();
+        if (!logoSearchOn || editingId || logoChosen || !name) return;
+        const search = formSearch += 1;
+        const preview = document.getElementById('logoPreview');
+        preview.setAttribute('aria-busy', 'true');
+        let logo = '';
+        try {
+            const { results } = await logoRequest('/api/logo-search', 'POST', { name });
+            for (const { domain } of results.slice(0, 3)) {
+                if (search !== formSearch) return;
+                logo = await logoRequest('/api/logo-search/logo', 'POST', { domain }).then(data => data.logo, () => '');
+                if (logo) break;
+            }
+        } catch (err) {
+            // Only a suggestion: the initials stay, and the picker shows the reason.
+        } finally {
+            if (search === formSearch) {
+                preview.removeAttribute('aria-busy');
+                setLogo(logo);
+            }
+        }
+    }
+
+    // The picture is made small here, before it is sent to this Spectra.
+    async function smallLogo(blob) {
+        const url = URL.createObjectURL(blob);
         try {
             const image = new Image();
             image.src = url;
@@ -275,15 +337,138 @@
             const context = canvas.getContext('2d');
             context.imageSmoothingQuality = 'high';
             context.drawImage(image, (size - width * scale) / 2, (size - height * scale) / 2, width * scale, height * scale);
-            setLogo(canvas.toDataURL('image/png'));
+            return canvas.toDataURL('image/png');
         } catch (err) {
-            showToast({{ _js("This image cannot be used as a logo.") }}, 'error');
+            throw new Error({{ _js("This image cannot be used as a logo.") }});
         } finally {
             URL.revokeObjectURL(url);
         }
     }
 
+    function logoTile(picture, label, action) {
+        return `<button class="logo-tile" type="button" title="${escapeHtml(label)}" onclick="${action}">${picture}<span>${escapeHtml(label)}</span></button>`;
+    }
+
+    function showLogoNote(text) {
+        logoNote.textContent = text;
+        logoNote.hidden = !text;
+    }
+
+    // Shows the initials, the pictures kept here, an upload, and what Logo.dev finds for the name.
+    function openLogoPicker(name, apply) {
+        logoName = name.trim();
+        applyLogo = apply;
+        document.getElementById('logoTitle').textContent = logoName
+            ? {{ _js("Logo of {account}", account="logoName") }} : {{ _js("Choose a logo") }};
+        showLogoNote('');
+        logoDialog.showModal();
+        showSavedLogos();
+        if (logoSearchOn) {
+            logoDialog.querySelector('.logo-search input').value = logoName;
+            searchLogos(logoName);
+        }
+    }
+
+    async function showSavedLogos() {
+        const grid = document.getElementById('logoGrid');
+        const start = logoTile(accountAvatar(logoName, ''), {{ _js("Initials") }}, "useLogo('')");
+        const upload = logoTile(`<span class="account-avatar logo-upload">{{ icon("plus") }}</span>`, {{ _js("Upload") }}, "document.getElementById('logoFile').click()");
+        grid.innerHTML = start + upload;
+        try {
+            const { logos } = await logoRequest('/api/logos', 'GET');
+            grid.innerHTML = start + logos.map(({ file, name }) => {
+                const url = `/api/logos/${encodeURIComponent(file)}`;
+                return `<div class="logo-saved">${logoTile(`<span class="account-avatar has-logo"><img src="${escapeHtml(url)}" alt=""></span>`, name, `useSavedLogo(${jsArg(url)})`)}
+                    <button class="logo-delete" type="button" title="{{ _("Delete") }}" aria-label="{{ _("Delete the logo {name}", name="${escapeHtml(name)}") }}" onclick="deleteSavedLogo(${jsArg(url)})">✕</button></div>`;
+            }).join('') + upload;
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function searchLogos(name) {
+        const box = document.getElementById('logoResults');
+        const search = dialogSearch += 1;
+        box.innerHTML = '';
+        showLogoNote('');
+        if (!name.trim()) return;
+        showLogoNote({{ _js("Searching…") }});
+        try {
+            const { results } = await logoRequest('/api/logo-search', 'POST', { name });
+            if (search !== dialogSearch) return;
+            // The browser loads these previews from Logo.dev; only the chosen one is kept.
+            box.innerHTML = results.map(({ name: company, domain, preview }) => logoTile(
+                `<span class="account-avatar has-logo"><img src="${escapeHtml(preview)}" alt="" referrerpolicy="no-referrer" onerror="this.closest('.logo-tile').remove()"></span>`,
+                `${company} · ${domain}`, `useFoundLogo(${jsArg(domain)}, this)`)).join('');
+            showLogoNote(results.length ? '' : {{ _js("Nothing found. Try the name of the bank.") }});
+        } catch (err) {
+            if (search === dialogSearch) showLogoNote(err.message);
+        }
+    }
+
+    function useLogo(logo) {
+        logoDialog.close();
+        applyLogo(logo);
+    }
+
+    async function useSavedLogo(url) {
+        const apply = applyLogo;
+        try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error({{ _js("Server error {code}", code="res.status") }});
+            const logo = await smallLogo(await res.blob());
+            if (apply === applyLogo && logoDialog.open) useLogo(logo);
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function useFoundLogo(domain, tile) {
+        const apply = applyLogo;
+        tile.disabled = true;
+        try {
+            const { logo } = await logoRequest('/api/logo-search/logo', 'POST', { domain });
+            if (apply === applyLogo && logoDialog.open) useLogo(logo);
+        } catch (err) {
+            showLogoNote(err.message);
+            tile.disabled = false;
+        }
+    }
+
+    async function uploadLogo(input) {
+        const [file] = input.files;
+        input.value = '';
+        if (!file) return;
+        const apply = applyLogo;
+        try {
+            const image = await smallLogo(file);
+            await logoRequest('/api/logos', 'POST', { name: logoName || file.name.replace(/\.[^.]+$/, ''), image });
+            if (apply === applyLogo && logoDialog.open) useLogo(image);
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function deleteSavedLogo(url) {
+        if (!confirm({{ _js("Delete this logo from the saved ones? Accounts using it keep it.") }})) return;
+        try {
+            await logoRequest(url, 'DELETE');
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+        showSavedLogos();
+    }
+
+    function pickAccountLogo(accountId) {
+        const item = accountData.accounts.find(account => account.account_id === accountId);
+        openLogoPicker(item.name, async logo => {
+            if (await accountRequest(`/api/accounts/${encodeURIComponent(accountId)}`, 'PATCH', { logo })) loadAccounts();
+            if (editingId === accountId) chooseFormLogo(logo);
+        });
+    }
+
     accountForm.elements.name.addEventListener('input', () => setLogo(formLogo));
+    accountForm.elements.name.addEventListener('change', suggestLogo);
 
     function balanceHtml(item) {
         const money = value => escapeHtml(formatCurrency(Number(value), item.currency));
@@ -321,6 +506,9 @@
         fields.bank_balance.value = item?.balance_decimal ?? '';
         fields.bank_balance_date.value = (item?.balance_as_of || '').slice(0, 10);
         fields.is_joint.checked = Boolean(item?.is_joint);
+        logoChosen = false;
+        formSearch += 1;
+        document.getElementById('logoPreview').removeAttribute('aria-busy');
         setLogo(item?.logo || '');
         accountForm.style.display = '';
         fields.name.focus();
@@ -329,6 +517,7 @@
     function closeAccountForm() {
         accountForm.style.display = 'none';
         editingId = null;
+        formSearch += 1;
     }
 
     accountForm.addEventListener('submit', async event => {
@@ -342,8 +531,9 @@
             opening_balance: fields.opening_balance.value,
             bank_balance: fields.bank_balance.value,
             bank_balance_date: fields.bank_balance_date.value,
-            logo: formLogo,
         };
+        // Without a logo or a choice, Spectra looks for one while creating the account.
+        if (formLogo || logoChosen) body.logo = formLogo;
         if (!fields.currency.disabled) body.currency = fields.currency.value;
         const saved = editingId
             ? await accountRequest(`/api/accounts/${encodeURIComponent(editingId)}`, 'PATCH', body)

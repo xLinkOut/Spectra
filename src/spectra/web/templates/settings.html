@@ -364,6 +364,26 @@
             </div>
             <span class="settings-badge" id="sheetsStatus">—</span>
         </div>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Bank logos with Logo.dev") }} {{ info("logos", _("Bank logos with Logo.dev"), [
+                    _("When it is on, the name of an account is sent to Logo.dev to find its logo. Nothing else is sent: no balances, no transactions."),
+                    _("A new account takes the first logo found. Click its circle in Accounts to choose another one, or to go back to the initials."),
+                    _("Create a free account on logo.dev and copy the secret key, which starts with {prefix}. It is kept in the database, so also in its backups, and it is never shown again.", prefix="<code>sk_</code>"),
+                    _("When it is off, you can still upload your own logos."),
+                ]) }}
+            </div>
+            <div class="settings-control-group">
+                {% if logo_dev.has_key %}<button class="btn btn-secondary btn-sm" id="changeLogoKey" type="button" onclick="showLogoKeyForm(true)">{{ _("Change key") }}</button>{% endif %}
+                <input class="switch" id="logoSwitch" type="checkbox" role="switch" aria-label="{{ _("Bank logos with Logo.dev") }}" {% if logo_dev.enabled %}checked{% endif %} autocomplete="off" onchange="switchLogoDev(this)">
+            </div>
+        </div>
+        <form class="login-form" id="logoKeyForm" onsubmit="saveLogoKey(event)" hidden>
+            <input class="settings-input" name="key" type="password" required maxlength="203" autocomplete="off" spellcheck="false" placeholder="{{ _("Secret key (sk_…)") }}" aria-label="{{ _("Secret key (sk_…)") }}">
+            <button class="btn btn-secondary btn-sm" type="button" onclick="showLogoKeyForm(false)">{{ _("Cancel") }}</button>
+            {% if logo_dev.has_key %}<button class="btn btn-secondary btn-sm" type="button" onclick="setLogoDev({ enabled: false, key: '' })">{{ _("Delete key") }}</button>{% endif %}
+            <button class="btn btn-primary btn-sm" type="submit">{{ _("Save") }}</button>
+        </form>
     </div>
 
     <div class="settings-group settings-danger-zone" id="settings-danger">
@@ -631,6 +651,47 @@
             loginRequest('/api/settings/login', 'PUT', {
                 current_password: current?.value || '', new_password: password.value,
             });
+        }
+    }
+
+    // Logo.dev: the first time the switch asks for the key, then it only turns the service on and off.
+    const logoDev = {{ logo_dev|tojson }};
+
+    function showLogoKeyForm(open) {
+        const form = document.getElementById('logoKeyForm');
+        form.reset();
+        form.hidden = !open;
+        document.getElementById('logoSwitch').checked = open || logoDev.enabled;
+        if (open) form.elements.key.focus();
+    }
+
+    function switchLogoDev(toggle) {
+        if (toggle.checked && !logoDev.has_key) showLogoKeyForm(true);
+        else if (toggle.checked === logoDev.enabled) showLogoKeyForm(false);
+        else setLogoDev({ enabled: toggle.checked });
+    }
+
+    function saveLogoKey(event) {
+        event.preventDefault();
+        setLogoDev({ enabled: true, key: event.target.elements.key.value.trim() });
+    }
+
+    async function setLogoDev(body) {
+        const controls = document.querySelectorAll('#logoSwitch, #changeLogoKey, #logoKeyForm button');
+        controls.forEach(item => { item.disabled = true; });
+        try {
+            const res = await fetch('/api/settings/logo-dev', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || {{ _js("Server error {code}", code="res.status") }});
+            location.reload();
+        } catch (err) {
+            showToast(err.message, 'error');
+            controls.forEach(item => { item.disabled = false; });
+            if (!body.key) document.getElementById('logoSwitch').checked = logoDev.enabled;
         }
     }
 

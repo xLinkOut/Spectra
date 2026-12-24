@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 import pytest
@@ -50,7 +51,8 @@ def test_only_active_accounts_past_the_limit_are_listed(client: TestClient, ids:
     assert _stale(client) == []
     assert limit(0) == 200
     assert client.get("/api/reminders").json() == {"after_days": 0, "accounts": [], "backup_error": ""}
-    assert '<option value="0">' in client.get("/settings").text
+    page = client.get("/settings").text
+    assert not re.search(r'id="reminderSwitch"[^>]* checked', page) and re.search(r'id="reminderDays"[^>]* hidden', page)
     assert [limit(value) for value in (7, "30", True, None)] == [400] * 4
 
 

@@ -31,7 +31,7 @@
         <label>{{ _("Balance before the first imported transaction") }} <input class="settings-input" name="opening_balance" type="number" step="any"></label>
         <label>{{ _("Balance shown by the bank") }} <input class="settings-input" name="bank_balance" type="number" step="any" placeholder="{{ _("Optional") }}"></label>
         <label>{{ _("On date") }} <input class="settings-input" name="bank_balance_date" type="date"></label>
-        <label class="mini-checkbox"><input type="checkbox" name="is_joint"> <span>{{ _("Joint account") }}</span></label>
+        <label class="mini-checkbox"><input class="switch" type="checkbox" role="switch" name="is_joint"> <span>{{ _("Joint account") }}</span></label>
     </div>
     <div class="page-header-actions">
         <button class="btn btn-secondary" type="button" onclick="closeAccountForm()">{{ _("Cancel") }}</button>

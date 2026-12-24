@@ -809,9 +809,9 @@ tr:has(.row-menu[open]) { position: relative; z-index: 5; }
 .rule-actions button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--text-muted); font-size: 16px; cursor: pointer; }
 .rule-actions button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 .rule-actions button:disabled { opacity: .3; cursor: default; }
-input.switch { position: relative; flex-shrink: 0; width: 36px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 11px; background: var(--border); appearance: none; cursor: pointer; transition: background 160ms ease; }
+input[type="checkbox"].switch { position: relative; flex-shrink: 0; width: 36px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 11px; background: var(--border); appearance: none; cursor: pointer; transition: background 160ms ease; }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform 160ms ease; }
-input.switch:checked { background: var(--accent); }
+input[type="checkbox"].switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(14px); }
 
 @media (max-width: 768px) {
@@ -820,7 +820,7 @@ input.switch:checked { background: var(--accent); }
 }
 
 /* Backups, login, and the question asked before replacing or deleting data. */
-#loginActions[hidden], .login-form[hidden], .backup-copies[hidden] { display: none; }
+.login-form[hidden], .backup-copies[hidden] { display: none; }
 .login-form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 6px 0 10px; }
 .backup-copies { max-height: 340px; margin: 6px 0 0; padding: 4px 16px; border-radius: 12px; background: var(--bg-subtle); list-style: none; overflow-y: auto; }
 .backup-copies li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-light); font-size: 13px; }
@@ -832,3 +832,19 @@ input.switch:checked { background: var(--accent); }
 .confirm-dialog p { margin: 10px 0 20px; color: var(--text-muted); font-size: 13px; line-height: 1.55; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .settings-row:has(+ [hidden]:last-child) { border-bottom: 0; }
+
+/* Line icons next to titles and actions. */
+.icon-line { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.settings-group h3 { display: flex; align-items: center; gap: 8px; }
+.settings-group h3 .icon-line { color: var(--accent); }
+.settings-danger-zone h3 .icon-line { color: var(--negative); }
+.section-nav-link .icon-line { margin-right: 6px; }
+.btn .icon-line { width: 14px; height: 14px; }
+
+/* The (i) buttons and their explanations. */
+.info-button { display: inline-grid; width: 24px; height: 24px; margin: -5px 0; padding: 0; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--text-muted); vertical-align: middle; cursor: pointer; }
+.info-button:hover { background: var(--bg-hover); color: var(--accent); }
+.settings-group h3 .info-button .icon-line { color: inherit; }
+.info-panel { position: fixed; inset: auto; width: min(340px, calc(100vw - 24px)); margin: 0; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-elevated); color: var(--text); box-shadow: 0 12px 36px rgba(0, 0, 0, .18); font-size: 13px; font-weight: 400; letter-spacing: normal; line-height: 1.5; text-transform: none; }
+.info-panel strong { font-weight: 600; }
+.info-panel p { margin-top: 8px; color: var(--text-muted); }

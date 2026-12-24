@@ -51,6 +51,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
+- Settings explain the more complex options behind an (i) instead of long descriptions
+- Options that are on or off use switches: login, automatic backups, reminders, joint accounts, and learning from corrections; settings have icons
 - Emptying the database makes a backup first and stops if that fails; the CSV downloaded from Settings has every column, including currency and account; the page is shorter
 - Settings → Automation and Settings → Import are shorter: rules read as sentences and show the matching transactions while you write them, and column names are closed rows where the names you added stand out
 - The Docker image reinstalls the dependencies only when they change, so updates build much faster

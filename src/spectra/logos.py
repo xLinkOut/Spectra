@@ -154,6 +154,18 @@ def match_distance(name: str, company: str, domain: str) -> int | None:
     return len(mine ^ theirs)
 
 
+def _owns_name(name: str, domain: str) -> bool:
+    """Whether the address is the name itself, such as amazon.com and not amazon-jobs.it.
+
+    Those of other countries do not count: coop.ch is not the Italian Coop.
+    """
+    ending = domain[domain.rfind("."):]
+    if len(ending) == 3 and ending not in (_HOME_DOMAIN, ".eu"):
+        return False
+    label = _brand_words(domain.split(".")[0].replace("-", " "))
+    return "".join(label) == "".join(_brand_words(" ".join(search_terms(name)[:1])))
+
+
 def _client() -> httpx.Client:
     return httpx.Client(timeout=5.0)
 
@@ -193,7 +205,9 @@ def search_logos(key: str, name: str) -> list[dict[str, Any]]:
                         continue
                     company = str(row.get("name") or domain)[:80]
                     distance = match_distance(name, company, domain)
-                    rank = (distance is None, distance or 0, not domain.endswith(_HOME_DOMAIN))
+                    rank = (
+                        distance is None, distance or 0, not _owns_name(name, domain), not domain.endswith(_HOME_DOMAIN),
+                    )
                     found.append((rank, {
                         "name": company, "domain": domain, "preview": str(url), "match": distance is not None,
                     }))

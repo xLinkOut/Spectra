@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="{{ ui_language() }}">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ _("Welcome — Spectra") }}</title>
+    <script>
+        let themePreference = {{ theme_preference|tojson }};
+        function applyTheme() {
+            const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            document.documentElement.dataset.theme =
+                themePreference === 'auto' ? (systemDark ? 'dark' : 'light') : themePreference;
+        }
+        applyTheme();
+    </script>
+    <link rel="stylesheet" href="/static/styles.css?v=20261224b">
+    <link rel="stylesheet" href="/static/apple.css?v=20261224c">
+</head>
+
+<body class="login-page">
+    <main class="login-card welcome-card">
+        <form id="welcomeForm">
+            <p class="welcome-progress" id="progress"></p>
+
+            <section class="welcome-step">
+                <h1 tabindex="-1">{{ _("Welcome to Spectra") if first_run else _("First-run setup") }}</h1>
+                <label for="language">{{ _("Language") }}</label>
+                <select class="settings-select" id="language">
+                    {% for code, name in ui_languages.items() %}<option value="{{ code }}" lang="{{ code }}" {% if code == ui_language() %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+                <label for="theme">{{ _("Theme") }}</label>
+                <select class="settings-select" id="theme">
+                    {% for value, title in (("auto", _("Auto")), ("light", _("Light")), ("dark", _("Dark"))) %}<option value="{{ value }}" {% if value == theme_preference %}selected{% endif %}>{{ title }}</option>
+                    {% endfor %}
+                </select>
+            </section>
+
+            <section class="welcome-step" hidden>
+                <h1 tabindex="-1">{{ _("Currency and time zone") }}</h1>
+                <label for="currency">{{ _("Base currency") }}</label>
+                <select class="settings-select" id="currency">
+                    {% for code in currencies %}<option value="{{ code }}" {% if code == base_currency %}selected{% endif %}>{{ code }}</option>
+                    {% endfor %}
+                </select>
+                <p class="welcome-hint">{{ _("Totals and budgets use this currency.") }}</p>
+                {% if timezones %}
+                <label for="timezone">{{ _("Time zone") }}</label>
+                <select class="settings-select" id="timezone">
+                    <option value="">{{ _("Same as the server") }}</option>
+                    {% for name in timezones %}<option value="{{ name }}" {% if name == timezone %}selected{% endif %}>{{ name|replace("_", " ") }}</option>
+                    {% endfor %}
+                </select>
+                {% endif %}
+            </section>
+
+            <section class="welcome-step" hidden>
+                <h1 tabindex="-1">{{ _("Financial month") }}</h1>
+                <label for="cycleMode">{{ _("Financial month starts on") }}</label>
+                <select class="settings-select" id="cycleMode">
+                    <option value="fixed">{{ _("Fixed day") }}</option>
+                    <option value="last_business_day" {% if cycle_mode == "last_business_day" %}selected{% endif %}>{{ _("Last business day") }}</option>
+                </select>
+                <div id="cycleDayField">
+                    <label for="cycleDay">{{ _("Day of the month") }}</label>
+                    <select class="settings-select" id="cycleDay">
+                        {% for day in range(1, 29) %}<option {% if day == fixed_cycle_start_day %}selected{% endif %}>{{ day }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <p class="welcome-hint">{{ _("Choose the day you are paid to see each salary with the spending it covers.") }}</p>
+            </section>
+
+            <p class="login-error" id="welcomeError" role="alert"></p>
+            <div class="welcome-actions">
+                <button class="btn btn-secondary" id="back" type="button" hidden>{{ _("Back") }}</button>
+                {% if not first_run %}<a class="btn btn-secondary" id="cancel" href="/settings">{{ _("Close") }}</a>{% endif %}
+                <button class="btn btn-primary" id="next" type="submit">{{ _("Continue") }}</button>
+            </div>
+        </form>
+    </main>
+    <script>
+        const firstRun = {{ first_run|tojson }};
+        const steps = Array.from(document.querySelectorAll('.welcome-step'));
+        const field = id => document.getElementById(id);
+        let current = 0;
+
+        function showStep(index, moveFocus = true) {
+            current = index;
+            steps.forEach((step, position) => { step.hidden = position !== index; });
+            field('progress').textContent = {{ _js("Step {n} of {total}", n="index + 1", total="steps.length") }};
+            field('back').hidden = index === 0;
+            if (field('cancel')) field('cancel').hidden = index > 0;
+            field('next').textContent = index < steps.length - 1 ? {{ _js("Continue") }}
+                : firstRun ? {{ _js("Start using Spectra") }} : {{ _js("Save") }};
+            if (moveFocus) steps[index].querySelector('h1').focus();
+        }
+
+        async function save(choices) {
+            field('welcomeError').textContent = '';
+            try {
+                const res = await fetch('/api/settings/preferences', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(choices),
+                });
+                if (res.ok) return true;
+                field('welcomeError').textContent = (await res.json()).error || {{ _js("Update failed") }};
+            } catch (_err) {
+                field('welcomeError').textContent = {{ _js("Spectra is not reachable") }};
+            }
+            return false;
+        }
+
+        function syncCycleDay() {
+            field('cycleDayField').hidden = field('cycleMode').value !== 'fixed';
+        }
+
+        field('language').addEventListener('change', async event => {
+            if (await save({ language: event.target.value })) location.reload();
+        });
+        field('theme').addEventListener('change', event => {
+            themePreference = event.target.value;
+            applyTheme();
+            // The other pages read the choice of this browser first.
+            try { localStorage.setItem('spectra-theme-preference', themePreference); } catch (_err) { /* storage is off */ }
+            save({ theme_preference: themePreference });
+        });
+        field('cycleMode').addEventListener('change', syncCycleDay);
+        field('back').addEventListener('click', () => showStep(current - 1));
+        field('welcomeForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            if (current < steps.length - 1) return showStep(current + 1);
+            const choices = { base_currency: field('currency').value, cycle_mode: field('cycleMode').value };
+            if (field('timezone')) choices.timezone = field('timezone').value;
+            if (choices.cycle_mode === 'fixed') choices.pay_day = Number(field('cycleDay').value);
+            field('next').disabled = true;
+            if (await save(choices)) location.assign(firstRun ? '/' : '/settings');
+            field('next').disabled = false;
+        });
+
+        const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (field('timezone') && !field('timezone').value
+            && Array.from(field('timezone').options).some(option => option.value === browserZone)) {
+            field('timezone').value = browserZone;
+        }
+        syncCycleDay();
+        showStep(0, false);
+    </script>
+</body>
+
+</html>

@@ -94,6 +94,7 @@ def test_labels_are_seeded_once_and_survive_a_reset(tmp_path: Path) -> None:
 
 def test_settings_api(client: TestClient, web_settings) -> None:  # noqa: F811
     url = "/api/settings/column-labels"
+    client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
     assert client.get(url).json()["labels"] == default_label_lists()
     added = client.post(url, json={"field": "description", "label": "Esercente"})
     assert added.status_code == 200 and "Esercente" in added.json()["labels"]["description"]

@@ -48,7 +48,7 @@ Currency handling, historical database migrations, backups, and offline behavior
 1. Export a statement from your bank.
 2. Start Spectra locally.
 3. Open `http://localhost:8080`.
-4. On the first run, Spectra redirects you to **Settings** to complete the required setup.
+4. On the first run, a short setup asks for language, currency, time zone, and the start of your financial month. Open it again from **Settings → General**.
 5. Upload a `CSV`, `XLSX`, `PDF`, or `OFX` file.
 6. Review merchants and categories before importing.
 7. Use the dashboard to inspect spending, budgets, trends, and recurring payments.

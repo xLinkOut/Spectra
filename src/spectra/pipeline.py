@@ -13,6 +13,7 @@ from pathlib import Path
 
 from spectra.accounts import find_account
 from spectra.backup import restore_backup
+from spectra.clock import TIMEZONE_SETTING, set_timezone
 from spectra.config import Settings, load_settings
 from spectra.import_service import STATEMENT_SUFFIXES
 from spectra.reporter import generate_html_report
@@ -192,15 +193,11 @@ def main() -> None:
         uvicorn.run("spectra.web.server:app", host=args.host, port=args.port, log_level="warning")
         return
 
-    if args.currency:
-        target_currency = args.currency.strip().upper()
-    else:
-        # The UI stores the user's selected denomination in the local DB.
-        # The CLI follows the same preference unless explicitly overridden.
-        with Ledger(settings) as ledger:
-            target_currency = str(
-                ledger.get_app_setting("base_currency") or settings.base_currency
-            ).upper()
+    # The command line follows the choices saved in the web app, unless told otherwise.
+    with Ledger(settings) as ledger:
+        set_timezone(ledger.get_app_setting(TIMEZONE_SETTING))
+        saved_currency = ledger.get_app_setting("base_currency")
+    target_currency = (args.currency or saved_currency or settings.base_currency).strip().upper()
     try:
         chosen = {"account_id": _resolve_account(settings, args.account)} if args.account else {}
         if args.inbox:

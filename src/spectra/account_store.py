@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 import re
 import sqlite3
 import uuid
@@ -12,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 
 from spectra.accounts import ACCOUNT_TYPES, DEFAULT_ACCOUNT_TYPE
+from spectra.logos import clean_logo
 from spectra.money import as_decimal, decimal_text
 
 _ACCOUNT_COLUMN_DEFS = {
@@ -37,25 +36,6 @@ CREATE TABLE IF NOT EXISTS account_import_formats (
     PRIMARY KEY (signature, account_id)
 );
 """
-
-
-_LOGO_PREFIX = "data:image/png;base64,"
-_MAX_LOGO_LENGTH = 100_000
-
-
-def _logo(value: Any) -> str:
-    """Accept only the small PNG that the page prepares, or nothing."""
-    text = str(value or "")
-    if not text:
-        return ""
-    try:
-        if len(text) > _MAX_LOGO_LENGTH or not text.startswith(_LOGO_PREFIX):
-            raise ValueError
-        if not base64.b64decode(text[len(_LOGO_PREFIX):], validate=True).startswith(b"\x89PNG\r\n\x1a\n"):
-            raise ValueError
-    except (ValueError, binascii.Error) as exc:
-        raise ValueError("This image cannot be used as a logo.") from exc
-    return text
 
 
 def _money(value: Any, currency: str) -> str:
@@ -137,7 +117,7 @@ class AccountStore:
                 raise ValueError("Enter at most the last 4 digits.")
             values["last_digits"] = digits
         if "logo" in fields:
-            values["logo"] = _logo(fields["logo"])
+            values["logo"] = clean_logo(fields["logo"])
         for flag in ("is_joint", "is_archived"):
             if flag in fields:
                 values[flag] = 1 if fields[flag] else 0

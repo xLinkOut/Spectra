@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import json
+import tempfile
 from types import SimpleNamespace
 
 import pytest
@@ -192,3 +195,14 @@ def test_failed_formatting_does_not_lose_the_data(spreadsheet: Spreadsheet, monk
 def test_missing_credentials_are_reported(tmp_path) -> None:
     with pytest.raises(FileNotFoundError, match="credentials file not found"):
         SheetsClient("sheet-id", credentials_file=str(tmp_path / "missing.json"))
+
+
+def test_encoded_credentials_are_never_written_to_disk(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    read: list[dict] = []
+    monkeypatch.setattr(
+        "spectra.sheets.Credentials.from_service_account_info", lambda info, scopes: read.append(info) or "credentials",
+    )
+    encoded = base64.b64encode(json.dumps({"private_key": "secret"}).encode()).decode()
+    assert SheetsClient._load_credentials(encoded, "missing.json") == "credentials"
+    assert read == [{"private_key": "secret"}] and list(tmp_path.iterdir()) == []

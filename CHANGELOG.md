@@ -28,6 +28,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- Google Sheets credentials given in base64 are no longer written to a temporary file that was never deleted
 - Statements with `Addebiti` and `Accrediti` columns are recognized
 - Buttons in the dark theme are readable, no text is smaller than 11 pixels, every field has a name for screen readers, and merchants and categories can be edited from the keyboard
 - On phones, tables are shown as cards, so amounts, categories, and balances are visible without scrolling sideways

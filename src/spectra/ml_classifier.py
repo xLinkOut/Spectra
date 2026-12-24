@@ -517,7 +517,7 @@ def _train_classifier_uncached(
             max_iter=2000,
             C=3.0,
             class_weight="balanced",
-            solver="saga",
+            solver="newton-cg",
             random_state=42,
         )),
     ])

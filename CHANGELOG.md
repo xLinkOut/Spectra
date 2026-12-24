@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- In **Transactions**, a name or category can be changed for **Only this transaction**, without teaching it to Spectra
 - Restore a backup from **Settings → Data and security**; the current data is backed up first and the login password does not change
 - A short first-run setup for language, theme, currency, time zone, and financial month, which can be opened again from **Settings → General**; the time zone decides when a new day starts, also in Docker, where it was always UTC
 - Search transactions from every page (also with the `/` key); the sidebar shows how many transactions to review and when the accounts were last updated, and switches between light and dark
@@ -31,6 +32,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- Applying rules and corrections to saved transactions no longer replaces a category that was changed for one transaction only
 - Google Sheets credentials given in base64 are no longer written to a temporary file that was never deleted
 - Wrong choices for a rule or for an old currency are explained, instead of reporting an unavailable service
 - Statements with `Addebiti` and `Accrediti` columns are recognized

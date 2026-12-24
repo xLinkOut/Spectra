@@ -502,7 +502,13 @@
         input.value = current;
         input.setAttribute('aria-label', field === 'category' ? {{ _js("Category") }} : {{ _js("Merchant") }});
         if (field === 'category') input.setAttribute('list', 'txCategoryHints');
-        el.replaceWith(input);
+        // Without this choice, Spectra remembers the edit for the same description.
+        const editor = document.createElement('span');
+        editor.className = 'edit-field';
+        editor.innerHTML = `<label class="mini-checkbox"><input class="switch" type="checkbox" role="switch"> <span>{{ _("Only this transaction") }}</span></label>`;
+        editor.prepend(input);
+        const onlyThis = editor.querySelector('.switch');
+        el.replaceWith(editor);
         input.focus();
         input.select();
 
@@ -512,8 +518,8 @@
             if (done) return;
             done = true;
             const newVal = input.value.trim();
-            if (newVal && newVal !== current) {
-                const body = {};
+            if (newVal && (newVal !== current || onlyThis.checked)) {
+                const body = { apply_to_future: !onlyThis.checked };
                 body[field] = field === 'category' ? categoryOfLabel(newVal) : newVal;
                 const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}`, {
                     method: 'PATCH',
@@ -526,8 +532,14 @@
             loadTransactions(currentPage);
         }
 
-        input.addEventListener('blur', save);
-        input.addEventListener('keydown', e => {
+        // Using the switch must not end the edit.
+        editor.addEventListener('mousedown', e => {
+            if (e.target !== input) e.preventDefault();
+        });
+        editor.addEventListener('focusout', e => {
+            if (!editor.contains(e.relatedTarget)) save();
+        });
+        editor.addEventListener('keydown', e => {
             if (e.key === 'Enter') save();
             if (e.key === 'Escape') {
                 done = true;

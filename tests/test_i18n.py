@@ -114,8 +114,6 @@ def test_service_texts_are_translated_and_data_is_not(client: TestClient, web_se
     assert summary["by_category"] == {"Shopping": 400}
     row = client.get("/api/transactions", headers=italian).json()["transactions"][0]
     assert (row["merchant"], row["category"]) == ("Wrong password", "Shopping")
-    steps = client.get("/api/settings", headers=italian).json()["steps"]
-    assert steps[0]["label"] == "Scegli la valuta base"
 
 
 def test_import_progress_is_translated() -> None:

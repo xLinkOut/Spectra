@@ -114,12 +114,27 @@ def test_patch_transaction_persists_learning(client: TestClient, web_settings: S
 def test_first_run_requires_currency_setup_redirect(client: TestClient) -> None:
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 303
-    assert response.headers["location"] == "/settings?setup=currency"
+    assert response.headers["location"] == "/welcome"
 
 
-def test_settings_page_does_not_redirect_during_first_run(client: TestClient) -> None:
-    response = client.get("/settings?setup=currency", follow_redirects=False)
-    assert response.status_code == 200
+def test_first_run_setup_opens_alone_and_later_only_on_request(client: TestClient) -> None:
+    assert client.get("/settings", follow_redirects=False).headers["location"] == "/welcome"
+    first = client.get("/welcome", follow_redirects=False)
+    assert first.status_code == 200
+    assert "const firstRun = true" in first.text
+    assert 'id="cancel"' not in first.text
+
+    saved = client.patch(
+        "/api/settings/preferences", json={"base_currency": "CHF", "cycle_mode": "fixed", "pay_day": 27},
+    )
+    assert saved.status_code == 200
+    settings = client.get("/settings", follow_redirects=False)
+    assert settings.status_code == 200
+    assert 'href="/welcome"' in settings.text
+    again = client.get("/welcome").text
+    assert "const firstRun = false" in again
+    assert '<option value="CHF" selected>' in again
+    assert "<option selected>27</option>" in again
 
 
 def test_base_currency_can_be_set_via_preferences(client: TestClient, web_settings: Settings) -> None:
@@ -384,7 +399,6 @@ def test_api_settings_exposes_setup_status_for_empty_database(
     assert payload["provider_ready"] is True
     assert payload["has_existing_transactions"] is False
     assert payload["google_sheets_configured"] is False
-    assert payload["setup_status"]["steps"][0]["id"] == "base_currency"
 
 
 def test_api_settings_exposes_setup_status_for_populated_database(
@@ -1043,7 +1057,7 @@ def test_apple_shell_is_shared_by_every_finance_screen(
     response = client.get(path)
 
     assert response.status_code == 200
-    assert 'href="/static/apple.css?v=20261224b"' in response.text
+    assert 'href="/static/apple.css?v=20261224c"' in response.text
     assert ('id="globalSearch"' in response.text) != ('id="searchInput"' in response.text)
     assert 'aria-label="Main navigation"' in response.text
     assert "cdn." not in response.text

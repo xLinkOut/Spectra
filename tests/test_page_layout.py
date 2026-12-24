@@ -77,10 +77,7 @@ def test_transactions_are_edited_with_buttons(client: TestClient, web_settings) 
 def test_setting_links_point_to_existing_groups(client: TestClient, web_settings) -> None:  # noqa: F811
     _seed(web_settings, [])
     page = client.get("/settings").text
-    steps = client.get("/api/settings").json()["setup_status"]["steps"]
-    targets = set(re.findall(r'href="(#settings-[\w-]+)"', page)) | {
-        step["action_href"] for step in steps if step["action_href"].startswith("#")
-    }
-    assert {"#settings-setup", "#settings-automation", "#settings-import", "#settings-data", "#settings-currency"} <= targets
+    targets = set(re.findall(r'href="(#settings-[\w-]+)"', page))
+    assert {"#settings-setup", "#settings-automation", "#settings-import", "#settings-data"} <= targets
     for target in targets | {"#settings-backups"}:
         assert f'id="{target[1:]}"' in page, target

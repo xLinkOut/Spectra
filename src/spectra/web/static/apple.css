@@ -901,3 +901,49 @@ html { scrollbar-gutter: stable; }
 .merchant-logo { display: inline-grid; flex: 0 0 auto; }
 .merchant-logo .account-avatar { width: 32px; height: 32px; font-size: 11px; }
 .table-container tbody td:first-child .merchant-cell { justify-content: flex-start; }
+
+/* How sure a category is, next to its list. */
+.confidence-pill { position: relative; flex: none; padding: 2px 7px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: help; }
+.category-with-pill, .quick-category-wrap { display: flex; align-items: center; gap: 8px; }
+.category-with-pill select, .quick-category-wrap select { flex: 1; }
+
+/* Back to the top of long pages; on wide screens it stays in the margin, beside the content. */
+.scroll-top { position: fixed; right: 10px; bottom: 20px; z-index: 70; display: grid; width: 36px; height: 36px; padding: 0; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--bg-elevated); color: var(--text); box-shadow: 0 4px 14px rgba(0, 0, 0, .16); cursor: pointer; }
+.scroll-top[hidden] { display: none; }
+.scroll-top:hover { color: var(--accent); }
+.scroll-top svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 768px) {
+    .scroll-top { right: 16px; bottom: 16px; width: 44px; height: 44px; }
+}
+
+/* The logo on the sign-in and first-run pages. */
+.login-brand { display: flex; align-items: center; gap: 12px; }
+.welcome-card > .brand-icon { display: block; margin-bottom: 14px; }
+
+/* The sidebar reduced to its icons, on wide screens only. */
+.sidebar-collapse { margin: 0 -8px 0 auto; }
+@media (max-width: 768px) {
+    .sidebar-collapse { display: none; }
+}
+@media (min-width: 769px) {
+    html[data-sidebar="collapsed"] { --sidebar-w: 72px; }
+    [data-sidebar="collapsed"] .sidebar { padding-right: 14px; padding-left: 14px; }
+    [data-sidebar="collapsed"] .sidebar-brand { flex-direction: column; padding: 0 0 12px; margin-bottom: 14px; }
+    [data-sidebar="collapsed"] .sidebar-brand > span { display: none; }
+    [data-sidebar="collapsed"] .sidebar-collapse { margin: 0; }
+    [data-sidebar="collapsed"] .sidebar-nav-heading { height: 1px; margin: 9px 8px; padding: 0; overflow: hidden; background: var(--border-light); color: transparent; }
+    [data-sidebar="collapsed"] .sidebar-nav-heading:first-child { display: none; }
+    [data-sidebar="collapsed"] .sidebar-nav a { position: relative; justify-content: center; padding: 8px 0; }
+    [data-sidebar="collapsed"] .nav-label, [data-sidebar="collapsed"] #updateStatusText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    [data-sidebar="collapsed"] .nav-badge { position: absolute; top: 2px; right: 1px; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+    [data-sidebar="collapsed"] .sidebar-footer { flex-direction: column; padding: 10px 0 0; }
+    [data-sidebar="collapsed"] .sidebar-status { position: relative; width: 34px; min-height: 28px; flex: none; justify-content: center; }
+}
+
+/* The import preview keeps the category and its alternatives in little space. */
+.category-with-pill .preview-select { min-width: 150px; }
+.preview-suggestions { max-width: 260px; gap: 5px; margin-top: 6px; }
+.preview-suggestions .btn.preview-suggestion-btn { height: auto; min-height: 26px; padding: 2px 9px; font-weight: 500; }
+@media (max-width: 768px) {
+    .preview-suggestions .btn.preview-suggestion-btn { min-height: 36px; padding: 6px 11px; }
+}

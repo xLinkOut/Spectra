@@ -250,55 +250,22 @@
         updatePreviewField(index, 'category', category);
     }
 
-    function classificationSourceLabel(source) {
-        switch (source) {
-            case 'hybrid':
-                return {{ _js("Keyword fallback") }};
-            case 'fallback':
-                return {{ _js("Needs review") }};
-            case 'ml':
-                return 'ML';
-            case 'fuzzy':
-                return {{ _js("Similar merchant") }};
-            case 'exact':
-                return {{ _js("Merchant memory") }};
-            default:
-                return {{ _js("Review") }};
-        }
-    }
-
-    function confidenceLabel(score) {
-        if (typeof score !== 'number' || Number.isNaN(score)) {
-            return '';
-        }
-        return `${Math.round(score * 100)}%`;
-    }
-
-    function renderReviewAssist(index, txn) {
+    function renderCategorySuggestions(index, txn) {
         if (!txn?.needs_review) {
             return '';
         }
 
-        const sourceLabel = classificationSourceLabel(txn.classification_source);
-        const scoreLabel = confidenceLabel(txn.category_confidence);
         const suggestions = Array.isArray(txn.category_suggestions)
             ? txn.category_suggestions.filter(item => item && item.category && item.category !== txn.category).slice(0, 3)
             : [];
 
-        const suggestionsHtml = suggestions.length
+        return suggestions.length
             ? `<div class="preview-suggestions">${suggestions.map(item => `
                 <button class="btn btn-secondary btn-sm preview-suggestion-btn" type="button" onclick="applyCategorySuggestion(${index}, ${jsArg(String(item.category))})">
                     ${escapeHtml(labelOf(item.category))}${item.score != null ? ` · ${Math.round(Number(item.score) * 100)}%` : ''}
                 </button>
             `).join('')}</div>`
             : '';
-
-        return `
-            <div class="preview-review-block">
-                <span class="settings-badge warning">${escapeHtml(sourceLabel)}${scoreLabel ? ` · ${escapeHtml(scoreLabel)}` : ''}</span>
-                ${suggestionsHtml}
-            </div>
-        `;
     }
 
     function updatePreviewSummary() {
@@ -765,10 +732,13 @@
                 <div class="table-cell-muted preview-raw">${escapeHtml(t.original_description || '—')}</div>
             </td>
             <td>
-                <select class="settings-select preview-select" onchange="updatePreviewField(${index}, 'category', this.value)" aria-label="{{ _("Category") }}">
-                    ${categoryOptionsHtml(t.category)}
-                </select>
-                ${renderReviewAssist(index, t)}
+                <div class="category-with-pill">
+                    <select class="settings-select preview-select" onchange="updatePreviewField(${index}, 'category', this.value)" aria-label="{{ _("Category") }}">
+                        ${categoryOptionsHtml(t.category)}
+                    </select>
+                    ${confidencePill(t)}
+                </div>
+                ${renderCategorySuggestions(index, t)}
             </td>
             <td>
                 ${recurringHtml}

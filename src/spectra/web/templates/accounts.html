@@ -58,26 +58,13 @@
 </div>
 
 <div id="jointAccounts"></div>
-
-<dialog class="confirm-dialog logo-dialog" id="logoDialog" aria-labelledby="logoTitle">
-    <div class="logo-dialog-head">
-        <h3 id="logoTitle">{{ _("Choose a logo") }}</h3>
-        <button class="icon-action" type="button" title="{{ _("Close") }}" aria-label="{{ _("Close") }}" onclick="logoDialog.close()">✕</button>
-    </div>
-    {% if logo_search %}<form class="logo-search" onsubmit="event.preventDefault(); searchLogos(this.elements.name.value)">
-        <input class="settings-input" name="name" type="search" maxlength="60" autocomplete="off" aria-label="{{ _("Bank name") }}" placeholder="{{ _("Bank name") }}">
-        <button class="btn btn-secondary btn-sm" type="submit">{{ _("Search") }}</button>
-    </form>{% endif %}
-    <div class="logo-grid" id="logoGrid"></div>
-    <p class="logo-note" id="logoNote" role="status" hidden></p>
-    {% if logo_search %}<div class="logo-grid" id="logoResults"></div>
-    <small class="table-cell-muted"><a href="https://logo.dev" target="_blank" rel="noopener noreferrer">{{ _("Logos provided by Logo.dev") }}</a></small>{% endif %}
-    <input type="file" id="logoFile" accept="image/*" hidden onchange="uploadLogo(this)">
-</dialog>
+{% include "_logo_dialog.html" %}
 {% endblock %}
 
 {% block scripts %}
 {% from "_icons.html" import empty_state, icon, icon_action %}
+{% include "_avatars.html" %}
+{% include "_logo_picker.html" %}
 <script>
     let accountData = { accounts: [], account_types: {} };
     let editingId = null;
@@ -253,25 +240,9 @@
         }).join('');
     }
 
-    // The chosen logo, or the initials on a color that depends on the name.
-    function accountAvatar(name, logo) {
-        if (logo) return `<span class="account-avatar has-logo"><img src="${escapeHtml(logo)}" alt=""></span>`;
-        const words = name.trim().split(/\s+/).filter(Boolean);
-        const initials = words.slice(0, 2).map(word => Array.from(word)[0].toUpperCase()).join('');
-        const hue = Array.from(name).reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 360, 7);
-        return `<span class="account-avatar" style="background:hsl(${hue} 45% 34%)" aria-hidden="true">${initials ? escapeHtml(initials) : `{{ icon("bank") }}`}</span>`;
-    }
-
-    const logoDialog = document.getElementById('logoDialog');
-    const logoSearchOn = {{ logo_search|tojson }};
-    const logoNote = document.getElementById('logoNote');
     let formLogo = '';
     let logoChosen = false;   // A choice made by hand is never replaced.
     let formSearch = 0;       // Only the latest search may change the form.
-    let dialogSearch = 0;
-    let applyLogo = null;
-    let logoName = '';
-
     function setLogo(logo) {
         formLogo = logo;
         document.getElementById('logoPreview').innerHTML = accountAvatar(accountForm.elements.name.value, logo);
@@ -282,60 +253,6 @@
         logoChosen = true;
         formSearch += 1;
         setLogo(logo);
-    }
-
-    async function logoRequest(url, method, body) {
-        const res = await fetch(url, {
-            method,
-            headers: { 'Content-Type': 'application/json' },
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || {{ _js("Server error {code}", code="res.status") }});
-        return data;
-    }
-
-    // Logo.dev enlarges small pictures and does not say so: the pixels tell.
-    // An enlarged picture has soft edges, or most of its edges on a coarse grid of blocks.
-    function isSharp(image) {
-        const size = 128;
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = size;
-        const context = canvas.getContext('2d', { willReadFrequently: true });
-        context.fillStyle = '#fff';
-        context.fillRect(0, 0, size, size);
-        context.drawImage(image, 0, 0, size, size);
-        const { data } = context.getImageData(0, 0, size, size);
-        const steps = [];
-        let low = 255, high = 0, total = 0, onGrid = 0;
-        for (let i = 0; i < data.length; i += 4) {
-            let step = 0;
-            for (let c = i; c < i + 3; c += 1) {
-                low = Math.min(low, data[c]);
-                high = Math.max(high, data[c]);
-                if ((i / 4 + 1) % size) step = Math.max(step, Math.abs(data[c] - data[c + 4]));
-            }
-            steps.push(step);
-            total += step;
-            if ((i / 4 + 1) % 4 === 0) onGrid += step;
-        }
-        steps.sort((a, b) => b - a);
-        return onGrid < 0.6 * total && steps[60] >= 0.4 * (high - low);
-    }
-
-    // Loads the previews in the browser: companies without a logo are left out, sharp logos go first.
-    async function sharpestFirst(results) {
-        const checked = await Promise.all(results.map(result => new Promise(resolve => {
-            const image = new Image();
-            const done = sharp => { clearTimeout(timer); resolve({ ...result, sharp }); };
-            const timer = setTimeout(() => done(false), 4000);
-            image.crossOrigin = 'anonymous';
-            image.referrerPolicy = 'no-referrer';
-            image.onload = () => { try { done(isSharp(image)); } catch (err) { done(false); } };
-            image.onerror = () => done(null);
-            image.src = result.preview;
-        })));
-        return checked.filter(({ sharp }) => sharp !== null).sort((a, b) => b.match - a.match || b.sharp - a.sharp);
     }
 
     // A new account takes the best logo that matches its name, until one is chosen by hand.
@@ -362,146 +279,6 @@
                 setLogo(logo);
             }
         }
-    }
-
-    // The picture is made small here, before it is sent to this Spectra.
-    async function smallLogo(blob) {
-        const url = URL.createObjectURL(blob);
-        try {
-            const image = new Image();
-            image.src = url;
-            await image.decode();
-            const size = 128;
-            const width = image.naturalWidth || size, height = image.naturalHeight || size;
-            // A square picture fills the circle; a wide one is made small enough to stay whole.
-            const longest = Math.max(width, height);
-            const scale = size / (longest / Math.min(width, height) > 1.15 ? Math.hypot(width, height) : longest);
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = size;
-            const context = canvas.getContext('2d');
-            context.imageSmoothingQuality = 'high';
-            context.drawImage(image, (size - width * scale) / 2, (size - height * scale) / 2, width * scale, height * scale);
-            return canvas.toDataURL('image/png');
-        } catch (err) {
-            throw new Error({{ _js("This image cannot be used as a logo.") }});
-        } finally {
-            URL.revokeObjectURL(url);
-        }
-    }
-
-    function logoTile(picture, label, action) {
-        return `<button class="logo-tile" type="button" title="${escapeHtml(label)}" onclick="${action}">${picture}<span>${escapeHtml(label)}</span></button>`;
-    }
-
-    function showLogoNote(text) {
-        logoNote.textContent = text;
-        logoNote.hidden = !text;
-    }
-
-    // Shows the initials, the pictures kept here, an upload, and what Logo.dev finds for the name.
-    function openLogoPicker(name, apply) {
-        logoName = name.trim();
-        applyLogo = apply;
-        document.getElementById('logoTitle').textContent = logoName
-            ? {{ _js("Logo of {account}", account="logoName") }} : {{ _js("Choose a logo") }};
-        showLogoNote('');
-        logoDialog.showModal();
-        showSavedLogos();
-        if (logoSearchOn) {
-            logoDialog.querySelector('.logo-search input').value = logoName;
-            searchLogos(logoName);
-        }
-    }
-
-    async function showSavedLogos() {
-        const grid = document.getElementById('logoGrid');
-        const start = logoTile(accountAvatar(logoName, ''), {{ _js("Initials") }}, "useLogo('')");
-        const upload = logoTile(`<span class="account-avatar logo-upload">{{ icon("plus") }}</span>`, {{ _js("Upload") }}, "document.getElementById('logoFile').click()");
-        grid.innerHTML = start + upload;
-        try {
-            const { logos } = await logoRequest('/api/logos', 'GET');
-            grid.innerHTML = start + logos.map(({ file, name }) => {
-                const url = `/api/logos/${encodeURIComponent(file)}`;
-                return `<div class="logo-saved">${logoTile(`<span class="account-avatar has-logo"><img src="${escapeHtml(url)}" alt=""></span>`, name, `useSavedLogo(${jsArg(url)})`)}
-                    <button class="logo-delete" type="button" title="{{ _("Delete") }}" aria-label="{{ _("Delete the logo {name}", name="${escapeHtml(name)}") }}" onclick="deleteSavedLogo(${jsArg(url)})">✕</button></div>`;
-            }).join('') + upload;
-        } catch (err) {
-            showToast(err.message, 'error');
-        }
-    }
-
-    async function searchLogos(name) {
-        const box = document.getElementById('logoResults');
-        const search = dialogSearch += 1;
-        box.innerHTML = '';
-        showLogoNote('');
-        if (!name.trim()) return;
-        showLogoNote({{ _js("Searching…") }});
-        try {
-            const found = await logoRequest('/api/logo-search', 'POST', { name });
-            const results = await sharpestFirst(found.results);
-            if (search !== dialogSearch) return;
-            // The browser loads these previews from Logo.dev; only the chosen one is kept.
-            box.innerHTML = results.map(({ name: company, domain, preview }) => logoTile(
-                `<span class="account-avatar has-logo"><img src="${escapeHtml(preview)}" alt="" crossorigin="anonymous" referrerpolicy="no-referrer" onerror="this.closest('.logo-tile').remove()"></span>`,
-                `${company} · ${domain}`, `useFoundLogo(${jsArg(domain)}, this)`)).join('');
-            showLogoNote(results.length ? '' : {{ _js("Nothing found. Try the name of the bank.") }});
-        } catch (err) {
-            if (search === dialogSearch) showLogoNote(err.message);
-        }
-    }
-
-    function useLogo(logo) {
-        logoDialog.close();
-        applyLogo(logo);
-    }
-
-    async function useSavedLogo(url) {
-        const apply = applyLogo;
-        try {
-            const res = await fetch(url);
-            if (!res.ok) throw new Error({{ _js("Server error {code}", code="res.status") }});
-            const logo = await smallLogo(await res.blob());
-            if (apply === applyLogo && logoDialog.open) useLogo(logo);
-        } catch (err) {
-            showToast(err.message, 'error');
-        }
-    }
-
-    async function useFoundLogo(domain, tile) {
-        const apply = applyLogo;
-        tile.disabled = true;
-        try {
-            const { logo } = await logoRequest('/api/logo-search/logo', 'POST', { domain });
-            if (apply === applyLogo && logoDialog.open) useLogo(logo);
-        } catch (err) {
-            showLogoNote(err.message);
-            tile.disabled = false;
-        }
-    }
-
-    async function uploadLogo(input) {
-        const [file] = input.files;
-        input.value = '';
-        if (!file) return;
-        const apply = applyLogo;
-        try {
-            const image = await smallLogo(file);
-            await logoRequest('/api/logos', 'POST', { name: logoName || file.name.replace(/\.[^.]+$/, ''), image });
-            if (apply === applyLogo && logoDialog.open) useLogo(image);
-        } catch (err) {
-            showToast(err.message, 'error');
-        }
-    }
-
-    async function deleteSavedLogo(url) {
-        if (!confirm({{ _js("Delete this logo from the saved ones? Accounts using it keep it.") }})) return;
-        try {
-            await logoRequest(url, 'DELETE');
-        } catch (err) {
-            showToast(err.message, 'error');
-        }
-        showSavedLogos();
     }
 
     function pickAccountLogo(accountId) {

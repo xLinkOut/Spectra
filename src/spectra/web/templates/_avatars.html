@@ -1,0 +1,51 @@
+{# Round logos or initials for accounts and merchants. #}
+{% from "_icons.html" import icon %}
+<script>
+    // The chosen logo, or the initials on a color that depends on the name.
+    function accountAvatar(name, logo) {
+        if (logo) return `<span class="account-avatar has-logo"><img src="${escapeHtml(logo)}" alt=""></span>`;
+        const words = name.trim().split(/\s+/).filter(Boolean);
+        const initials = words.slice(0, 2).map(word => Array.from(word)[0].toUpperCase()).join('');
+        const hue = Array.from(name).reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 360, 7);
+        return `<span class="account-avatar" style="background:hsl(${hue} 45% 34%)" aria-hidden="true">${initials ? escapeHtml(initials) : `{{ icon("bank") }}`}</span>`;
+    }
+
+    const merchantLogosOn = {{ show_merchant_logos|tojson }};
+    let merchantLogos = {};
+
+    function merchantAvatar(name) {
+        const logo = merchantLogos[name];
+        if (!logo) return accountAvatar(name, '');
+        return `<span class="account-avatar has-logo"><img src="${escapeHtml(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="merchantLogoMissing(this)"></span>`;
+    }
+
+    // The place of a merchant logo in a list; nothing while these logos are off.
+    function merchantLogoSlot(name) {
+        return merchantLogosOn ? `<span class="merchant-logo" data-merchant="${escapeHtml(name)}">${merchantAvatar(name)}</span>` : '';
+    }
+
+    function merchantLogoMissing(image) {
+        const slot = image.closest('.merchant-logo');
+        delete merchantLogos[slot.dataset.merchant];
+        slot.innerHTML = merchantAvatar(slot.dataset.merchant);
+    }
+
+    // Lists may be drawn first: the logos are added when they arrive, also those still being searched.
+    async function loadMerchantLogos(tries = 8) {
+        if (!merchantLogosOn) return;
+        try {
+            const res = await fetch('/api/merchant-logos');
+            if (!res.ok) return;
+            const { logos, pending } = await res.json();
+            const before = merchantLogos;
+            merchantLogos = logos;
+            document.querySelectorAll('.merchant-logo').forEach(slot => {
+                const name = slot.dataset.merchant;
+                if (before[name] !== logos[name]) slot.innerHTML = merchantAvatar(name);
+            });
+            if (pending && tries > 1) setTimeout(loadMerchantLogos, 3000, tries - 1);
+        } catch (err) {
+            console.error('Merchant logos load error:', err);
+        }
+    }
+</script>

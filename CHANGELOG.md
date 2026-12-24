@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Show the logos of merchants in **Transactions**, **Subscriptions**, and the dashboard, found by name with Logo.dev; optional and off by default. Frequent ones are downloaded once, within a monthly limit chosen in **Settings → Data and security**
 - Choose account logos from your own pictures, kept in the `logos` folder of the data directory, or search them by bank name with Logo.dev, optional and off by default, where new accounts take only a logo that matches their name, sharp ones first, in **Settings → Data and security**
 - Give each account a logo in **Accounts**, or keep its colored initials; the picture stays in the database. **Import** on an account opens the import page with that account already chosen
 - In **Transactions**, a name or category can be changed for **Only this transaction**, without teaching it to Spectra

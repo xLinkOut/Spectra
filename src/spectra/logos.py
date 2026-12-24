@@ -205,7 +205,7 @@ def search_logos(key: str, name: str) -> list[dict[str, Any]]:
     return others
 
 
-def _download(key: str, domain: str) -> tuple[str, int]:
+def download_logo(key: str, domain: str) -> tuple[str, int]:
     """The logo of a company and the size of its original, or nothing."""
     if not _DOMAIN_RE.fullmatch(domain):
         return "", 0
@@ -240,7 +240,7 @@ def _download(key: str, domain: str) -> tuple[str, int]:
 
 def fetch_logo(key: str, domain: str) -> str:
     """Download the logo of a company to keep it here; empty when there is none."""
-    return _download(key, domain)[0]
+    return download_logo(key, domain)[0]
 
 
 def first_logo(key: str, name: str) -> str:
@@ -248,7 +248,7 @@ def first_logo(key: str, name: str) -> str:
     best, best_size = "", 0
     try:
         for match in [item for item in search_logos(key, name) if item["match"]][:3]:
-            logo, size = _download(key, match["domain"])
+            logo, size = download_logo(key, match["domain"])
             if logo and size > best_size:
                 best, best_size = logo, size
             if best_size >= _SHARP_PIXELS:

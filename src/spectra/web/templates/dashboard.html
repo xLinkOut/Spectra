@@ -89,6 +89,7 @@
 
 {% block scripts %}
 {% from "_icons.html" import empty_state %}
+{% include "_avatars.html" %}
 <script>
     let dashboardData = null;
     const DASHBOARD_SCOPE_STORAGE_KEY = 'spectra-summary-scope';
@@ -350,6 +351,7 @@
                 merchantList.innerHTML = data.top_merchants.map((m, i) => `
                 <li class="merchant-item">
                     <span class="merchant-rank">${i + 1}</span>
+                    ${merchantLogoSlot(m.name)}
                     <span class="merchant-name">${escapeHtml(m.name)}</span>
                     <span class="merchant-amount">${formatCurrency(m.total)}</span>
                 </li>
@@ -380,5 +382,6 @@
 
     loadReminders();
     initAccountFilter('pageAccount', () => loadDashboard()).then(() => loadDashboard());
+    loadMerchantLogos();
 </script>
 {% endblock %}

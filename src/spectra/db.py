@@ -588,7 +588,7 @@ class BookmarkDB(AccountStore, ContributionStore, ColumnLabelStore):
         return [str(row[0]) for row in rows]
 
     def read_model(self, name: str, **params: Any) -> Any:
-        """Return allowlisted read models used by the gateway; no SQL crosses HTTP."""
+        """Return allowlisted read models used by the web app, which has no SQL."""
         if name == "transaction_count":
             return int(self._conn.execute("SELECT COUNT(*) FROM tx_history").fetchone()[0])
         if name == "categories":

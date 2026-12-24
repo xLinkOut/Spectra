@@ -1,4 +1,4 @@
-"""Import API: parse, enrich, stage review drafts, and request ledger commits."""
+"""Imports: parse, enrich, stage review drafts, and commit them to the ledger."""
 
 from __future__ import annotations
 
@@ -8,13 +8,10 @@ import json
 import logging
 import tempfile
 import threading
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any
-
-import httpx
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
-from starlette.background import BackgroundTask
+from typing import Any
 
 from spectra.accounts import (
     AccountSelectionError,
@@ -24,24 +21,24 @@ from spectra.accounts import (
 )
 from spectra.ai import CategorisedTransaction
 from spectra.column_labels import DATE_SETTING, ColumnLabels
-from spectra.config import load_settings
+from spectra.config import Settings
 from spectra.import_service import STATEMENT_SUFFIXES, parse_file, prepare_import, read_statement
 from spectra.dashboard import refresh_dashboard
-from spectra.request_guard import install_request_guard
 from spectra.sheets import SheetsClient
-from spectra.services.clients import EnrichmentClient, LedgerClient, ServiceUnavailable
-from spectra.services.contracts import CommitImportRequest, ImportConfirmRequest
+from spectra.services.contracts import CommitImportRequest
+from spectra.services.enrichment.service import Enrichment
+from spectra.services.errors import ImportRejected, ServiceUnavailable
 from spectra.services.importer.confirmation import confirm_review
 from spectra.services.importer.store import ImportJobStore
+from spectra.services.ledger.service import Ledger
 
 logger = logging.getLogger("spectra.services.importer")
-app = FastAPI(title="Spectra Import", version="1.0", docs_url=None, redoc_url=None)
-install_request_guard(app)
 _IMPORT_SLOTS = threading.BoundedSemaphore(2)
 
 
-def _store() -> ImportJobStore:
-    return ImportJobStore(load_settings().import_db_path)
+def _take_slot() -> None:
+    if not _IMPORT_SLOTS.acquire(blocking=False):
+        raise ImportRejected(429, "Another import is in progress. Try again shortly.")
 
 
 def _preview_transaction(
@@ -56,14 +53,15 @@ def _preview_transaction(
     return result
 
 
-def _validate_file(filename: str, content: bytes, max_bytes: int) -> str:
+def validate_file(filename: str, content: bytes, max_bytes: int) -> str:
+    """Return the file type, or refuse a file that cannot be a statement."""
     suffix = Path(filename or "statement.csv").suffix.lower()
     if suffix not in STATEMENT_SUFFIXES:
-        raise HTTPException(status_code=400, detail="Upload one of CSV, XLSX, PDF, or OFX files")
+        raise ImportRejected(400, "Upload one of CSV, XLSX, PDF, or OFX files.")
     if len(content) > max_bytes:
-        raise HTTPException(status_code=413, detail="Upload exceeds the configured size limit")
+        raise ImportRejected(413, "Upload exceeds the configured size limit.")
     if not content:
-        raise HTTPException(status_code=400, detail="The uploaded file is empty")
+        raise ImportRejected(400, "The uploaded file is empty.")
     return suffix
 
 
@@ -77,13 +75,14 @@ def _sheets_configured(settings) -> bool:
     )
 
 
-def _column_labels(ledger: LedgerClient) -> ColumnLabels:
+def _column_labels(ledger: Ledger) -> ColumnLabels:
     return ColumnLabels(
         ledger.list_column_labels(), ledger.get_app_setting(DATE_SETTING), ledger.column_label_priorities(),
     )
 
 
 def _prepare(
+    settings: Settings,
     content: bytes,
     suffix: str,
     base_currency: str,
@@ -96,11 +95,10 @@ def _prepare(
     account_map: dict[str, str] | None = None,
 ):
     """Prepare one statement and the account facts to remember once it is saved."""
-    settings = load_settings()
     with tempfile.TemporaryDirectory(prefix="spectra-import-") as directory:
         path = Path(directory) / f"statement{suffix}"
         path.write_bytes(content)
-        with LedgerClient(settings) as ledger:
+        with Ledger(settings) as ledger:
             labels = _column_labels(ledger)
         parsed = parse_file(path, currency=base_currency, labels=labels)
         existing_categories = None
@@ -117,7 +115,7 @@ def _prepare(
                     "Optional Sheets categories unavailable (%s); using local ledger categories",
                     type(exc).__name__,
                 )
-        with LedgerClient(settings) as ledger, EnrichmentClient(settings) as enrichment:
+        with Ledger(settings) as ledger:
             links = assign_accounts(
                 parsed, accounts=ledger.list_accounts(), aliases=ledger.get_account_aliases(),
                 account_id=account_id, account_map=account_map,
@@ -130,7 +128,7 @@ def _prepare(
                 import_batch_id=import_batch_id,
                 base_currency=base_currency,
                 progress=progress,
-                enrichment_client=enrichment,
+                enrichment_client=Enrichment(settings),
                 persist_fx_cache=persist_fx,
             )
     statement_dates: dict[str, str] = {}
@@ -154,7 +152,7 @@ def _parse_columns(value: str) -> dict[str, str]:
     except ValueError:
         parsed = None
     if not isinstance(parsed, dict) or len(parsed) > 200:
-        raise HTTPException(status_code=400, detail="Invalid column selection")
+        raise ImportRejected(400, "Invalid column selection")
     return {str(header): str(field or "") for header, field in parsed.items()}
 
 
@@ -164,7 +162,7 @@ def _parse_account_map(value: str) -> dict[str, str]:
     except ValueError:
         parsed = None
     if not isinstance(parsed, dict):
-        raise HTTPException(status_code=400, detail="Invalid account selection")
+        raise ImportRejected(400, "Invalid account selection")
     return {str(key): str(target) for key, target in parsed.items() if target}
 
 
@@ -189,51 +187,26 @@ def _sync_sheets(settings, transactions: list[CategorisedTransaction], currency:
         return False
 
 
-@app.get("/health/live")
-def live() -> dict[str, str]:
-    return {"service": "importer", "status": "live"}
-
-
-@app.get("/health/ready")
-def ready() -> dict[str, Any]:
-    settings = load_settings()
-    states: dict[str, str] = {}
-    for name, url in (("ledger", settings.ledger_url), ("enrichment", settings.enrichment_url)):
-        try:
-            response = httpx.get(f"{url.rstrip('/')}/health/ready", timeout=2.0)
-            response.raise_for_status()
-            states[name] = "ready"
-        except httpx.HTTPError:
-            states[name] = "unavailable"
-    if any(state != "ready" for state in states.values()):
-        raise HTTPException(status_code=503, detail={"service": "importer", "dependencies": states})
-    _store()
-    return {"service": "importer", "status": "ready", "dependencies": states}
-
-
-@app.post("/internal/v1/imports/inspect")
 async def inspect_statement(
-    file: UploadFile = File(...), base_currency: str = Form(...), columns: Annotated[str, Form()] = "",
+    settings: Settings, filename: str, content: bytes, base_currency: str, columns: str = "",
 ) -> dict[str, Any]:
     """Report how a statement is read, which accounts it names, and where it belongs.
 
     ``columns`` maps headers to the fields the user chose; nothing is saved.
     """
-    settings = load_settings()
-    content = await file.read(settings.max_upload_bytes + 1)
-    suffix = _validate_file(file.filename or "statement.csv", content, settings.max_upload_bytes)
+    suffix = validate_file(filename, content, settings.max_upload_bytes)
     choices = _parse_columns(columns)
 
     def work() -> dict[str, Any]:
         with tempfile.TemporaryDirectory(prefix="spectra-inspect-") as directory:
             path = Path(directory) / f"statement{suffix}"
             path.write_bytes(content)
-            with LedgerClient(settings) as ledger:
+            with Ledger(settings) as ledger:
                 labels = _column_labels(ledger)
             reading = read_statement(path, base_currency, labels, choices)
         parsed = reading.transactions
         signature = statement_signature(content, suffix, reading.labels)
-        with LedgerClient(settings) as ledger:
+        with Ledger(settings) as ledger:
             accounts = {
                 item["account_id"]: item for item in ledger.list_accounts() if not item["is_archived"]
             }
@@ -261,37 +234,34 @@ async def inspect_statement(
             "learn": reading.learn,
         }
 
-    if not _IMPORT_SLOTS.acquire(blocking=False):
-        raise HTTPException(status_code=429, detail="Another import is in progress. Try again shortly.")
+    _take_slot()
     try:
         return await asyncio.to_thread(work)
-    except ServiceUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ServiceUnavailable:
+        raise
     except Exception as exc:
         logger.warning("Statement inspection failed (%s)", type(exc).__name__)
-        raise HTTPException(
-            status_code=400, detail="The statement could not be read. Check its format.",
-        ) from exc
+        raise ImportRejected(400, "The statement could not be read. Check its format.") from exc
     finally:
         _IMPORT_SLOTS.release()
 
 
-@app.post("/internal/v1/imports")
-async def create_review_job(
-    file: UploadFile = File(...),
-    base_currency: str = Form(...),
-    account_id: Annotated[str, Form()] = "",
-    account_map: Annotated[str, Form()] = "",
-):
-    settings = load_settings()
-    content = await file.read(settings.max_upload_bytes + 1)
-    suffix = _validate_file(file.filename or "statement.csv", content, settings.max_upload_bytes)
-    currency = str(base_currency).strip().upper()
-    if len(currency) != 3 or not currency.isalpha():
-        raise HTTPException(status_code=400, detail="A valid base currency is required")
+@dataclass(frozen=True)
+class ReviewStream:
+    """Progress of one import; ``release`` frees its slot if ``events`` is never read."""
+
+    events: AsyncIterator[dict[str, Any]]
+    release: Callable[[], None]
+
+
+def start_review(
+    settings: Settings, filename: str, content: bytes, currency: str,
+    *, account_id: str = "", account_map: str = "",
+) -> ReviewStream:
+    """Prepare a statement in a worker thread and stage it for review."""
+    suffix = validate_file(filename, content, settings.max_upload_bytes)
     chosen_accounts = _parse_account_map(account_map)
-    if not _IMPORT_SLOTS.acquire(blocking=False):
-        raise HTTPException(status_code=429, detail="Another import is in progress. Try again shortly.")
+    _take_slot()
 
     slot_state = {"deferred": False, "finished": False, "released": False}
     slot_lock = threading.Lock()
@@ -326,7 +296,7 @@ async def create_review_job(
 
         def work():
             prepared, context = _prepare(
-                content, suffix, currency, report,
+                settings, content, suffix, currency, report,
                 account_id=account_id, account_map=chosen_accounts,
             )
             rows = [
@@ -334,15 +304,15 @@ async def create_review_job(
                 for tx in prepared.transactions
             ]
             if rows:
-                _store().create(prepared.import_batch_id, currency, rows, context)
+                ImportJobStore(settings.import_db_path).create(prepared.import_batch_id, currency, rows, context)
             elif context["statement_dates"]:
                 # Nothing to confirm, but the accounts are up to date.
-                with LedgerClient(settings) as ledger:
+                with Ledger(settings) as ledger:
                     ledger.mark_accounts_updated(context["statement_dates"])
             return prepared, rows
 
-        def event(pct: int, step: str, **extra) -> str:
-            return f"data: {json.dumps({'pct': pct, 'step': step, **extra})}\n\n"
+        def event(pct: int, step: str, **extra) -> dict[str, Any]:
+            return {"pct": pct, "step": step, **extra}
 
         task = asyncio.create_task(asyncio.to_thread(work))
         yield event(5, "Upload received")
@@ -391,30 +361,19 @@ async def create_review_job(
         finally:
             release_slot()
 
-    return StreamingResponse(stream_events(), media_type="text/event-stream", headers={
-        "Cache-Control": "no-cache", "X-Accel-Buffering": "no",
-    }, background=BackgroundTask(release_slot))
+    return ReviewStream(stream_events(), release_slot)
 
 
-@app.get("/internal/v1/imports/{job_id}")
-def get_review_job(job_id: str) -> dict[str, Any]:
-    job = _store().get(job_id)
+def confirm_import(settings: Settings, job_id: str, submitted: list[dict[str, Any]]) -> dict[str, Any]:
+    """Save a reviewed draft; confirming it again returns the first result."""
+    store = ImportJobStore(settings.import_db_path)
+    job = store.get(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Import review job not found or expired")
-    return job
-
-
-@app.post("/internal/v1/imports/{job_id}/confirm")
-def confirm_review_job(job_id: str, request: ImportConfirmRequest) -> dict[str, Any]:
-    job = _store().get(job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Import review job not found or expired")
+        raise ImportRejected(404, "Import review job not found or expired")
     if job["status"] == "committed" and job["result"]:
         return job["result"]
-    submitted = request.transactions
-    settings = load_settings()
     try:
-        with LedgerClient(settings) as ledger:
+        with Ledger(settings) as ledger:
             result = confirm_review(
                 ledger,
                 job["transactions"],
@@ -424,107 +383,71 @@ def confirm_review_job(job_id: str, request: ImportConfirmRequest) -> dict[str, 
                 context=job["context"],
             )
     except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ServiceUnavailable as exc:
-        raise HTTPException(status_code=503, detail="Ledger service is unavailable; retry confirmation") from exc
-    _store().mark_committed(job_id, result)
+        raise ImportRejected(409, str(exc)) from exc
+    store.mark_committed(job_id, result)
     return result
 
 
-@app.post("/internal/v1/imports/legacy-confirm")
-def confirm_legacy_payload(request: ImportConfirmRequest) -> dict[str, Any]:
-    """Compatibility endpoint for clients predating staged review job IDs."""
-    settings = load_settings()
-    payloads = request.transactions
-    if not payloads:
-        raise HTTPException(status_code=400, detail="No transactions to save")
+def confirm_without_draft(settings: Settings, payloads: list[dict[str, Any]]) -> dict[str, Any]:
+    """Save transactions sent by clients that predate staged review drafts."""
     digest = hashlib.sha256(
         "|".join(sorted(str(row.get("id", "")) for row in payloads)).encode("utf-8")
     ).hexdigest()
     try:
-        with LedgerClient(settings) as ledger:
+        with Ledger(settings) as ledger:
             base_currency = str(ledger.get_app_setting("base_currency") or settings.base_currency).upper()
             result = confirm_review(
                 ledger, payloads, payloads, base_currency=base_currency,
                 idempotency_key=f"legacy-confirm:{digest}",
             )
     except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ServiceUnavailable as exc:
-        raise HTTPException(status_code=503, detail="Ledger service is unavailable; retry confirmation") from exc
+        raise ImportRejected(409, str(exc)) from exc
     return result
 
 
-@app.post("/internal/v1/imports/cli")
-async def cli_import(
-    file: UploadFile = File(...),
-    base_currency: str = Form(...),
-    dry_run: bool = Form(False),
-    account_id: Annotated[str, Form()] = "",
+def import_file(
+    settings: Settings, filename: str, content: bytes, currency: str, *,
+    dry_run: bool = False, account_id: str = "",
 ) -> dict[str, Any]:
-    settings = load_settings()
-    content = await file.read(settings.max_upload_bytes + 1)
-    suffix = _validate_file(file.filename or "statement.csv", content, settings.max_upload_bytes)
-    currency = str(base_currency).strip().upper()
-    if not _IMPORT_SLOTS.acquire(blocking=False):
-        raise HTTPException(status_code=429, detail="Another import is in progress. Try again shortly.")
-    try:
-        import_key = "cli-" + hashlib.sha256(
-            currency.encode("ascii") + b"\0"
-            + (account_id.encode("utf-8") + b"\0" if account_id else b"") + content
-        ).hexdigest()
-        prepared, context = await asyncio.to_thread(
-            _prepare,
-            content,
-            suffix,
-            currency,
-            None,
-            persist_fx=not dry_run,
-            include_sheets_categories=not dry_run,
-            import_batch_id=import_key,
-            account_id=account_id,
-        )
-        if dry_run:
-            return {
-                "ok": True,
-                "dry_run": True,
-                "transactions": [tx.model_dump(mode="json") for tx in prepared.transactions],
-                "skipped_duplicates": prepared.skipped_duplicates,
-            }
-        def commit_locally() -> dict[str, Any]:
-            with LedgerClient(settings) as ledger:
-                return ledger.commit_import(
-                    CommitImportRequest(
-                        idempotency_key=prepared.import_batch_id,
-                        transactions=[tx.model_dump(mode="json") for tx in prepared.transactions],
-                        merchant_mappings={
-                            tx.clean_name: tx.category for tx in prepared.transactions
-                            if tx.category != "Uncategorized"
-                        },
-                        existing_transfer_updates=prepared.transfer_updates,
-                        **context,
-                    )
-                )
-
-        result = await asyncio.to_thread(commit_locally)
-        if not result.get("already_committed"):
-            sheets_synced = await asyncio.to_thread(
-                _sync_sheets, settings, prepared.transactions, currency,
-            )
-        else:
-            sheets_synced = False
+    """Import a statement without a review; the same file is saved only once."""
+    suffix = validate_file(filename, content, settings.max_upload_bytes)
+    import_key = "cli-" + hashlib.sha256(
+        currency.encode("ascii") + b"\0"
+        + (account_id.encode("utf-8") + b"\0" if account_id else b"") + content
+    ).hexdigest()
+    prepared, context = _prepare(
+        settings,
+        content,
+        suffix,
+        currency,
+        persist_fx=not dry_run,
+        include_sheets_categories=not dry_run,
+        import_batch_id=import_key,
+        account_id=account_id,
+    )
+    if dry_run:
         return {
-            **result,
-            "ok": True,
-            "dry_run": False,
-            "message": f"Saved {len(prepared.transactions)} transaction(s) to local ledger",
+            "dry_run": True,
+            "transactions": prepared.transactions,
             "skipped_duplicates": prepared.skipped_duplicates,
-            "sheets_synced": sheets_synced,
         }
-    except AccountSelectionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except ServiceUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    finally:
-        _IMPORT_SLOTS.release()
-
+    with Ledger(settings) as ledger:
+        result = ledger.commit_import(
+            CommitImportRequest(
+                idempotency_key=prepared.import_batch_id,
+                transactions=[tx.model_dump(mode="json") for tx in prepared.transactions],
+                merchant_mappings={
+                    tx.clean_name: tx.category for tx in prepared.transactions
+                    if tx.category != "Uncategorized"
+                },
+                existing_transfer_updates=prepared.transfer_updates,
+                **context,
+            )
+        )
+    sheets_synced = not result.get("already_committed") and _sync_sheets(settings, prepared.transactions, currency)
+    return {
+        **result,
+        "dry_run": False,
+        "skipped_duplicates": prepared.skipped_duplicates,
+        "sheets_synced": sheets_synced,
+    }

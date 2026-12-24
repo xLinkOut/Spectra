@@ -10,9 +10,12 @@ from fastapi.testclient import TestClient
 
 from spectra.ai import CategorySuggestion, CategorisedTransaction
 from spectra.config import Settings
+from spectra.csv_parser import ParsedTransaction
 from spectra.db import BookmarkDB
 from spectra.auto_backup import AutoBackup
-from spectra.services.contracts import CategorizeRequest, CommitImportRequest, FxConvertRequest
+from spectra.services.enrichment import service as enrichment
+from spectra.services.errors import ImportRejected
+from spectra.services.importer import service as importer
 from spectra.web import server
 
 
@@ -27,168 +30,15 @@ def web_settings(tmp_path: Path) -> Settings:
         db_path=tmp_path / "web.db",
         import_db_path=tmp_path / "imports.sqlite",
         fx_db_path=tmp_path / "fx.sqlite",
-        service_role="gateway",
+
         log_level="DEBUG",
     )
 
 
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, web_settings: Settings) -> TestClient:
-    import asyncio
-    import hashlib
-    import json
-    import tempfile
-    from pathlib import Path
-
-    from spectra import ai as ai_module
-    from spectra.ai import CategorisedTransaction
-    from spectra.fx import convert_currency_result
-    from spectra import import_service
-    from spectra.import_service import parse_file
-    from spectra.services.importer.confirmation import confirm_review
-
-    jobs: dict[str, dict[str, object]] = {}
-    auto_backup = AutoBackup()
-
-    class LocalLedgerClient:
-        def __init__(self, _settings=None) -> None:
-            self.db = BookmarkDB(web_settings.db_path)
-            self.auto_backup_status = lambda: auto_backup.status(web_settings)
-            self.run_auto_backup = lambda: auto_backup.run(web_settings)
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            self.close()
-
-        def close(self):
-            self.db.close()
-
-        def __getattr__(self, name):
-            return getattr(self.db, name)
-
-        def commit_import(self, request: CommitImportRequest):
-            return self.db.commit_import_once(
-                request.idempotency_key,
-                [CategorisedTransaction.model_validate(row) for row in request.transactions],
-                learning_feedback=request.learning_feedback,
-                merchant_mappings=request.merchant_mappings,
-                overrides=request.overrides,
-                existing_transfer_updates=request.existing_transfer_updates,
-                account_links=request.account_links,
-                import_format=request.import_format,
-            )
-
-    class UnitEnrichmentClient:
-        def categorize(self, request: CategorizeRequest):
-            if request.provider == "local":
-                from spectra import local_categorizer, ml_classifier
-
-                classifier = ml_classifier.train_classifier(request.training_data)
-                rows = local_categorizer.categorise_local(
-                    request.transactions,
-                    merchant_db=request.merchant_categories,
-                    ml_classifier=classifier,
-                )
-            else:
-                settings = server.load_settings()
-                api_key = settings.openai_api_key if request.provider == "openai" else settings.gemini_api_key
-                model = settings.openai_model if request.provider == "openai" else settings.gemini_model
-                rows = ai_module.categorise(
-                    request.transactions, request.categories, provider=request.provider,
-                    api_key=api_key, model=model, base_currency=request.base_currency,
-                )
-            return [row.model_dump(mode="json") for row in rows]
-
-        def convert(self, request: FxConvertRequest):
-            result = convert_currency_result(
-                request.amount, request.from_currency, request.to_currency,
-                request.rate_date,
-            )
-            return {
-                "amount": format(result.amount, "f"),
-                "rate": format(result.rate, "f"),
-                "requested_date": result.requested_date,
-                "effective_date": result.effective_date,
-                "source": result.source,
-            }
-
-    class UnitImportClient:
-        def __init__(self, _settings=None) -> None:
-            pass
-
-        async def create_job_stream(self, filename, content, base_currency, **_accounts):
-            def work():
-                suffix = Path(filename).suffix or ".csv"
-                with tempfile.TemporaryDirectory(prefix="spectra-test-import-") as directory:
-                    source_path = Path(directory) / f"statement{suffix}"
-                    source_path.write_bytes(content)
-                    parsed = parse_file(source_path, currency=base_currency)
-                    with LocalLedgerClient() as ledger:
-                        return import_service.prepare_import(
-                            parsed,
-                            settings=server.load_settings(),
-                            db=ledger,
-                            base_currency=base_currency,
-                            enrichment_client=UnitEnrichmentClient(),
-                        )
-
-            yield "data: {\"pct\": 10, \"step\": \"Test worker started\"}\n\n"
-            try:
-                prepared = await asyncio.to_thread(work)
-            except Exception:
-                yield "data: {\"pct\": 0, \"error\": true}\n\n"
-                return
-            rows = []
-            for transaction in prepared.transactions:
-                row = transaction.model_dump(mode="json")
-                row["merchant"] = row.pop("clean_name")
-                row["apply_to_future"] = True
-                if server.load_settings().ai_provider != "local":
-                    row.pop("category_confidence", None)
-                    row.pop("category_suggestions", None)
-                rows.append(row)
-            jobs[prepared.import_batch_id] = {
-                "transactions": rows,
-                "base_currency": base_currency,
-                "result": None,
-            }
-            yield "data: " + json.dumps({
-                "pct": 100, "step": "Ready", "done": True,
-                "job_id": prepared.import_batch_id, "transactions": rows,
-                "skipped_duplicates": prepared.skipped_duplicates,
-            }) + "\n\n"
-
-        async def confirm(self, job_id, transactions):
-            def persist():
-                settings = server.load_settings()
-                with LocalLedgerClient() as ledger:
-                    if job_id:
-                        job = jobs[job_id]
-                        result = confirm_review(
-                            ledger,
-                            job["transactions"],
-                            transactions,
-                            base_currency=job["base_currency"],
-                            idempotency_key=job_id,
-                        )
-                        job["result"] = result
-                        return result
-                    key = "legacy-" + hashlib.sha256(
-                        "|".join(sorted(str(row.get("id", "")) for row in transactions)).encode()
-                    ).hexdigest()
-                    currency = str(ledger.get_app_setting("base_currency") or settings.base_currency)
-                    return confirm_review(
-                        ledger, transactions, transactions, base_currency=currency,
-                        idempotency_key=key,
-                    )
-
-            return await asyncio.to_thread(persist)
-
     monkeypatch.setattr(server, "load_settings", lambda: web_settings)
-    monkeypatch.setattr(server, "LedgerClient", LocalLedgerClient)
-    monkeypatch.setattr(server, "ImportClient", UnitImportClient)
+    monkeypatch.setattr(server, "auto_backup", AutoBackup())
     server.login.forget()
     return TestClient(server.app)
 
@@ -605,8 +455,6 @@ def test_upload_parser_runs_in_worker_and_releases_slot_after_failure(
 ) -> None:
     import threading
 
-    from spectra import import_service
-
     client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
     caller_thread = threading.get_ident()
     worker_threads: list[int] = []
@@ -615,7 +463,7 @@ def test_upload_parser_runs_in_worker_and_releases_slot_after_failure(
         worker_threads.append(threading.get_ident())
         raise RuntimeError("synthetic parser failure")
 
-    monkeypatch.setattr(import_service, "prepare_import", fail_prepare)
+    monkeypatch.setattr(importer, "prepare_import", fail_prepare)
     response = client.post(
         "/api/upload",
         files={"file": ("test.csv", b"Date,Description,Amount\n2026-02-22,SHOP,-1.00\n", "text/csv")},
@@ -624,11 +472,11 @@ def test_upload_parser_runs_in_worker_and_releases_slot_after_failure(
     assert response.status_code == 200
     assert parse_sse_events(response.text)[-1]["error"] is True
     assert worker_threads and worker_threads[0] != caller_thread
-    acquired = [server._UPLOAD_IMPORT_SLOTS.acquire(blocking=False) for _ in range(3)]
+    acquired = [importer._IMPORT_SLOTS.acquire(blocking=False) for _ in range(3)]
     assert acquired == [True, True, False]
     for did_acquire in acquired:
         if did_acquire:
-            server._UPLOAD_IMPORT_SLOTS.release()
+            importer._IMPORT_SLOTS.release()
 
 
 def test_cancelled_upload_keeps_worker_slot_until_cleanup(
@@ -636,11 +484,8 @@ def test_cancelled_upload_keeps_worker_slot_until_cleanup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import asyncio
-    import io
     import threading
 
-    from fastapi import UploadFile
-    from spectra.services.importer import app as importer_service
     from spectra.import_service import ImportPreparation
 
     worker_started = threading.Event()
@@ -651,16 +496,13 @@ def test_cancelled_upload_keeps_worker_slot_until_cleanup(
         allow_worker_to_finish.wait(timeout=3)
         return ImportPreparation([], [], 0, [], "synthetic-batch"), {}
 
-    monkeypatch.setattr(importer_service, "load_settings", lambda: web_settings)
-    monkeypatch.setattr(importer_service, "_prepare", slow_prepare)
+    monkeypatch.setattr(importer, "_prepare", slow_prepare)
 
     async def exercise_cancelled_stream() -> bool:
-        upload = UploadFile(
-            filename="statement.csv",
-            file=io.BytesIO(b"Date,Description,Amount\n2026-02-22,SHOP,-1.00\n"),
+        review = importer.start_review(
+            web_settings, "statement.csv", b"Date,Description,Amount\n2026-02-22,SHOP,-1.00\n", "EUR",
         )
-        response = await importer_service.create_review_job(upload, "EUR")
-        iterator = response.body_iterator
+        iterator = review.events
         await iterator.__anext__()
         assert await asyncio.to_thread(worker_started.wait, 2)
 
@@ -670,28 +512,28 @@ def test_cancelled_upload_keeps_worker_slot_until_cleanup(
         with pytest.raises(asyncio.CancelledError):
             await blocked_next_event
         await iterator.aclose()
-        await response.background()
+        review.release()
 
         # One slot remains held by the live worker; only the other is available.
-        first = importer_service._IMPORT_SLOTS.acquire(blocking=False)
-        second = importer_service._IMPORT_SLOTS.acquire(blocking=False)
+        first = importer._IMPORT_SLOTS.acquire(blocking=False)
+        second = importer._IMPORT_SLOTS.acquire(blocking=False)
         assert first is True
         assert second is False
         if first:
-            importer_service._IMPORT_SLOTS.release()
+            importer._IMPORT_SLOTS.release()
         allow_worker_to_finish.set()
 
         for _ in range(200):
-            first = importer_service._IMPORT_SLOTS.acquire(blocking=False)
-            second = importer_service._IMPORT_SLOTS.acquire(blocking=False)
+            first = importer._IMPORT_SLOTS.acquire(blocking=False)
+            second = importer._IMPORT_SLOTS.acquire(blocking=False)
             if first and second:
-                importer_service._IMPORT_SLOTS.release()
-                importer_service._IMPORT_SLOTS.release()
+                importer._IMPORT_SLOTS.release()
+                importer._IMPORT_SLOTS.release()
                 return True
             if first:
-                importer_service._IMPORT_SLOTS.release()
+                importer._IMPORT_SLOTS.release()
             if second:
-                importer_service._IMPORT_SLOTS.release()
+                importer._IMPORT_SLOTS.release()
             await asyncio.sleep(0.01)
         return False
 
@@ -722,34 +564,11 @@ def test_confirm_persistence_runs_in_worker_thread(
 def test_confirm_surfaces_importer_conflict_for_review_retry(
     client: TestClient, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from spectra.services.clients import ServiceResponseError
+    def confirm(_settings, _job_id, _transactions):
+        raise ImportRejected(409, "Transaction source field cannot be changed during review: amount")
 
-    class LedgerStub:
-        def get_app_setting(self, _key, default=None):
-            return default
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_exc):
-            return None
-
-    class ImportStub:
-        def __init__(self, _settings):
-            pass
-
-        async def confirm(self, _job_id, _transactions):
-            raise ServiceResponseError(
-                409,
-                "Transaction source field cannot be changed during review: amount",
-            )
-
-    monkeypatch.setattr(server, "LedgerClient", lambda _settings: LedgerStub())
-    monkeypatch.setattr(
-        server, "_build_setup_status",
-        lambda _settings, _ledger: {"requires_base_currency_setup": False},
-    )
-    monkeypatch.setattr(server, "ImportClient", ImportStub)
+    client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
+    monkeypatch.setattr(importer, "confirm_import", confirm)
     response = client.post(
         "/api/confirm",
         json={"job_id": "synthetic-review", "transactions": [{"id": "synthetic-row"}]},
@@ -1023,15 +842,13 @@ def test_upload_preview_includes_local_review_metadata(
         db.set_app_setting("base_currency", "EUR")
 
     import spectra.csv_parser as csv_parser
-    import spectra.local_categorizer as local_categorizer
-    import spectra.ml_classifier as ml_classifier
     import spectra.recurring as recurring
 
     monkeypatch.setattr(
         csv_parser,
         "parse_csv",
         lambda _path, currency="EUR", labels=None: [
-            SimpleNamespace(
+            ParsedTransaction(
                 id="upload-local-1",
                 raw_description="MYSTERY STORE 123",
                 amount=-14.2,
@@ -1040,9 +857,9 @@ def test_upload_preview_includes_local_review_metadata(
             )
         ],
     )
-    monkeypatch.setattr(ml_classifier, "train_classifier", lambda _training_data: object())
+    monkeypatch.setattr(enrichment, "train_classifier", lambda _training_data: object())
     monkeypatch.setattr(
-        local_categorizer,
+        enrichment,
         "categorise_local",
         lambda _rows, merchant_db, ml_classifier=None: [
             CategorisedTransaction(
@@ -1099,7 +916,6 @@ def test_upload_preview_omits_local_review_metadata_for_cloud_mode(
     with BookmarkDB(web_settings.db_path) as db:
         db.set_app_setting("base_currency", "EUR")
 
-    import spectra.ai as ai_module
     import spectra.csv_parser as csv_parser
     import spectra.recurring as recurring
 
@@ -1107,7 +923,7 @@ def test_upload_preview_omits_local_review_metadata_for_cloud_mode(
         csv_parser,
         "parse_csv",
         lambda _path, currency="EUR", labels=None: [
-            SimpleNamespace(
+            ParsedTransaction(
                 id="upload-cloud-1",
                 raw_description="SPOTIFY AB",
                 amount=-9.99,
@@ -1117,7 +933,7 @@ def test_upload_preview_omits_local_review_metadata_for_cloud_mode(
         ],
     )
     monkeypatch.setattr(
-        ai_module,
+        enrichment,
         "categorise",
         lambda _transactions, _existing_categories, **_kwargs: [
             CategorisedTransaction(

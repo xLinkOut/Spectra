@@ -5,15 +5,18 @@ from __future__ import annotations
 import logging
 import csv
 import io
+import json
 import re
+import sqlite3
 import threading
+from contextlib import asynccontextmanager
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.responses import JSONResponse as PlainJSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -23,12 +26,12 @@ from starlette.background import BackgroundTask
 
 from spectra.column_labels import DATE_FIELDS, DATE_SETTING
 from spectra.auto_backup import (
-    EVERY_DAYS_SETTING, KEEP_SETTING, VALID_EVERY_DAYS, VALID_KEEP, read_choices,
+    EVERY_DAYS_SETTING, KEEP_SETTING, VALID_EVERY_DAYS, VALID_KEEP, AutoBackup, read_choices,
+    run_periodically,
 )
 from spectra.accounts import ACCOUNT_TYPES
 from spectra.ai import CategorisedTransaction
 from spectra.config import Settings, load_settings
-from spectra.import_service import STATEMENT_SUFFIXES
 from spectra.cycles import (
     CYCLE_MODE_FIXED,
     DEFAULT_CYCLE_RULE,
@@ -44,9 +47,11 @@ from spectra.cycles import (
     parse_iso_date,
     serialize_cycle_rule,
 )
-from spectra.services.clients import (
-    EnrichmentClient, ImportClient, LedgerClient, ServiceResponseError, ServiceUnavailable,
-)
+from spectra.services.errors import ImportRejected, ServiceUnavailable
+from spectra.services.enrichment.storage import FXRateCache
+from spectra.services.importer import service as importer
+from spectra.services.importer.store import ImportJobStore
+from spectra.services.ledger.service import Ledger
 from spectra.ml_classifier import build_seed_data
 from spectra.money import as_decimal, decimal_text, quantize_money
 from spectra.recurring import detect_recurring_kind
@@ -98,7 +103,33 @@ def _cycle_label(start: date, end_exclusive: date) -> str:
     return translate_dates(format_cycle_label(start, end_exclusive)).replace(" -> ", " – ")
 
 
-app = FastAPI(title="Spectra Dashboard", docs_url=None, redoc_url=None)
+auto_backup = AutoBackup()
+
+
+def _prepare_start() -> None:
+    settings = load_settings()
+    if not settings.provider_ready:
+        logger.warning("The %s provider has no API key: imports will fail", settings.ai_provider)
+    try:
+        with Ledger(settings):
+            pass
+    except ServiceUnavailable:
+        # Readiness and every page report it; the cause may go away.
+        pass
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    await run_in_threadpool(_prepare_start)
+    stop = threading.Event()
+    threading.Thread(
+        target=run_periodically, args=(auto_backup, lambda: load_settings(), stop), name="auto-backup", daemon=True,
+    ).start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title="Spectra", docs_url=None, redoc_url=None, lifespan=_lifespan)
 login = Login(lambda: _get_db())
 # Added last, the request guard runs first.
 app.add_middleware(LoginMiddleware, login=login)
@@ -156,40 +187,39 @@ _TRANSACTION_EXPORT_HEADERS = [
     "transfer_status",
     "excluded_from_spend",
 ]
-_UPLOAD_IMPORT_SLOTS = threading.BoundedSemaphore(2)
 
 
 @app.get("/health/live")
 async def health_live() -> dict[str, str]:
-    return {"service": "gateway", "status": "live"}
+    return {"service": "spectra", "status": "live"}
 
 
 @app.get("/health/ready")
-async def health_ready() -> dict[str, Any]:
-    """Readiness requires each API the gateway routes to be reachable."""
-    import httpx
-
+def health_ready():
+    """Ready means that every database can be used."""
     settings = load_settings()
-    dependencies = {
-        "ledger": f"{settings.ledger_url.rstrip('/')}/health/ready",
-        "importer": f"{settings.import_service_url.rstrip('/')}/health/ready",
-        "enrichment": f"{settings.enrichment_url.rstrip('/')}/health/ready",
-    }
+
+    def check_ledger() -> None:
+        with Ledger(settings) as db:
+            db.check()
+
     states: dict[str, str] = {}
-    async with httpx.AsyncClient(timeout=2.0) as client:
-        for name, url in dependencies.items():
-            try:
-                response = await client.get(url)
-                response.raise_for_status()
-                states[name] = "ready"
-            except httpx.HTTPError:
-                states[name] = "unavailable"
-    if any(state != "ready" for state in states.values()):
-        return JSONResponse(
-            {"service": "gateway", "status": "not_ready", "dependencies": states},
-            status_code=503,
-        )
-    return {"service": "gateway", "status": "ready", "dependencies": states}
+    for name, check in (
+        ("ledger", check_ledger),
+        ("import_drafts", lambda: ImportJobStore(settings.import_db_path)),
+        ("exchange_rates", lambda: FXRateCache(settings.fx_db_path).close()),
+    ):
+        try:
+            check()
+            states[name] = "ready"
+        except (ServiceUnavailable, sqlite3.Error, OSError) as exc:
+            logger.error("Readiness check failed: %s (%s)", name, type(exc).__name__)
+            states[name] = "unavailable"
+    ready = all(state == "ready" for state in states.values())
+    return JSONResponse(
+        {"service": "spectra", "status": "ready" if ready else "not_ready", "databases": states},
+        status_code=200 if ready else 503,
+    )
 
 
 # ── Global error handler ─────────────────────────────────────────
@@ -214,6 +244,19 @@ async def service_unavailable_handler(request, exc: ServiceUnavailable):
     )
 
 
+@app.exception_handler(sqlite3.OperationalError)
+async def database_error_handler(request, exc: sqlite3.OperationalError):
+    logger.error("The database failed: %s", exc)
+    return JSONResponse(
+        {"error": "The database is unavailable", "service_unavailable": True}, status_code=503,
+    )
+
+
+@app.exception_handler(ImportRejected)
+async def import_rejected_handler(request, exc: ImportRejected):
+    return JSONResponse({"error": str(exc)}, status_code=exc.status_code)
+
+
 
 @app.exception_handler(TooManyAttempts)
 async def too_many_attempts_handler(request, exc: TooManyAttempts):
@@ -223,12 +266,12 @@ async def too_many_attempts_handler(request, exc: TooManyAttempts):
     )
 
 
-def _get_db() -> LedgerClient:
+def _get_db() -> Ledger:
     settings = load_settings()
-    return LedgerClient(settings)
+    return Ledger(settings)
 
 
-def _load_app_preferences(db: LedgerClient | None = None) -> dict[str, Any]:
+def _load_app_preferences(db: Ledger | None = None) -> dict[str, Any]:
     owns_db = db is None
     db = db or _get_db()
     try:
@@ -363,7 +406,7 @@ def _normalize_currency_code(value: str | None) -> str | None:
     return code
 
 
-def _resolve_base_currency(settings: Settings, db: LedgerClient) -> str:
+def _resolve_base_currency(settings: Settings, db: Ledger) -> str:
     stored = _normalize_currency_code(db.get_app_setting(_BASE_CURRENCY_SETTING_KEY))
     if stored:
         return stored
@@ -371,18 +414,7 @@ def _resolve_base_currency(settings: Settings, db: LedgerClient) -> str:
     return from_env or "EUR"
 
 
-def _provider_is_ready(settings: Settings) -> bool:
-    if settings.ai_provider == "local":
-        return True
-    try:
-        with EnrichmentClient(settings) as enrichment:
-            status = enrichment.provider_status()
-    except ServiceUnavailable:
-        return False
-    return bool(status.get("ready"))
-
-
-def _build_setup_status(settings: Settings, db: LedgerClient) -> dict[str, Any]:
+def _build_setup_status(settings: Settings, db: Ledger) -> dict[str, Any]:
     stored_base_currency = _normalize_currency_code(db.get_app_setting(_BASE_CURRENCY_SETTING_KEY))
     effective_currency = _resolve_base_currency(settings, db)
     ledger_summary = db.read_model("setup_summary")
@@ -390,7 +422,7 @@ def _build_setup_status(settings: Settings, db: LedgerClient) -> dict[str, Any]:
     has_existing_transactions = tx_count > 0
     requires_base_currency_setup = stored_base_currency is None and not has_existing_transactions
     google_sheets_configured = bool(settings.spreadsheet_id)
-    provider_ready = _provider_is_ready(settings)
+    provider_ready = settings.provider_ready
     can_start_import = not requires_base_currency_setup and provider_ready
 
     steps = [
@@ -473,7 +505,7 @@ def _build_setup_status(settings: Settings, db: LedgerClient) -> dict[str, Any]:
     }
 
 
-def _requires_base_currency_setup(db: LedgerClient) -> bool:
+def _requires_base_currency_setup(db: Ledger) -> bool:
     settings = load_settings()
     return bool(_build_setup_status(settings, db)["requires_base_currency_setup"])
 
@@ -494,7 +526,7 @@ def _setup_redirect_if_needed(request: Request) -> RedirectResponse | None:
     if request.url.path == "/settings":
         return None
     settings = load_settings()
-    with LedgerClient(settings) as db:
+    with Ledger(settings) as db:
         if _build_setup_status(settings, db)["requires_base_currency_setup"]:
             return RedirectResponse(url=_SETUP_SETTINGS_URL, status_code=303)
     return None
@@ -569,7 +601,7 @@ def _transactions_to_csv(rows: list[dict[str, Any]]) -> str:
 
 
 def _persist_learning(
-    db: LedgerClient,
+    db: Ledger,
     *,
     tx_id: str | None,
     original_description: str,
@@ -610,7 +642,7 @@ def _normalize_transfer_category(amount: float) -> str:
     return "Transfer In" if float(amount) > 0 else "Transfer"
 
 
-def _refresh_review_state(db: LedgerClient, tx_id: str) -> dict[str, Any] | None:
+def _refresh_review_state(db: Ledger, tx_id: str) -> dict[str, Any] | None:
     tx = db.get_transaction(tx_id)
     if not tx:
         return None
@@ -705,7 +737,7 @@ def _payload_to_transaction(payload: dict[str, Any], *, base_currency: str) -> C
 
 
 def _simulate_rule_impact(
-    db: LedgerClient,
+    db: Ledger,
     *,
     rule_type: str,
     pattern: str,
@@ -1490,7 +1522,7 @@ def api_review_transaction(tx_id: str, body: dict[str, Any]):
     return {"ok": True, "transaction": refreshed}
 
 
-def _set_transfer_state(db: LedgerClient, rows: list[dict[str, Any]], *, confirmed: bool) -> None:
+def _set_transfer_state(db: Ledger, rows: list[dict[str, Any]], *, confirmed: bool) -> None:
     """Confirm or dissolve one transfer, whether one or both sides are imported."""
     for row in rows:
         tx_id = str(row["id"])
@@ -1661,7 +1693,7 @@ def api_reminders():
     with _get_db() as db:
         limit = _load_app_preferences(db)["account_reminder_days"]
         accounts = db.list_accounts() if limit else []
-        backup_error = db.auto_backup_status()["error"]
+    backup_error = auto_backup.status(load_settings())["error"]
     stale = [
         {"account_id": item["account_id"], "name": item["name"], "days": days}
         for item in accounts
@@ -1677,15 +1709,13 @@ def api_reminders():
 @app.get("/api/backups")
 def api_backup_status():
     """Describe the automatic copies of the ledger."""
-    with _get_db() as db:
-        return _translate_fields(db.auto_backup_status(), "error")
+    return _translate_fields(auto_backup.status(load_settings()), "error")
 
 
 @app.post("/api/backups")
 def api_back_up_now():
     """Back up the ledger without waiting for the next automatic copy."""
-    with _get_db() as db:
-        status = db.run_auto_backup()
+    status = auto_backup.run(load_settings())
     return JSONResponse(status, status_code=500 if status["error"] else 200)
 
 
@@ -1936,7 +1966,7 @@ def api_confirm_legacy_currency(body: dict[str, Any]):
 
     def persist() -> int:
         settings = load_settings()
-        with LedgerClient(settings) as db:
+        with Ledger(settings) as db:
             return db.confirm_legacy_currencies(items)
 
     try:
@@ -2254,14 +2284,11 @@ async def api_inspect_upload(file: UploadFile = File(...), columns: str = Form("
     content = await file.read(settings.max_upload_bytes + 1)
 
     def resolve_currency() -> str:
-        with LedgerClient(settings) as ledger:
+        with Ledger(settings) as ledger:
             return _resolve_base_currency(settings, ledger)
 
-    try:
-        currency = await run_in_threadpool(resolve_currency)
-        return await ImportClient(settings).inspect(file.filename or "upload.csv", content, currency, columns)
-    except ServiceResponseError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=exc.status_code)
+    currency = await run_in_threadpool(resolve_currency)
+    return await importer.inspect_statement(settings, file.filename or "upload.csv", content, currency, columns)
 
 
 @app.post("/api/upload")
@@ -2270,80 +2297,36 @@ async def api_upload(
     account_id: str = Form(""),
     account_map: str = Form(""),
 ):
-    """Validate the upload, then stream events from the independent importer."""
-    import json as _json
-    from fastapi.responses import StreamingResponse as _SR
-
+    """Validate the upload, then stream the progress of its preparation."""
     settings = load_settings()
-    suffix = Path(file.filename or "upload.csv").suffix.lower()
-    if suffix not in STATEMENT_SUFFIXES:
-        return JSONResponse({"error": "Upload one of CSV, XLSX, PDF, or OFX files."}, status_code=400)
+    filename = file.filename or "upload.csv"
     content = await file.read(settings.max_upload_bytes + 1)
-    if len(content) > settings.max_upload_bytes:
-        return JSONResponse({"error": "Upload exceeds the configured size limit."}, status_code=413)
-    if not content:
-        return JSONResponse({"error": "The uploaded file is empty."}, status_code=400)
-    if not _UPLOAD_IMPORT_SLOTS.acquire(blocking=False):
-        return JSONResponse({"error": "Another import is in progress. Try again shortly."}, status_code=429)
-
-    slot_lock = threading.Lock()
-    slot_released = False
-
-    def release_slot() -> None:
-        nonlocal slot_released
-        with slot_lock:
-            if slot_released:
-                return
-            slot_released = True
-        _UPLOAD_IMPORT_SLOTS.release()
+    importer.validate_file(filename, content, settings.max_upload_bytes)
 
     def resolve_currency() -> tuple[str, bool]:
-        with LedgerClient(settings) as ledger:
+        with Ledger(settings) as ledger:
             status = _build_setup_status(settings, ledger)
             return _resolve_base_currency(settings, ledger), bool(status["requires_base_currency_setup"])
 
-    try:
-        base_currency, needs_setup = await run_in_threadpool(resolve_currency)
-        if needs_setup:
-            release_slot()
-            return _base_currency_setup_response(include_ok=False)
-    except ServiceUnavailable:
-        release_slot()
-        return JSONResponse({"error": "Ledger service is unavailable. Start the local Spectra services and retry."}, status_code=503)
-    except BaseException:
-        release_slot()
-        raise
+    base_currency, needs_setup = await run_in_threadpool(resolve_currency)
+    if needs_setup:
+        return _base_currency_setup_response(include_ok=False)
+    review = importer.start_review(
+        settings, filename, content, base_currency, account_id=account_id, account_map=account_map,
+    )
 
     async def events():
-        try:
-            yield f"data: {_json.dumps({'pct': 5, 'step': translate_message('Upload received')})}\n\n"
-            async for event in ImportClient(settings).create_job_stream(
-                file.filename or f"statement{suffix}", content, base_currency,
-                account_id=account_id, account_map=account_map,
-            ):
-                yield _translate_event(event)
-        except ServiceUnavailable:
-            yield f"data: {_json.dumps({'pct': 0, 'step': translate_message('Import service is unavailable. Start the local Spectra services and retry.'), 'error': True})}\n\n"
-        finally:
-            release_slot()
+        async for event in review.events:
+            yield _format_event(event)
 
-    return _SR(events(), media_type="text/event-stream", headers={
-        "Cache-Control": "no-cache", "X-Accel-Buffering": "no-cache",
-    }, background=BackgroundTask(release_slot))
+    return StreamingResponse(events(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache", "X-Accel-Buffering": "no",
+    }, background=BackgroundTask(review.release))
 
 
-def _translate_event(event: str) -> str:
-    """Translate the progress text of one importer event."""
-    import json as _json
-
-    prefix = "data: "
-    if not event.startswith(prefix):
-        return event
-    try:
-        payload = _json.loads(event[len(prefix):])
-    except ValueError:
-        return event
-    return f"{prefix}{_json.dumps(_translate_fields(payload, 'step', 'message'))}\n\n"
+def _format_event(event: dict[str, Any]) -> str:
+    """One server-sent event, with its progress text in the user's language."""
+    return f"data: {json.dumps(_translate_fields(event, 'step', 'message'))}\n\n"
 
 
 def _confirm_import_payload(
@@ -2351,30 +2334,24 @@ def _confirm_import_payload(
     payloads: list[dict[str, Any]],
     job_id: str | None = None,
 ) -> dict[str, Any] | JSONResponse:
-    """Delegate review confirmation to the importer, which commits via ledger API."""
-    import asyncio
-
+    """Save a reviewed import and explain what stopped it."""
     try:
-        with LedgerClient(settings) as ledger:
+        with Ledger(settings) as ledger:
             setup = _build_setup_status(settings, ledger)
         if setup["requires_base_currency_setup"]:
             return _base_currency_setup_response(include_ok=True)
-        result = asyncio.run(ImportClient(settings).confirm(job_id, payloads))
+        if job_id:
+            result = importer.confirm_import(settings, job_id, payloads)
+        else:
+            result = importer.confirm_without_draft(settings, payloads)
         return _translate_fields(result, "message")
-    except ServiceUnavailable:
+    except (ServiceUnavailable, sqlite3.OperationalError):
         return JSONResponse(
-            {"ok": False, "message": "Import service is unavailable. Retry without changing this review."},
+            {"ok": False, "message": "The database is unavailable. Retry without changing this review.", "retryable": True},
             status_code=503,
         )
-    except ServiceResponseError as exc:
-        return JSONResponse(
-            {
-                "ok": False,
-                "message": str(exc),
-                "retryable": exc.status_code >= 500,
-            },
-            status_code=exc.status_code if 400 <= exc.status_code < 600 else 502,
-        )
+    except ImportRejected as exc:
+        return JSONResponse({"ok": False, "message": str(exc), "retryable": False}, status_code=exc.status_code)
 
 
 @app.post("/api/confirm")

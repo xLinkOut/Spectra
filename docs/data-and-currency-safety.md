@@ -45,54 +45,48 @@ uv run spectra --backup-db /safe/location/spectra-backup.db
 ```
 
 The command uses SQLite's online backup API, checks database integrity, creates the backup with
-owner-only permissions, and refuses to overwrite an existing destination. In Docker, only the
-ledger's financial `data/` volume is part of this snapshot. Importer review drafts and the FX
-cache have separate stores and are deliberately excluded: a staged but unconfirmed review may
-need to be uploaded again after staging is lost, while FX rates can be regenerated. The import
-service retains jobs for up to seven days. This is a canonical-ledger backup, not a coordinated
-snapshot across processes.
+owner-only permissions, and refuses to overwrite an existing destination. It works while Spectra runs.
+Review drafts and cached exchange rates are in separate databases and are left out: an unconfirmed
+statement can be uploaded again, and rates can be downloaded again.
 
-Restore stops all four services first and requires the configured destination database not to
+Stop Spectra before a restore. The configured destination database must not
 exist. Preserve the existing ledger file and any SQLite `-wal`/`-shm` sidecars before restoring;
-the restore command refuses to overwrite an existing destination or run while known local
-service ports accept connections:
+the restore command refuses to overwrite an existing destination or to run while port 8080, or
+`SPECTRA_PORT`, accepts connections:
 
 ```bash
 mv data/spectra.db data/spectra.db.before-restore
 uv run spectra --restore-db /safe/location/spectra-backup.db
 ```
 
-If sidecars exist, stop services and preserve them alongside the original database before
+If sidecars exist, preserve them alongside the original database before
 restoring. The native restore leaves the rest of `data/` (including regenerable caches and other
-local files) in place. For Docker, stop the stack and run the ledger's one-shot maintenance
-command with a read-only mounted backup directory, after preserving/moving the current DB and
-sidecars:
+local files) in place. With Docker, stop the container, move the current
+database and its sidecars, and run the same command with the backup folder mounted read-only:
 
 ```bash
 docker compose stop
 docker compose run --rm --no-deps \
-  -v /path/to/backups:/restore:ro ledger \
-  python -m spectra.services.ledger.restore \
-  /restore/spectra-backup.sqlite --destination /app/data/spectra.db
+  -v /path/to/backups:/restore:ro spectra \
+  python -m spectra --restore-db /restore/spectra-backup.sqlite
 docker compose up -d
 ```
 
 ### Automatic backups
 
-While it runs, the ledger service makes the same kind of snapshot by itself, every day by default, and
+While it runs, Spectra makes the same kind of snapshot by itself, every day by default, and
 stores it as `spectra-YYYYMMDD-HHMMSS.db` (UTC) in the backup folder. When nothing changed since the
 newest copy, that copy is kept as it is instead of adding an equal one. Only files with that name are
 removed when there are more than the number to keep. The copies are not encrypted.
 
-To restore one with Docker, stop the stack, set the current database aside, and use the folder that is
+To restore one with Docker, stop the container, set the current database aside, and use the folder that is
 already mounted:
 
 ```bash
 docker compose stop
 mv data/spectra.db data/spectra.db.before-restore
-docker compose run --rm --no-deps ledger \
-  python -m spectra.services.ledger.restore \
-  /app/backups/spectra-YYYYMMDD-HHMMSS.db --destination /app/data/spectra.db
+docker compose run --rm --no-deps spectra \
+  python -m spectra --restore-db /app/backups/spectra-YYYYMMDD-HHMMSS.db
 docker compose up -d
 ```
 

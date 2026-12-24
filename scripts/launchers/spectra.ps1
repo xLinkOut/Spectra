@@ -162,7 +162,8 @@ switch ($Command.ToLowerInvariant()) {
         if (Invoke-SafeAutoUpdate) {
             $Build = $true
         }
-        $args = @("compose", "up", "-d")
+        # Versions before the single container left others with the same port.
+        $args = @("compose", "up", "-d", "--remove-orphans")
         if ($Build) {
             $args += "--build"
         }
@@ -183,7 +184,7 @@ switch ($Command.ToLowerInvariant()) {
 
     "stop" {
         Require-Docker
-        docker compose down
+        docker compose down --remove-orphans
     }
 
     "logs" {

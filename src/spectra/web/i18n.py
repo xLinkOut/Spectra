@@ -31,7 +31,7 @@ _ENGLISH_DAY_RE = re.compile(
 )
 
 _browser_language: ContextVar[str] = ContextVar("browser_language", default=SOURCE_LANGUAGE)
-# The gateway is one process with one user, so the saved choice is shared.
+# Spectra is one process with one user, so the saved choice is shared.
 _chosen_language = AUTO_LANGUAGE
 
 

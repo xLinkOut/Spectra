@@ -1,4 +1,4 @@
-"""Review validation and idempotent confirmation through the ledger API."""
+"""Review validation and idempotent confirmation in the ledger."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from spectra.review import (
     apply_review_state,
     match_internal_transfers,
 )
-from spectra.services.clients import LedgerClient
 from spectra.services.contracts import CommitImportRequest
+from spectra.services.ledger.service import Ledger
 
 
 _IMMUTABLE_FIELDS = (
@@ -79,7 +79,7 @@ def _review_transaction(payload: dict[str, Any], *, base_currency: str) -> Categ
 
 
 def confirm_review(
-    ledger: LedgerClient,
+    ledger: Ledger,
     staged_transactions: list[dict[str, Any]],
     submitted_transactions: list[dict[str, Any]],
     *,
@@ -114,8 +114,8 @@ def confirm_review(
             unseen.append(row)
     if not unseen:
         # Ask the ledger for the idempotency receipt even when every row is
-        # already present. If the previous request committed and the importer
-        # crashed before updating staging, this returns that original receipt.
+        # already present. If the previous request committed and Spectra
+        # stopped before updating staging, this returns that original receipt.
         result = ledger.commit_import(
             CommitImportRequest(idempotency_key=idempotency_key, transactions=[]),
         )

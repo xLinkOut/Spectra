@@ -8,16 +8,7 @@ from starlette.datastructures import Headers
 
 from spectra.config import Settings
 from spectra.request_guard import allowed_hostnames, is_allowed_host, is_cross_site_write
-from spectra.services.enrichment.app import app as enrichment_app
-from spectra.services.importer.app import app as importer_app
-from spectra.services.ledger.app import app as ledger_app
-from spectra.web.server import app as gateway_app
-from spectra.web.server import login as gateway_login
-
-APPS = {
-    "gateway": gateway_app, "ledger": ledger_app,
-    "importer": importer_app, "enrichment": enrichment_app,
-}
+from spectra.web.server import app, login
 
 
 @pytest.mark.parametrize(
@@ -49,17 +40,16 @@ def test_default_ports_match_an_origin_without_a_port() -> None:
     assert is_cross_site_write("POST", headers) is False
 
 
-@pytest.mark.parametrize("name", APPS)
-def test_every_service_rejects_cross_site_writes(name: str) -> None:
-    client = TestClient(APPS[name])
+def test_cross_site_writes_are_rejected() -> None:
+    client = TestClient(app)
     response = client.post("/any-path", headers={"origin": "https://evil.example"})
     assert response.status_code == 403
     assert client.get("/health/live", headers={"origin": "https://evil.example"}).status_code == 200
 
 
 def test_confirm_requires_a_json_content_type(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gateway_login, "allows", lambda _token: True)
-    response = TestClient(gateway_app).post(
+    monkeypatch.setattr(login, "allows", lambda _token: True)
+    response = TestClient(app).post(
         "/api/confirm", content='{"transactions": [{"id": "1"}]}',
         headers={"content-type": "text/plain"},
     )
@@ -73,7 +63,7 @@ def test_confirm_requires_a_json_content_type(monkeypatch: pytest.MonkeyPatch) -
         ("127.0.0.1:8080", True),
         ("192.168.1.20:8080", True),
         ("[::1]:8080", True),
-        ("ledger:8081", True),
+        ("ledger:8081", False),
         ("Spectra.Home.Example", True),
         ("spectra.home.example.", True),
         ("evil.example", False),
@@ -88,7 +78,6 @@ def test_host_validation(host: str, accepted: bool) -> None:
     settings = Settings(
         _env_file=None,
         SPECTRA_ALLOWED_HOSTS="spectra.home.example, other.example:8443",
-        ledger_url="http://ledger:8081",
     )
     assert is_allowed_host(host, allowed_hostnames(settings)) is accepted
 
@@ -98,9 +87,8 @@ def test_wildcard_disables_host_validation() -> None:
     assert is_allowed_host("anything.example", allowed_hostnames(settings))
 
 
-@pytest.mark.parametrize("name", APPS)
-def test_every_service_rejects_unknown_hosts(name: str) -> None:
-    client = TestClient(APPS[name])
+def test_unknown_hosts_are_rejected() -> None:
+    client = TestClient(app)
     response = client.get("/health/live", headers={"host": "evil.example"})
     assert response.status_code == 400
     assert "SPECTRA_ALLOWED_HOSTS" in response.json()["error"]

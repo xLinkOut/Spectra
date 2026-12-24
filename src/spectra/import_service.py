@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable
 
@@ -367,19 +366,14 @@ def prepare_import(
         flat = [_source_as_dict(source) for source in to_process]
         report(32, f"Categorizing {len(to_process)} transaction(s)")
         if enrichment_client is not None:
-            categorized_rows = enrichment_client.categorize(CategorizeRequest(
+            categorised.extend(enrichment_client.categorize(CategorizeRequest(
                 transactions=flat,
                 categories=categories,
                 provider=settings.ai_provider,
                 base_currency=str(base_currency or settings.base_currency or "EUR").upper(),
                 training_data=training_data,
                 merchant_categories=merchant_db,
-            ))
-            categorised.extend(
-                row if isinstance(row, CategorisedTransaction)
-                else CategorisedTransaction.model_validate(row)
-                for row in categorized_rows
-            )
+            )))
         elif settings.ai_provider == "local":
             from spectra.local_categorizer import categorise_local
             from spectra.ml_classifier import train_classifier
@@ -416,7 +410,7 @@ def prepare_import(
     apply_recurring_tags(categorised, db.get_merchant_history())
 
     report(85, "Converting currencies with verified rates")
-    from spectra.fx import ConversionResult, FXConversionError, convert_currency_result
+    from spectra.fx import FXConversionError, convert_currency_result
     base_currency = str(base_currency or settings.base_currency or "EUR").upper()
     for tx in categorised:
         source_currency = str(tx.currency or "").upper()
@@ -428,20 +422,13 @@ def prepare_import(
         original_decimal = tx.amount_decimal or decimal_text(original_amount, source_currency)
         try:
             if enrichment_client is not None:
-                wire_result = enrichment_client.convert(FxConvertRequest(
+                result = enrichment_client.convert(FxConvertRequest(
                     amount=original_decimal,
                     from_currency=source_currency,
                     to_currency=base_currency,
                     rate_date=tx.date,
                     persist_rate=persist_fx_cache,
                 ))
-                result = ConversionResult(
-                    amount=Decimal(str(wire_result["amount"])),
-                    rate=Decimal(str(wire_result["rate"])),
-                    requested_date=str(wire_result["requested_date"]),
-                    effective_date=str(wire_result["effective_date"]),
-                    source=str(wire_result["source"]),
-                )
             else:
                 result = convert_currency_result(
                     original_decimal, source_currency, base_currency, tx.date, rate_store=db,

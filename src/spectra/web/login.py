@@ -1,6 +1,6 @@
 """Optional password login for the web app.
 
-Off by default. When a password is set, the gateway asks for it once per
+Off by default. When a password is set, Spectra asks for it once per
 browser and remembers the browser with a random session cookie. Only a slow
 hash of the password and hashes of the cookies are stored.
 """
@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import sqlite3
 import threading
 import time
 from base64 import b64decode, b64encode
@@ -23,7 +24,7 @@ from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from spectra.services.clients import ServiceUnavailable
+from spectra.services.errors import ServiceUnavailable
 
 LOGIN_SETTING_KEY = "login"
 SESSION_COOKIE = "spectra_session"
@@ -99,7 +100,7 @@ class Login:
             try:
                 with self._open_ledger() as ledger:
                     raw = ledger.get_app_setting(LOGIN_SETTING_KEY, "")
-            except ServiceUnavailable:
+            except (ServiceUnavailable, sqlite3.OperationalError):
                 if self._state is None or fresh:
                     raise
                 return self._state
@@ -208,9 +209,9 @@ class LoginMiddleware:
         connection = HTTPConnection(scope)
         try:
             allowed = await run_in_threadpool(self.login.allows, connection.cookies.get(SESSION_COOKIE))
-        except ServiceUnavailable as exc:
+        except (ServiceUnavailable, sqlite3.OperationalError):
             response: Response = JSONResponse(
-                {"error": str(exc), "service_unavailable": True}, status_code=503,
+                {"error": "The database is unavailable", "service_unavailable": True}, status_code=503,
             )
             await response(scope, receive, send)
             return

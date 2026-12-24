@@ -223,6 +223,11 @@ input:focus, select:focus, textarea:focus {
 .sidebar-nav a.active .nav-icon { color: var(--accent); opacity: 1; }
 
 .sidebar-footer {
+    display: flex;
+    min-height: 49px;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
     margin-top: auto;
     padding: 14px 10px 2px;
     border-top: 1px solid var(--border-light);
@@ -264,16 +269,26 @@ input:focus, select:focus, textarea:focus {
 .app-topbar-location { color: var(--text); font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
 .app-topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 18px; }
 
-.local-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--text-muted);
-    font-size: 11px;
-    white-space: nowrap;
-}
-
-.local-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--positive); }
+.topbar-search { position: relative; flex: 0 1 340px; min-width: 0; }
+.topbar-search svg { position: absolute; top: 50%; left: 13px; width: 16px; height: 16px; color: var(--text-muted); transform: translateY(-50%); pointer-events: none; }
+.topbar-search input { width: 100%; height: 38px; padding: 0 38px; border: 1px solid transparent; border-radius: 19px; background: var(--bg-hover); color: var(--text); font: inherit; font-size: 13px; }
+.topbar-search input::placeholder { color: var(--text-muted); }
+.topbar-search input::-webkit-search-cancel-button { display: none; }
+.topbar-search kbd { position: absolute; top: 50%; right: 12px; min-width: 20px; padding: 1px 5px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-muted); font: inherit; font-size: 11px; line-height: 16px; text-align: center; transform: translateY(-50%); pointer-events: none; }
+.topbar-search input:focus ~ kbd { display: none; }
+.app-topbar-actions { margin-left: auto; }
+.icon-button { display: inline-grid; flex: none; width: 34px; height: 34px; padding: 0; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer; }
+.icon-button:hover { background: var(--bg-hover); color: var(--text); }
+.icon-button svg, .topbar-search svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon-button svg { width: 18px; height: 18px; }
+.topbar-search-open, .icon-sun, [data-theme="dark"] .icon-moon { display: none; }
+[data-theme="dark"] .icon-sun { display: block; }
+.nav-badge { min-width: 20px; margin-left: auto; padding: 0 6px; border-radius: 10px; background: var(--warning-light); color: var(--warning); font-size: 11px; font-weight: 600; line-height: 20px; text-align: center; }
+.sidebar-status { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; color: var(--text-muted); font-size: 12px; text-decoration: none; }
+.sidebar-status:hover { color: var(--text); }
+.sidebar-status-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--positive); }
+.sidebar-status.is-stale { color: var(--warning); }
+.sidebar-status.is-stale .sidebar-status-dot { background: var(--warning); }
 
 /* Action labels stay clean in every pointer/focus state; focus remains visible. */
 a.btn, a.btn:hover, a.btn:focus-visible, button, button:hover, button:focus-visible,
@@ -587,7 +602,12 @@ tbody tr:hover { background: var(--bg-subtle); }
     .app-topbar-kicker { font-size: 11px; }
     .app-topbar-location { font-size: 14px; }
     .app-topbar-actions { gap: 8px; }
-    .local-status { display: none; }
+    .topbar-search { display: none; }
+    .topbar-search-open { display: inline-grid; width: 40px; height: 40px; }
+    .topbar-search kbd { display: none; }
+    .topbar-search input { height: 42px; border-radius: 21px; font-size: 16px; }
+    .is-searching .topbar-search { display: block; flex: 1; }
+    .is-searching .app-topbar-brand, .is-searching .app-topbar-actions { display: none; }
     .topbar-import { min-height: 34px; padding: 7px 12px; font-size: 11px; }
     .page-title { font-size: 34px; }
     .page-header { align-items: flex-start; }

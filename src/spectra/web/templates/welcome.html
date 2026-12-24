@@ -15,7 +15,7 @@
         applyTheme();
     </script>
     <link rel="stylesheet" href="/static/styles.css?v=20261224e">
-    <link rel="stylesheet" href="/static/apple.css?v=20261224i">
+    <link rel="stylesheet" href="/static/apple.css?v=20261224j">
 </head>
 
 <body class="login-page">
@@ -41,7 +41,7 @@
                 <h1 tabindex="-1">{{ _("Currency and time zone") }}</h1>
                 <label for="currency">{{ _("Base currency") }}</label>
                 <select class="settings-select" id="currency">
-                    {% for code in currencies %}<option value="{{ code }}" {% if code == base_currency %}selected{% endif %}>{{ code }}</option>
+                    {% for code in currencies %}<option value="{{ code }}" {% if code == base_currency %}selected{% endif %}>{{ currency_label(code) }}</option>
                     {% endfor %}
                 </select>
                 <p class="welcome-hint">{{ _("Totals and budgets use this currency.") }}</p>

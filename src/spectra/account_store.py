@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 import sqlite3
 import uuid
@@ -20,6 +22,8 @@ _ACCOUNT_COLUMN_DEFS = {
     "opening_balance_decimal": "TEXT NOT NULL DEFAULT '0'",
     # Day of the last statement that reached the newest saved movement.
     "last_updated_on": "TEXT NOT NULL DEFAULT ''",
+    # A small PNG as a data URL, chosen by the user.
+    "logo": "TEXT NOT NULL DEFAULT ''",
 }
 _TABLES = """
 CREATE TABLE IF NOT EXISTS account_aliases (
@@ -33,6 +37,25 @@ CREATE TABLE IF NOT EXISTS account_import_formats (
     PRIMARY KEY (signature, account_id)
 );
 """
+
+
+_LOGO_PREFIX = "data:image/png;base64,"
+_MAX_LOGO_LENGTH = 100_000
+
+
+def _logo(value: Any) -> str:
+    """Accept only the small PNG that the page prepares, or nothing."""
+    text = str(value or "")
+    if not text:
+        return ""
+    try:
+        if len(text) > _MAX_LOGO_LENGTH or not text.startswith(_LOGO_PREFIX):
+            raise ValueError
+        if not base64.b64decode(text[len(_LOGO_PREFIX):], validate=True).startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError
+    except (ValueError, binascii.Error) as exc:
+        raise ValueError("This image cannot be used as a logo.") from exc
+    return text
 
 
 def _money(value: Any, currency: str) -> str:
@@ -63,7 +86,7 @@ class AccountStore:
         rows = self._conn.execute(
             """SELECT a.account_id, a.display_name, a.currency, a.balance, a.balance_decimal,
                       a.balance_as_of, a.balance_source, a.account_type, a.last_digits,
-                      a.is_joint, a.is_archived, a.opening_balance_decimal, a.last_updated_on,
+                      a.is_joint, a.is_archived, a.opening_balance_decimal, a.last_updated_on, a.logo,
                       COUNT(t.tx_id), MIN(t.date), MAX(t.date)
                FROM accounts a LEFT JOIN tx_history t ON t.account_id = a.account_id
                GROUP BY a.account_id
@@ -77,8 +100,8 @@ class AccountStore:
                 "account_type": row[7], "account_type_label": ACCOUNT_TYPES.get(row[7], row[7]),
                 "last_digits": row[8], "is_joint": bool(row[9]), "is_archived": bool(row[10]),
                 "opening_balance": str(row[11]),
-                "last_updated_on": row[12],
-                "transaction_count": int(row[13]), "first_date": row[14], "last_date": row[15],
+                "last_updated_on": row[12], "logo": row[13],
+                "transaction_count": int(row[14]), "first_date": row[15], "last_date": row[16],
             }
             for row in rows
         ]
@@ -113,6 +136,8 @@ class AccountStore:
             if not re.fullmatch(r"\d{0,4}", digits):
                 raise ValueError("Enter at most the last 4 digits.")
             values["last_digits"] = digits
+        if "logo" in fields:
+            values["logo"] = _logo(fields["logo"])
         for flag in ("is_joint", "is_archived"):
             if flag in fields:
                 values[flag] = 1 if fields[flag] else 0

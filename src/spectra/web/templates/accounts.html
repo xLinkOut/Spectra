@@ -2,7 +2,7 @@
 {% block title %}{{ _("Accounts") }} — Spectra{% endblock %}
 
 {% block content %}
-{% from "_icons.html" import empty_state %}
+{% from "_icons.html" import empty_state, icon, icon_action %}
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Accounts") }}</h1>
@@ -24,10 +24,16 @@
 
 <form class="settings-group account-panel" id="accountForm" style="display:none;">
     <h2 class="account-panel-title" id="accountFormTitle">{{ _("New account") }}</h2>
+    <div class="logo-field">
+        <span id="logoPreview"></span>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="document.getElementById('logoFile').click()">{{ _("Choose a logo") }}</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="logoRemove" onclick="setLogo('')">{{ _("Remove") }}</button>
+        <input type="file" id="logoFile" accept="image/*" hidden onchange="chooseLogo(this)">
+    </div>
     <div class="account-form-grid">
         <label>{{ _("Name") }} <input class="settings-input" name="name" required maxlength="60" autocomplete="off"></label>
         <label>{{ _("Type") }} <select class="settings-select" name="account_type"></select></label>
-        <label>{{ _("Currency") }} <input class="settings-input" name="currency" required maxlength="3" pattern="[A-Za-z]{3}"></label>
+        <label>{{ _("Currency") }} <select class="settings-select" name="currency">{% for code in currencies %}<option value="{{ code }}">{{ currency_label(code) }}</option>{% endfor %}</select></label>
         <label>{{ _("Last 4 digits") }} <input class="settings-input" name="last_digits" maxlength="4" pattern="\d{0,4}" inputmode="numeric" placeholder="{{ _("Optional") }}"></label>
         <label>{{ _("Balance before the first imported transaction") }} <input class="settings-input" name="opening_balance" type="number" step="any"></label>
         <label>{{ _("Balance shown by the bank") }} <input class="settings-input" name="bank_balance" type="number" step="any" placeholder="{{ _("Optional") }}"></label>
@@ -56,7 +62,7 @@
 {% endblock %}
 
 {% block scripts %}
-{% from "_icons.html" import empty_state %}
+{% from "_icons.html" import empty_state, icon, icon_action %}
 <script>
     let accountData = { accounts: [], account_types: {} };
     let editingId = null;
@@ -112,8 +118,8 @@
             <td>${status(member)}</td>
             <td style="text-align:right">${money(data.totals.members[member.id])}</td>
             <td><div class="account-actions">
-                <button class="btn btn-secondary btn-sm" type="button" onclick="editMatch(${id}, ${Number(member.id)}, ${jsArg(member.match_text || member.name)})">{{ _("Matching text") }}</button>
-                <button class="btn btn-secondary btn-sm" type="button" onclick="deleteMember(${id}, ${Number(member.id)})">{{ _("Remove") }}</button>
+                {{ icon_action("search", _("Matching text"), "editMatch(${id}, ${Number(member.id)}, ${jsArg(member.match_text || member.name)})"|safe) }}
+                {{ icon_action("trash", _("Remove"), "deleteMember(${id}, ${Number(member.id)})"|safe) }}
             </div></td>
         </tr>`).join('') || '<tr><td colspan="6">{{ _("Add the people who pay into this account.") }}</td></tr>';
         const history = data.periods.map(period => `<tr>
@@ -197,33 +203,87 @@
                        ${others.map(other => `<option value="${escapeHtml(other.account_id)}">${escapeHtml(other.name)}</option>`).join('')}
                    </select>` : '';
             const remove = item.transaction_count
-                ? `<button class="btn btn-secondary btn-sm" type="button" onclick="setArchived(${id}, ${!item.is_archived})">${item.is_archived ? {{ _js("Restore") }} : {{ _js("Archive") }}}</button>`
-                : `<button class="btn btn-secondary btn-sm" type="button" onclick="deleteAccount(${id})">{{ _("Delete") }}</button>`;
+                ? (item.is_archived
+                    ? `{{ icon_action("history", _("Restore"), "setArchived(${id}, false)"|safe) }}`
+                    : `{{ icon_action("archive", _("Archive"), "setArchived(${id}, true)"|safe) }}`)
+                : `{{ icon_action("trash", _("Delete"), "deleteAccount(${id})"|safe) }}`;
+            const details = [
+                item.last_digits && `•••• ${escapeHtml(item.last_digits)}`,
+                item.is_joint && {{ _js("Joint") }},
+                item.is_archived && {{ _js("Archived") }},
+            ].filter(Boolean).join(' · ');
             return `<tr>
-                <td>
-                    <a href="/transactions?account_id=${encodeURIComponent(item.account_id)}">${escapeHtml(item.name)}</a>
-                    <div class="tx-meta-row">
-                        <span class="settings-badge tx-meta-badge">${escapeHtml(item.currency)}</span>
-                        ${item.last_digits ? `<span class="settings-badge tx-meta-badge">•••• ${escapeHtml(item.last_digits)}</span>` : ''}
-                        ${item.is_joint ? '<span class="settings-badge tx-meta-badge">{{ _("Joint") }}</span>' : ''}
-                        ${item.is_archived ? '<span class="settings-badge warning tx-meta-badge">{{ _("Archived") }}</span>' : ''}
+                <td><div class="account-name">
+                    ${accountAvatar(item.name, item.logo)}
+                    <div>
+                        <a href="/transactions?account_id=${encodeURIComponent(item.account_id)}">${escapeHtml(item.name)}</a>
+                        ${details ? `<div class="table-cell-muted">${details}</div>` : ''}
                     </div>
-                </td>
+                </div></td>
                 <td>${escapeHtml(item.account_type_label)}</td>
                 <td>${item.last_date ? formatSpectraDate(item.last_date) : '—'}
                     ${item.last_updated_on > (item.last_date || '') ? `<div class="table-cell-muted">{{ _("Checked on {date}", date="${formatSpectraDate(item.last_updated_on)}") }}</div>` : ''}</td>
                 <td style="text-align:right">${balanceHtml(item)}</td>
                 <td style="text-align:right">${item.transaction_count}</td>
                 <td><div class="account-actions">
-                    <button class="btn btn-secondary btn-sm" type="button" onclick="openAccountForm(${id})">{{ _("Edit") }}</button>
                     ${move ? `<details class="row-menu">
-                        <summary aria-label="{{ _("Actions for {name}", name="${escapeHtml(item.name)}") }}">⋯</summary>
-                        <div class="row-menu-panel">${move}${remove}</div>
-                    </details>` : remove}
+                        <summary title="{{ _("Move transactions") }}" aria-label="{{ _("Move transactions") }}">{{ icon("move") }}</summary>
+                        <div class="row-menu-panel">${move}</div>
+                    </details>` : ''}
+                    ${item.is_archived ? '' : `{{ icon_action("import", _("Import"), href="/upload?account_id=${encodeURIComponent(item.account_id)}"|safe) }}`}
+                    {{ icon_action("pencil", _("Edit"), "openAccountForm(${id})"|safe) }}
+                    ${remove}
                 </div></td>
             </tr>`;
         }).join('');
     }
+
+    // The chosen logo, or the initials on a color that depends on the name.
+    function accountAvatar(name, logo) {
+        if (logo) return `<span class="account-avatar has-logo"><img src="${escapeHtml(logo)}" alt=""></span>`;
+        const words = name.trim().split(/\s+/).filter(Boolean);
+        const initials = words.slice(0, 2).map(word => Array.from(word)[0].toUpperCase()).join('');
+        const hue = Array.from(name).reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 360, 7);
+        return `<span class="account-avatar" style="background:hsl(${hue} 45% 34%)" aria-hidden="true">${initials ? escapeHtml(initials) : `{{ icon("bank") }}`}</span>`;
+    }
+
+    let formLogo = '';
+
+    function setLogo(logo) {
+        formLogo = logo;
+        document.getElementById('logoPreview').innerHTML = accountAvatar(accountForm.elements.name.value, logo);
+        document.getElementById('logoRemove').hidden = !logo;
+    }
+
+    // The picture is made small here, and never leaves this Spectra.
+    async function chooseLogo(input) {
+        const [file] = input.files;
+        input.value = '';
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const size = 128;
+            const width = image.naturalWidth || size, height = image.naturalHeight || size;
+            // A square picture fills the circle; a wide one is made small enough to stay whole.
+            const longest = Math.max(width, height);
+            const scale = size / (longest / Math.min(width, height) > 1.15 ? Math.hypot(width, height) : longest);
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = size;
+            const context = canvas.getContext('2d');
+            context.imageSmoothingQuality = 'high';
+            context.drawImage(image, (size - width * scale) / 2, (size - height * scale) / 2, width * scale, height * scale);
+            setLogo(canvas.toDataURL('image/png'));
+        } catch (err) {
+            showToast({{ _js("This image cannot be used as a logo.") }}, 'error');
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    accountForm.elements.name.addEventListener('input', () => setLogo(formLogo));
 
     function balanceHtml(item) {
         const money = value => escapeHtml(formatCurrency(Number(value), item.currency));
@@ -261,6 +321,7 @@
         fields.bank_balance.value = item?.balance_decimal ?? '';
         fields.bank_balance_date.value = (item?.balance_as_of || '').slice(0, 10);
         fields.is_joint.checked = Boolean(item?.is_joint);
+        setLogo(item?.logo || '');
         accountForm.style.display = '';
         fields.name.focus();
     }
@@ -281,6 +342,7 @@
             opening_balance: fields.opening_balance.value,
             bank_balance: fields.bank_balance.value,
             bank_balance_date: fields.bank_balance_date.value,
+            logo: formLogo,
         };
         if (!fields.currency.disabled) body.currency = fields.currency.value;
         const saved = editingId

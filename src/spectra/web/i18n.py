@@ -22,7 +22,7 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 SOURCE_LANGUAGE = "en"
-LANGUAGES = {"en": "English", "it": "Italiano"}
+LANGUAGES = {"en": "🇬🇧 English", "it": "🇮🇹 Italiano"}
 AUTO_LANGUAGE = "auto"
 _LOCALES = Path(__file__).parent / "locales"
 _PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")

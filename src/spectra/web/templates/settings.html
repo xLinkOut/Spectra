@@ -37,7 +37,7 @@
     <div class="settings-group" id="legacyCurrencyReview" style="display:none;">
         <h3>{{ _("Confirm historical currencies") }}</h3>
         <p class="settings-group-copy">{{ _("Older records did not store their amount currency. They remain visible in Transactions and exports, but are excluded from base-currency totals until you confirm each denomination here.") }}</p>
-        <div id="legacyCurrencyRows" class="rules-list"></div>
+        <div id="legacyCurrencyRows"></div>
     </div>
 
     <div class="settings-group" id="settings-appearance">
@@ -149,99 +149,42 @@
 <section class="settings-section" id="settings-automation">
     <h2 class="sr-only">{{ _("Automation") }}</h2>
 
-    <div class="settings-group">
-        <h3>{{ _("Your Custom Rules") }}</h3>
-        <p class="settings-group-copy">{{ _("Rules take priority over automatic categorization.") }}</p>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("New Rule") }}
-                <small>{{ _("Gives a category to transactions that match a keyword or regex.") }}</small>
-            </div>
-            <div class="settings-control-group rules-builder">
+    <div class="settings-group" id="settings-rules">
+        <div class="settings-group-head">
+            <h3>{{ _("Your Custom Rules") }}</h3>
+            <button class="btn btn-secondary btn-sm" id="newRuleBtn" type="button" aria-expanded="false" aria-controls="ruleForm" onclick="showRuleForm(true)">{{ _("New rule") }}</button>
+        </div>
+        <form class="rule-form" id="ruleForm" onsubmit="createRule(event)" hidden>
+            <div class="rule-sentence">
+                <span>{{ _("If the description") }}</span>
                 <select id="ruleType" aria-label="{{ _("Type") }}" class="settings-select">
-                    <option value="contains">{{ _("Contains") }}</option>
-                    <option value="regex">{{ _("Regex") }}</option>
+                    <option value="contains">{{ _("contains") }}</option>
+                    <option value="regex">{{ _("matches the regular expression") }}</option>
                 </select>
-                <input type="text" id="rulePattern" aria-label="{{ _("Pattern") }}" class="settings-input" placeholder="{{ _("e.g. amazon|amzn|prime") }}" />
-                <input type="text" id="ruleCategory" aria-label="{{ _("Category") }}" class="settings-input" placeholder="{{ _("Category (e.g. Shopping)") }}" list="categoryHints" />
+                <input type="text" id="rulePattern" aria-label="{{ _("Text to find") }}" class="settings-input" placeholder="amazon" autocomplete="off" required>
+                <span aria-hidden="true">→</span>
+                <input type="text" id="ruleCategory" aria-label="{{ _("Category") }}" class="settings-input" placeholder="{{ _("Category") }}" list="categoryHints" autocomplete="off" required>
                 <datalist id="categoryHints"></datalist>
-                <button class="btn btn-primary btn-sm" type="button" onclick="createRule()">{{ _("Add rule") }}</button>
             </div>
-        </div>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Rules Summary") }}
+            <div class="rule-preview" id="rulePreview" role="status"></div>
+            <div class="rule-form-actions">
+                <button class="btn btn-secondary btn-sm" type="button" onclick="showRuleForm(false)">{{ _("Cancel") }}</button>
+                <button class="btn btn-primary btn-sm" type="submit">{{ _("Add rule") }}</button>
             </div>
-            <div class="settings-control-group">
-                <span class="settings-badge" id="rulesSummaryBadge">—</span>
-            </div>
-        </div>
-        <div class="settings-inline-panel">
-            <div class="settings-inline-panel-header">{{ _("Test current builder") }}</div>
-            <div class="settings-control-group rules-builder" style="margin-top:0;">
-                <input type="text" id="ruleSampleText" aria-label="{{ _("Sample transaction text to test") }}" class="settings-input" placeholder="{{ _("Sample transaction text to test") }}" />
-                <button class="btn btn-secondary btn-sm" type="button" onclick="testRule()">{{ _("Test rule") }}</button>
-            </div>
-            <div class="table-cell-muted" id="ruleTestResult">{{ _("Add a rule or sample text to preview its impact.") }}</div>
-        </div>
-        <div id="rulesList" class="rules-list">
-            <div class="empty-state" style="padding: 18px; margin-top: 8px;">
-                <p>{{ _("Loading rules...") }}</p>
-            </div>
-        </div>
+        </form>
+        <div id="rulesList"><p class="settings-empty">{{ _("Loading rules...") }}</p></div>
     </div>
 
-    <div class="settings-group">
-        <h3>{{ _("Learning Center") }}</h3>
-        <p class="settings-group-copy">{{ _("Your recent corrections. Reapply them to update transactions already saved.") }}</p>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Feedback Loop") }}
-            </div>
-            <div class="settings-control-group">
-                <button class="btn btn-secondary btn-sm" type="button" onclick="reapplyLearning()">{{ _("Reapply to history") }}</button>
-            </div>
-        </div>
-        <div class="settings-stats-grid">
-            <div class="settings-stat-card">
-                <span class="settings-stat-label">{{ _("Feedback events") }}</span>
-                <strong id="feedbackCount">—</strong>
-            </div>
-            <div class="settings-stat-card">
-                <span class="settings-stat-label">{{ _("Future-learning events") }}</span>
-                <strong id="futureLearningCount">—</strong>
-            </div>
-            <div class="settings-stat-card">
-                <span class="settings-stat-label">{{ _("Overrides") }}</span>
-                <strong id="overrideCount">—</strong>
-            </div>
-            <div class="settings-stat-card">
-                <span class="settings-stat-label">{{ _("Uncategorized left") }}</span>
-                <strong id="learningUncategorizedCount">—</strong>
-            </div>
-        </div>
-        <div id="learningList" class="rules-list">
-            <div class="empty-state" style="padding: 18px; margin-top: 8px;">
-                <p>{{ _("Loading learning events...") }}</p>
-            </div>
-        </div>
+    <div class="settings-group" id="settings-corrections">
+        <h3>{{ _("Your corrections") }}</h3>
+        <div id="learningList"><p class="settings-empty">{{ _("Loading...") }}</p></div>
     </div>
 
-    <div class="settings-group" id="settings-provider">
-        <h3>{{ _("AI Provider") }}</h3>
+    <div class="settings-group" id="settings-reapply" hidden>
+        <h3>{{ _("Transactions already saved") }}</h3>
         <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Categorization Engine") }}
-                <small>{{ _("Controlled by {variable} in your environment (local, openai, or gemini).", variable="<code>AI_PROVIDER</code>") }}</small>
-            </div>
-            <span class="settings-badge" id="provider">—</span>
-        </div>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Google Sheets") }}
-                <small>{{ _("Auto-sync transactions when {variable} is configured.", variable="<code>SPREADSHEET_ID</code>") }}</small>
-            </div>
-            <span class="settings-badge" id="sheetsStatus">—</span>
+            <div class="settings-label">{{ _("Use your rules and corrections on them too") }}</div>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="reapplyLearning()">{{ _("Apply") }}</button>
         </div>
     </div>
 </section>
@@ -249,13 +192,11 @@
 <section class="settings-section" id="settings-import">
     <h2 class="sr-only">{{ _("Import") }}</h2>
 
-    <div class="settings-group" id="settings-columns">
-        <h3>{{ _("Column names in statements") }}</h3>
-        <p class="settings-group-copy">{{ _("How Spectra finds each value in CSV, XLSX, and PDF tables. Capital letters and punctuation do not matter, and extra words before or after a name are accepted. Changes apply to the next import.") }}</p>
+    <div class="settings-group" id="settings-date">
+        <h3>{{ _("Statements with several dates") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Date to use") }}
-                <small>{{ _("When a statement has several dates. If a row lacks this one, Spectra uses the transaction date, then the booking date, then the value date.") }}</small>
                 <small>{{ _("Choose it before your first import: with another date, transactions already saved can be imported again.") }}</small>
             </div>
             <div class="settings-control-group">
@@ -265,40 +206,52 @@
                 </select>
             </div>
         </div>
-        {% for field, title, hint in [
-            ("date", _("Transaction date"), _("The day you paid. Also for statements with a single date.")),
-            ("booking_date", _("Booking date"), _("The day the bank recorded it.")),
-            ("value_date", _("Value date"), _("The day it counts for interest.")),
-            ("description", _("Description"), ""),
-            ("amount", _("Amount"), _("One column with positive and negative values.")),
-            ("debit", _("Money out"), _("Used with “Money in” when there is no amount column.")),
-            ("credit", _("Money in"), ""),
-            ("currency", _("Currency"), ""),
-            ("counterpart", _("Counterparty"), _("Who paid or was paid.")),
-            ("detail", _("Details"), _("Added to the description.")),
-            ("category", _("Category"), ""),
-            ("account", _("Account"), _("IBAN, number, or name of the account.")),
-            ("balance", _("Balance"), _("Never read as an amount.")),
-            ("fee", _("Fee"), _("Subtracted from the amount. Remove the name if your bank already includes it. Needs the exact name.")),
-            ("state", _("Status"), _("Needs the exact name.")),
-            ("ignored", _("Columns to ignore"), _("Never read, even if they contain a known name.")),
-            ("skipped_state", _("Statuses to skip"), _("Rows with these values in the status column are not imported.")),
+    </div>
+
+    <div class="settings-group" id="settings-columns">
+        <h3>{{ _("Column names in statements") }}</h3>
+        <p class="settings-group-copy">{{ _("Spectra learns new names when you upload a file. Open a row to correct them.") }}</p>
+        {% for group, fields in [
+            (_("Essential"), [
+                ("date", _("Transaction date"), _("The day you paid. Also for statements with a single date.")),
+                ("booking_date", _("Booking date"), _("The day the bank recorded it.")),
+                ("value_date", _("Value date"), _("The day it counts for interest.")),
+                ("description", _("Description"), ""),
+                ("amount", _("Amount"), _("One column with positive and negative values.")),
+                ("debit", _("Money out"), _("Used with “Money in” when there is no amount column.")),
+                ("credit", _("Money in"), _("Used with “Money out” when there is no amount column.")),
+            ]),
+            (_("Optional fields"), [
+                ("currency", _("Currency"), ""),
+                ("counterpart", _("Counterparty"), _("Who paid or was paid.")),
+                ("detail", _("Details"), _("Added to the description.")),
+                ("category", _("Category"), ""),
+                ("account", _("Account"), _("IBAN, number, or name of the account.")),
+                ("balance", _("Balance"), _("Never read as an amount.")),
+                ("fee", _("Fee"), _("Subtracted from the amount. Remove the name if your bank already includes it. Needs the exact name.")),
+            ]),
+            (_("Left out"), [
+                ("ignored", _("Columns to ignore"), _("Never read, even if they contain a known name.")),
+                ("state", _("Status"), _("Needs the exact name.")),
+                ("skipped_state", _("Statuses to skip"), _("Rows with these values in the status column are not imported.")),
+            ]),
         ] %}
-        <div class="settings-row column-labels" data-field="{{ field }}" data-title="{{ title }}">
-            <div class="settings-label">{{ title }}{% if hint %}<small>{{ hint }}</small>{% endif %}</div>
+        <h4 class="column-group">{{ group }}</h4>
+        {% for field, title, hint in fields %}
+        <details class="column-labels" data-field="{{ field }}" data-title="{{ title }}">
+            <summary><span class="column-title">{{ title }}</span><span class="column-names"></span></summary>
             <div class="label-editor">
+                {% if hint %}<p>{{ hint }}</p>{% endif %}
                 <ul class="label-chips"></ul>
                 <form class="label-form">
                     <input class="settings-input" name="label" maxlength="60" autocomplete="off" required aria-label="{{ _("New name for {field}", field=title) }}" placeholder="{{ _("Add a name") }}">
                     <button class="btn btn-secondary btn-sm" type="submit">{{ _("Add") }}</button>
                 </form>
             </div>
-        </div>
+        </details>
         {% endfor %}
-        <div class="settings-row">
-            <div class="settings-label">{{ _("Original names") }}<small>{{ _("Removes the names you added and brings back the ones you removed.") }}</small></div>
-            <button class="btn btn-secondary btn-sm" type="button" onclick="resetColumnLabels()">{{ _("Restore") }}</button>
-        </div>
+        {% endfor %}
+        <button class="column-reset" type="button" onclick="resetColumnLabels()">{{ _("Restore the original names") }}</button>
     </div>
 </section>
 
@@ -387,6 +340,24 @@
                 {{ _("Active Rules") }}
             </div>
             <div class="settings-value" id="activeRuleCount">—</div>
+        </div>
+    </div>
+
+    <div class="settings-group" id="settings-provider">
+        <h3>{{ _("AI Provider") }}</h3>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Categorization Engine") }}
+                <small>{{ _("Controlled by {variable} in your environment (local, openai, or gemini).", variable="<code>AI_PROVIDER</code>") }}</small>
+            </div>
+            <span class="settings-badge" id="provider">—</span>
+        </div>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Google Sheets") }}
+                <small>{{ _("Auto-sync transactions when {variable} is configured.", variable="<code>SPREADSHEET_ID</code>") }}</small>
+            </div>
+            <span class="settings-badge" id="sheetsStatus">—</span>
         </div>
     </div>
 
@@ -636,69 +607,54 @@
         await loadSettings();
     }
 
-    function renderRules(rules) {
-        const container = document.getElementById('rulesList');
-        const summaryBadge = document.getElementById('rulesSummaryBadge');
-        if (summaryBadge) {
-            const active = (rules || []).filter(rule => rule.is_active).length;
-            summaryBadge.textContent = {{ _js("{n}/{total} active", n="active", total="(rules || []).length") }};
-            summaryBadge.className = `settings-badge ${active ? 'local' : ''}`;
-        }
-
-        if (!rules || rules.length === 0) {
-            container.innerHTML = `
-                <div class="empty-state" style="padding: 18px; margin-top: 8px;">
-                    <p>{{ _("No custom rules yet — Spectra already categorizes transactions automatically using built-in intelligence. Add a rule above to override or refine any category.") }}</p>
-                </div>
-            `;
-            return;
-        }
-
-        const rows = rules.map(rule => `
-            <tr>
-                <td>#${rule.priority}</td>
-                <td>
-                    <label class="mini-checkbox">
-                        <input type="checkbox" ${rule.is_active ? 'checked' : ''} onchange="toggleRuleActive(${rule.id}, this.checked)">
-                        <span>${rule.is_active ? {{ _js("On") }} : {{ _js("Off") }}}</span>
-                    </label>
-                </td>
-                <td><code>${escapeHtml(labelOf(rule.rule_type))}</code></td>
-                <td><code>${escapeHtml(rule.pattern)}</code></td>
-                <td>${escapeHtml(labelOf(rule.category))}</td>
-                <td style="text-align:right;">
-                    <button class="btn btn-secondary btn-sm" type="button" onclick="moveRule(${rule.id}, 'up')">↑</button>
-                    <button class="btn btn-secondary btn-sm" type="button" onclick="moveRule(${rule.id}, 'down')">↓</button>
-                    <button class="btn btn-secondary btn-sm" onclick="deleteRule(${rule.id})">{{ _("Delete") }}</button>
-                </td>
-            </tr>
-        `).join('');
-
-        container.innerHTML = `
-            <table>
-                <thead>
-                    <tr>
-                        <th>{{ _("Priority") }}</th>
-                        <th>{{ _("Active") }}</th>
-                        <th>{{ _("Type") }}</th>
-                        <th>{{ _("Pattern") }}</th>
-                        <th>{{ _("Category") }}</th>
-                        <th style="text-align:right;">{{ _("Action") }}</th>
-                    </tr>
-                </thead>
-                <tbody>${rows}</tbody>
-            </table>
-        `;
+    // Rules and corrections change saved transactions only on request.
+    const learned = { rules: 0, corrections: 0 };
+    function countLearned(kind, items) {
+        learned[kind] = items.length;
+        document.getElementById('settings-reapply').hidden = !learned.rules && !learned.corrections;
     }
 
+    function renderRules(rules) {
+        countLearned('rules', rules);
+        const container = document.getElementById('rulesList');
+        if (!rules.length) {
+            container.innerHTML = `<p class="settings-empty">{{ _("No rules yet: Spectra chooses the categories on its own.") }}</p>`;
+            return;
+        }
+        container.innerHTML = `<ol class="rules">${rules.map((rule, index) => {
+            const text = `<strong>${escapeHtml(rule.pattern)}</strong>`;
+            const name = escapeHtml(rule.pattern);
+            return `
+            <li class="${rule.is_active ? '' : 'is-off'}">
+                <input class="switch" type="checkbox" role="switch" aria-label="{{ _("Use the rule for {text}", text="${name}") }}" ${rule.is_active ? 'checked' : ''} onchange="toggleRuleActive(${rule.id}, this.checked)">
+                <span class="rule-text">${rule.rule_type === 'regex' ? `{{ _("If the description matches {text}", text="${text}") }}` : `{{ _("If the description contains {text}", text="${text}") }}`} → <strong>${escapeHtml(labelOf(rule.category))}</strong></span>
+                <span class="rule-actions">
+                    <button type="button" aria-label="{{ _("Move up the rule for {text}", text="${name}") }}" title="{{ _("Move up") }}" ${index ? '' : 'disabled'} onclick="moveRule(${rule.id}, 'up')">↑</button>
+                    <button type="button" aria-label="{{ _("Move down the rule for {text}", text="${name}") }}" title="{{ _("Move down") }}" ${index < rules.length - 1 ? '' : 'disabled'} onclick="moveRule(${rule.id}, 'down')">↓</button>
+                    <button type="button" aria-label="{{ _("Delete the rule for {text}", text="${name}") }}" title="{{ _("Delete") }}" onclick="deleteRule(${rule.id})">×</button>
+                </span>
+            </li>`;
+        }).join('')}</ol>${rules.length > 1 ? `<p class="settings-hint">{{ _("When several rules fit, the first one wins.") }}</p>` : ''}`;
+    }
+
+    const DEFAULT_LABELS = {{ default_labels|tojson }};
+    const plainName = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     let columnLabels = {};
 
+    // The names added by the user come first and stand out.
     function renderColumnLabels(labels) {
         columnLabels = labels;
         document.querySelectorAll('.column-labels').forEach(row => {
-            row.querySelector('.label-chips').innerHTML = (labels[row.dataset.field] || []).map(label => `
-                <li class="label-chip">${escapeHtml(label)}<button type="button" data-label="${escapeHtml(label)}" aria-label="{{ _("Remove {name}", name="${escapeHtml(label)}") }}">×</button></li>
+            const known = new Set((DEFAULT_LABELS[row.dataset.field] || []).map(plainName));
+            const names = (labels[row.dataset.field] || []).map(label => ({ label, own: !known.has(plainName(label)) }));
+            names.sort((a, b) => b.own - a.own);
+            row.querySelector('.label-chips').innerHTML = names.map(({ label, own }) => `
+                <li class="label-chip${own ? ' is-own' : ''}"${own ? ' title="{{ _("Added by you") }}"' : ''}>${escapeHtml(label)}<button type="button" data-label="${escapeHtml(label)}" aria-label="{{ _("Remove {name}", name="${escapeHtml(label)}") }}">×</button></li>
             `).join('');
+            const shown = names.slice(0, 3).map(({ label, own }) => own ? `<strong>${escapeHtml(label)}</strong>` : escapeHtml(label));
+            row.querySelector('.column-names').innerHTML = names.length
+                ? shown.join(', ') + (names.length > 3 ? ` <span class="column-more">+${names.length - 3}</span>` : '')
+                : `{{ _("None") }}`;
         });
     }
 
@@ -713,7 +669,6 @@
     }
 
     function initColumnLabels() {
-        const plain = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
         document.querySelectorAll('.column-labels').forEach(row => {
             const field = row.dataset.field;
             row.querySelector('.label-chips').addEventListener('click', async event => {
@@ -725,7 +680,7 @@
                 const input = row.querySelector('input');
                 const owner = Array.from(document.querySelectorAll('.column-labels')).find(other =>
                     (other === row || ![field, other.dataset.field].includes('skipped_state'))
-                    && (columnLabels[other.dataset.field] || []).some(label => plain(label) === plain(input.value)));
+                    && (columnLabels[other.dataset.field] || []).some(label => plainName(label) === plainName(input.value)));
                 if (owner) {
                     showToast({{ _js("“{name}” is already used for {field}. Remove it there first.", name="input.value.trim()", field="owner.dataset.title") }}, 'error');
                 } else if (await sendColumnLabels('POST', '', { field, label: input.value })) {
@@ -788,13 +743,25 @@
         await loadRules();
     }
 
-    async function createRule() {
+    function showRuleForm(open) {
+        const form = document.getElementById('ruleForm');
+        const button = document.getElementById('newRuleBtn');
+        form.hidden = !open;
+        button.hidden = open;
+        button.setAttribute('aria-expanded', String(open));
+        if (!open) form.reset();
+        previewRule();
+        (open ? document.getElementById('rulePattern') : button).focus();
+    }
+
+    async function createRule(event) {
+        event.preventDefault();
         const ruleType = document.getElementById('ruleType').value;
         const pattern = document.getElementById('rulePattern').value.trim();
         const category = categoryOfLabel(document.getElementById('ruleCategory').value.trim());
 
         if (!pattern || !category) {
-            showToast({{ _js("Pattern and category are required") }}, 'error');
+            showToast({{ _js("Text and category are required") }}, 'error');
             return;
         }
 
@@ -814,8 +781,7 @@
             syncCategoryHints();
         }
 
-        document.getElementById('rulePattern').value = '';
-        document.getElementById('ruleCategory').value = '';
+        showRuleForm(false);
         showToast({{ _js("Rule added") }});
         await loadRules();
     }
@@ -832,76 +798,58 @@
         await loadRules();
     }
 
-    async function testRule() {
-        const ruleType = document.getElementById('ruleType').value;
+    // Show what the rule would match while it is being written.
+    let previewTimer;
+    let previewRequest = 0;
+    function previewRule() {
+        clearTimeout(previewTimer);
+        const request = ++previewRequest;
+        const output = document.getElementById('rulePreview');
         const pattern = document.getElementById('rulePattern').value.trim();
-        const sampleText = document.getElementById('ruleSampleText').value.trim();
-        const output = document.getElementById('ruleTestResult');
-
         if (!pattern) {
-            output.textContent = {{ _js("Enter a pattern first.") }};
+            output.textContent = '';
             return;
         }
-
-        const res = await fetch('/api/settings/rules/test', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ rule_type: ruleType, pattern, sample_text: sampleText }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-            output.textContent = data.error || {{ _js("Rule test failed") }};
-            showToast(data.error || {{ _js("Rule test failed") }}, 'error');
-            return;
-        }
-
-        const exampleHtml = (data.examples || []).map(example =>
-            `<div><strong>${escapeHtml(example.merchant)}</strong> · ${escapeHtml(labelOf(example.current_category))} · ${formatSpectraDate(example.date)}</div>`
-        ).join('');
-        output.innerHTML = `
-            <div><strong>{{ _("Sample match:") }}</strong> ${data.matches_sample ? {{ _js("Yes") }} : {{ _js("No") }}}</div>
-            <div><strong>{{ _("Historical impact:") }}</strong> {{ _("{n} transaction(s)", n="${data.impact_count}") }}</div>
-            ${exampleHtml ? `<div class="rule-test-examples">${exampleHtml}</div>` : ''}
-        `;
+        previewTimer = setTimeout(async () => {
+            let html;
+            try {
+                const res = await fetch('/api/settings/rules/test', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ rule_type: document.getElementById('ruleType').value, pattern }),
+                });
+                const data = await res.json();
+                html = res.ok ? `{{ _("Matching transactions: {n}", n="<strong>${data.impact_count}</strong>") }}` + data.examples.slice(0, 3).map(example =>
+                    `<div>${formatSpectraDate(example.date)} · ${escapeHtml(example.merchant)} · ${escapeHtml(labelOf(example.current_category))}</div>`
+                ).join('') : escapeHtml(data.error || {{ _js("Rule test failed") }});
+            } catch (_err) {
+                html = escapeHtml({{ _js("Rule test failed") }});
+            }
+            if (request === previewRequest) output.innerHTML = html;
+        }, 300);
     }
+    document.getElementById('rulePattern').addEventListener('input', previewRule);
+    document.getElementById('ruleType').addEventListener('change', previewRule);
 
     function renderLearning(events) {
+        countLearned('corrections', events);
         const container = document.getElementById('learningList');
-        if (!events || events.length === 0) {
-            container.innerHTML = `
-                <div class="empty-state" style="padding: 18px; margin-top: 8px;">
-                    <p>{{ _("No learning feedback recorded yet.") }}</p>
-                </div>
-            `;
+        if (!events.length) {
+            container.innerHTML = `<p class="settings-empty">{{ _("None yet. When you change a category, Spectra remembers it here.") }}</p>`;
             return;
         }
-
-        const rows = events.map(event => `
-            <tr>
-                <td>${escapeHtml(formatTimestamp(event.created_at))}</td>
-                <td>${escapeHtml(event.clean_name)}</td>
-                <td>${escapeHtml(labelOf(event.category))}</td>
-                <td>${escapeHtml(labelOf(event.source))}</td>
-                <td>${event.apply_to_future ? '<span class="settings-badge local">{{ _("Future") }}</span>' : '<span class="settings-badge">{{ _("Only this time") }}</span>'}</td>
-            </tr>
-        `).join('');
-
-        container.innerHTML = `
-            <div class="table-container learning-table-scroll">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>{{ _("When") }}</th>
-                            <th>{{ _("Merchant") }}</th>
-                            <th>{{ _("Category") }}</th>
-                            <th>{{ _("Source") }}</th>
-                            <th>{{ _("Scope") }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rows}</tbody>
-                </table>
-            </div>
-        `;
+        // The same correction made on several transactions is one row, the latest.
+        const seen = new Set();
+        const corrections = events.filter(event => {
+            const key = JSON.stringify([event.clean_name, event.category, event.apply_to_future]);
+            return !seen.has(key) && seen.add(key);
+        });
+        container.innerHTML = `<ul class="corrections">${corrections.map(event => `
+            <li>
+                <span class="correction-text">${escapeHtml(event.clean_name)} → <strong>${escapeHtml(labelOf(event.category))}</strong></span>
+                ${event.apply_to_future ? '' : `<span class="settings-badge">{{ _("Only this time") }}</span>`}
+                <time>${escapeHtml(formatTimestamp(event.created_at))}</time>
+            </li>`).join('')}</ul>`;
     }
 
     async function loadLearning() {
@@ -913,10 +861,6 @@
         }
 
         renderLearning(data.events || []);
-        document.getElementById('feedbackCount').textContent = (data.summary?.feedback_count || 0).toLocaleString(UI_LOCALE);
-        document.getElementById('futureLearningCount').textContent = (data.summary?.learned_future_count || 0).toLocaleString(UI_LOCALE);
-        document.getElementById('overrideCount').textContent = (data.summary?.override_count || 0).toLocaleString(UI_LOCALE);
-        document.getElementById('learningUncategorizedCount').textContent = (data.summary?.uncategorized_count || 0).toLocaleString(UI_LOCALE);
     }
 
     async function reapplyLearning() {

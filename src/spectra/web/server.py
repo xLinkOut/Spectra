@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.background import BackgroundTask
 
-from spectra.column_labels import DATE_FIELDS, DATE_SETTING
+from spectra.column_labels import DATE_FIELDS, DATE_SETTING, default_label_lists
 from spectra.auto_backup import (
     EVERY_DAYS_SETTING, KEEP_SETTING, VALID_EVERY_DAYS, VALID_KEEP, AutoBackup, read_choices,
     run_periodically,
@@ -930,7 +930,9 @@ def page_upload(request: Request):
 def page_settings(request: Request):
     if (redirect := _setup_redirect_if_needed(request)):
         return redirect
-    return templates.TemplateResponse(request, "settings.html", {**_template_context(request), **_setup_choices()})
+    return templates.TemplateResponse(request, "settings.html", {
+        **_template_context(request), **_setup_choices(), "default_labels": default_label_lists(),
+    })
 
 
 @app.get("/welcome", response_class=HTMLResponse)

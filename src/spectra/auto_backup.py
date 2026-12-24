@@ -12,14 +12,16 @@ import logging
 import os
 import re
 import shutil
+import sqlite3
 import tempfile
 import threading
 import time
-from datetime import datetime, timezone
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from spectra.backup import create_backup
+from spectra.backup import create_backup, replace_database
 from spectra.config import Settings
 from spectra.db import BookmarkDB
 
@@ -35,6 +37,9 @@ CHECK_SECONDS = 600
 
 FOLDER_ERROR = "The backup folder is not writable or the disk is full."
 COPY_ERROR = "The database could not be copied."
+MISSING_ERROR = "This copy is no longer in the backup folder."
+RESTORE_ERROR = "The copy could not be restored. Nothing was changed."
+FIRST_BACKUP_ERROR = "Nothing was changed, because a backup could not be made first. Check the backup folder."
 
 # Only files with this exact name are ever removed.
 _NAME_RE = re.compile(r"spectra-\d{8}-\d{6}\.db")
@@ -86,6 +91,59 @@ class AutoBackup:
             "last_at": datetime.fromtimestamp(latest, timezone.utc).isoformat() if latest else None,
             "error": self._error,
         }
+
+    def copies(self, settings: Settings) -> list[dict[str, Any]]:
+        """Describe every copy, newest first; one that cannot be read has no count."""
+        try:
+            paths = self._copies(settings.backup_dir)
+        except OSError:
+            return []
+        found = []
+        for path in reversed(paths):
+            try:
+                stat = path.stat()
+                # Copies never change, so no lock is needed, not even on a network disk.
+                uri = f"{path.resolve().as_uri()}?mode=ro&immutable=1"
+                with closing(sqlite3.connect(uri, uri=True)) as copy:
+                    transactions = copy.execute("SELECT COUNT(*) FROM tx_history").fetchone()[0]
+            except OSError:
+                continue
+            except sqlite3.Error:
+                transactions = None
+            found.append({
+                "name": path.name,
+                "at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                "bytes": stat.st_size,
+                "transactions": transactions,
+            })
+        return found
+
+    def restore(self, settings: Settings, name: str, keep_settings: tuple[str, ...] = ()) -> str:
+        """Go back to a copy, after backing up the current ledger; return the error, if any."""
+        with self._lock:
+            try:
+                source = next((path for path in self._copies(settings.backup_dir) if path.name == name), None)
+                if source is None:
+                    return MISSING_ERROR
+                if source.stat().st_size > settings.max_backup_bytes:
+                    raise ValueError("The copy exceeds the configured size limit")
+                with tempfile.TemporaryDirectory(prefix="spectra-restore-") as local:
+                    # Taken first: the backup below may remove the oldest copy.
+                    chosen = Path(local) / "chosen.db"
+                    shutil.copyfile(source, chosen)
+                    ready = create_backup(chosen, Path(local) / "ready.db")
+                    with BookmarkDB(settings.db_path) as current, BookmarkDB(ready) as restored:
+                        for key in keep_settings:
+                            restored.set_app_setting(key, current.get_app_setting(key, "") or "")
+                    self._back_up(settings)
+                    if self._error:
+                        return FIRST_BACKUP_ERROR
+                    replace_database(ready, settings.db_path)
+            except Exception as exc:
+                logger.error("Ledger restore failed (%s)", type(exc).__name__)
+                return RESTORE_ERROR
+        logger.warning("Ledger restored from %s", name)
+        return ""
 
     def run(self, settings: Settings) -> dict[str, Any]:
         """Back up now, whatever the frequency."""
@@ -141,8 +199,10 @@ class AutoBackup:
                     shutil.copyfileobj(source, target, 1024 * 1024)
                     target.flush()
                     os.fsync(target.fileno())
-                name = datetime.now(timezone.utc).strftime("spectra-%Y%m%d-%H%M%S.db")
-                os.replace(temporary, directory / name)
+                now = datetime.now(timezone.utc)
+                while (target_path := directory / now.strftime("spectra-%Y%m%d-%H%M%S.db")).exists():
+                    now += timedelta(seconds=1)
+                os.replace(temporary, target_path)
             finally:
                 temporary.unlink(missing_ok=True)
 

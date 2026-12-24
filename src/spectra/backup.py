@@ -5,8 +5,11 @@ from __future__ import annotations
 import os
 import sqlite3
 import tempfile
+import time
 from contextlib import closing
 from pathlib import Path
+
+_REPLACE_SECONDS = 15
 
 
 def _readonly_connection(path: Path) -> sqlite3.Connection:
@@ -69,3 +72,18 @@ def restore_backup(source: str | Path, destination: str | Path) -> Path:
         if sidecar.exists():
             raise FileExistsError(f"Stop Spectra and preserve the SQLite sidecar first: {sidecar}")
     return _publish_new_database(Path(source), Path(destination))
+
+
+def replace_database(source: str | Path, destination: str | Path) -> None:
+    """Put a snapshot in the place of a database in use, completely or not at all."""
+    deadline = time.monotonic() + _REPLACE_SECONDS
+
+    def give_up(*_progress: int) -> None:
+        # SQLite tries again for as long as another connection is writing.
+        if time.monotonic() > deadline:
+            raise TimeoutError("The database is busy")
+
+    with closing(_readonly_connection(Path(source))) as snapshot:
+        _validate_database(snapshot)
+        with closing(sqlite3.connect(destination, timeout=1)) as live:
+            snapshot.backup(live, progress=give_up)

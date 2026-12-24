@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Restore a backup from **Settings → Data and security**; the current data is backed up first and the login password does not change
 - A short first-run setup for language, theme, currency, time zone, and financial month, which can be opened again from **Settings → General**; the time zone decides when a new day starts, also in Docker, where it was always UTC
 - Search transactions from every page (also with the `/` key); the sidebar shows how many transactions to review and when the accounts were last updated, and switches between light and dark
 - After an upload, the page shows how each column is read, with a few of its values; changing one teaches Spectra that name for later files, and columns can be marked as not used
@@ -50,6 +51,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
+- Emptying the database makes a backup first and stops if that fails; the CSV downloaded from Settings has every column, including currency and account; the page is shorter
 - Settings → Automation and Settings → Import are shorter: rules read as sentences and show the matching transactions while you write them, and column names are closed rows where the names you added stand out
 - The Docker image reinstalls the dependencies only when they change, so updates build much faster
 - Settings save the base currency and the start of the financial month as soon as they change, without a button; the day is chosen from a list, and languages show a flag

@@ -26,11 +26,10 @@
                     <small>{{ _("Amounts already saved keep their currency.") }}</small>
             </div>
             <div class="settings-control-group">
-                <select class="settings-select" id="baseCurrencySelect" aria-label="{{ _("Base currency") }}">
+                <select class="settings-select" id="baseCurrencySelect" aria-label="{{ _("Base currency") }}" onchange="saveBaseCurrency(this)">
                     {% for code in currencies %}<option value="{{ code }}" {% if code == base_currency %}selected{% endif %}>{{ code }}</option>
                     {% endfor %}
                 </select>
-                <button class="btn btn-primary btn-sm" id="saveCurrencyBtn" type="button" onclick="saveBaseCurrency()">{{ _("Save base currency") }}</button>
             </div>
         </div>
     </div>
@@ -54,7 +53,6 @@
                     <option value="light">{{ _("Light") }}</option>
                     <option value="dark">{{ _("Dark") }}</option>
                 </select>
-                <span class="settings-badge" id="themeStatus">—</span>
             </div>
         </div>
     </div>
@@ -85,7 +83,7 @@
             </div>
             <div class="settings-control-group">
                 <select class="settings-select" id="languagePreference" aria-label="{{ _("Interface language") }}" onchange="saveLanguage(this)">
-                    <option value="auto">{{ _("Auto") }}</option>
+                    <option value="auto">🌐 {{ _("Auto") }}</option>
                     {% for code, name in ui_languages.items() %}<option value="{{ code }}" lang="{{ code }}" {% if code == language %}selected{% endif %}>{{ name }}</option>
                     {% endfor %}
                 </select>
@@ -116,23 +114,14 @@
                 <small>{{ _("Choose a fixed day (1-28) or use the last Monday-Friday of each month.") }}</small>
             </div>
             <div class="settings-control-group">
-                <select class="settings-select" id="cycleMode" aria-label="{{ _("Financial month starts on") }}" onchange="updateCycleModeUI()">
+                <select class="settings-select" id="cycleMode" aria-label="{{ _("Financial month starts on") }}" onchange="saveCyclePreference(this)">
                     <option value="fixed">{{ _("Fixed day") }}</option>
                     <option value="last_business_day">{{ _("Last business day") }}</option>
                 </select>
-                <div class="day-stepper" id="cycleFixedDayStepper">
-                    <button class="day-stepper-btn" type="button" onclick="adjustCycleDayStep(-1)" aria-label="{{ _("Decrease day") }}">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                    </button>
-                    <div class="day-stepper-value">
-                        <span id="cycleStartDayNum">1</span><span class="day-stepper-ord" id="cycleStartDayOrd"></span>
-                    </div>
-                    <button class="day-stepper-btn" type="button" onclick="adjustCycleDayStep(1)" aria-label="{{ _("Increase day") }}">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                    </button>
-                </div>
-                <input type="hidden" id="cycleStartDay" value="1">
-                <button class="btn btn-primary btn-sm" id="saveCycleBtn" type="button" onclick="saveCyclePreference()">{{ _("Save") }}</button>
+                <select class="settings-select" id="cycleStartDay" aria-label="{{ _("Day of the month") }}" onchange="saveCyclePreference(this)">
+                    {% for day in range(1, 29) %}<option>{{ day }}</option>
+                    {% endfor %}
+                </select>
             </div>
         </div>
         <div class="settings-row">
@@ -543,74 +532,8 @@
         loginRequest('/api/settings/login/disable', 'POST', { current_password: current.value });
     }
 
-    function ordSuffix(d) {
-        if (UI_LANGUAGE !== 'en') return '';
-        if (d >= 11 && d <= 13) return 'th';
-        switch (d % 10) {
-            case 1: return 'st';
-            case 2: return 'nd';
-            case 3: return 'rd';
-            default: return 'th';
-        }
-    }
-
-    function getCycleDayValue() {
-        return parseInt(document.getElementById('cycleStartDay').value, 10) || 1;
-    }
-
-    function getCycleModeValue() {
-        return document.getElementById('cycleMode')?.value || 'fixed';
-    }
-
-    const MAX_CYCLE_DAY = 28;
-
-    function setCycleDayValue(day) {
-        const clamped = Math.max(1, Math.min(MAX_CYCLE_DAY, day));
-        document.getElementById('cycleStartDay').value = String(clamped);
-        document.getElementById('cycleStartDayNum').textContent = String(clamped);
-        document.getElementById('cycleStartDayOrd').textContent = ordSuffix(clamped);
-    }
-
-    function adjustCycleDayStep(delta) {
-        const current = getCycleDayValue();
-        // Wrap: dec from 1 -> 28, inc from 28 -> 1
-        const next = ((current - 1 + delta + MAX_CYCLE_DAY) % MAX_CYCLE_DAY) + 1;
-        setCycleDayValue(next);
-    }
-
-    function setCycleModeValue(mode) {
-        const normalized = mode === 'last_business_day' ? 'last_business_day' : 'fixed';
-        const select = document.getElementById('cycleMode');
-        if (select) {
-            select.value = normalized;
-        }
-        updateCycleModeUI();
-    }
-
-    function updateCycleModeUI() {
-        const mode = getCycleModeValue();
-        const stepper = document.getElementById('cycleFixedDayStepper');
-        if (stepper) {
-            stepper.style.display = mode === 'fixed' ? '' : 'none';
-        }
-    }
-
-    function updateThemePreferenceUI(state = window.SpectraTheme?.getState()) {
-        const select = document.getElementById('themePreference');
-        const badge = document.getElementById('themeStatus');
-        if (!select || !badge || !state) {
-            return;
-        }
-
-        select.value = state.preference;
-
-        if (state.preference === 'auto') {
-            badge.textContent = state.effectiveTheme === 'dark' ? {{ _js("Auto · System dark") }} : {{ _js("Auto · System light") }};
-        } else {
-            badge.textContent = state.effectiveTheme === 'dark' ? {{ _js("Dark") }} : {{ _js("Light") }};
-        }
-
-        badge.className = `settings-badge ${state.effectiveTheme === 'dark' ? 'theme-dark' : 'theme-light'}`;
+    function updateThemePreferenceUI(state) {
+        document.getElementById('themePreference').value = state.preference;
     }
 
     function initThemePreference() {
@@ -656,8 +579,10 @@
     }
 
     function updateCycleUI(settings) {
-        setCycleModeValue(settings.cycle_mode || 'fixed');
-        setCycleDayValue(settings.fixed_cycle_start_day || settings.cycle_start_day || settings.pay_day || 1);
+        const fixed = settings.cycle_mode !== 'last_business_day';
+        document.getElementById('cycleMode').value = fixed ? 'fixed' : 'last_business_day';
+        document.getElementById('cycleStartDay').hidden = !fixed;
+        if (fixed) document.getElementById('cycleStartDay').value = String(settings.fixed_cycle_start_day || 1);
         const cycle = settings.current_cycle;
         if (cycle) {
             const startFmt = formatSpectraDate(cycle.start, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -672,71 +597,43 @@
         }
     }
 
-    async function saveCyclePreference() {
-        const button = document.getElementById('saveCycleBtn');
-        if (!button) return;
-
-        button.disabled = true;
-        const previousLabel = button.textContent;
-        button.textContent = '...';
-
+    // Save a choice as soon as it changes; if that fails, show the saved one again.
+    async function savePreferences(select, choices, failure) {
+        select.disabled = true;
         try {
-            const mode = getCycleModeValue();
-            const payload = { cycle_mode: mode };
-            if (mode === 'fixed') {
-                payload.pay_day = getCycleDayValue();
-            }
-
             const res = await fetch('/api/settings/preferences', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
+                body: JSON.stringify(choices),
             });
             const data = await res.json();
-            if (!res.ok || !data.ok) {
-                throw new Error(data.error || {{ _js("Financial cycle update failed") }});
-            }
-
-            updateCycleUI(data);
-            showToast({{ _js("Cycle updated: {cycle}", cycle="data.current_cycle.label") }});
+            if (!res.ok || !data.ok) throw new Error(data.error || failure);
+            return data;
         } catch (err) {
-            showToast(err.message || {{ _js("Financial cycle update failed") }}, 'error');
+            showToast(err instanceof TypeError ? failure : err.message || failure, 'error');
+            await loadSettings();
+            return null;
         } finally {
-            button.disabled = false;
-            button.textContent = previousLabel;
+            select.disabled = false;
+            select.focus();
         }
     }
 
-    async function saveBaseCurrency() {
-        const select = document.getElementById('baseCurrencySelect');
-        const button = document.getElementById('saveCurrencyBtn');
-        if (!select || !button) {
-            return;
-        }
+    async function saveCyclePreference(select) {
+        const mode = document.getElementById('cycleMode').value;
+        const choices = { cycle_mode: mode };
+        if (mode === 'fixed') choices.pay_day = Number(document.getElementById('cycleStartDay').value);
+        const data = await savePreferences(select, choices, {{ _js("Financial cycle update failed") }});
+        if (!data) return;
+        updateCycleUI(data);
+        showToast({{ _js("Cycle updated: {cycle}", cycle="data.current_cycle.label") }});
+    }
 
-        button.disabled = true;
-        const previousLabel = button.textContent;
-        button.textContent = '...';
-
-        try {
-            const res = await fetch('/api/settings/preferences', {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ base_currency: select.value }),
-            });
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                throw new Error(data.error || {{ _js("Currency update failed") }});
-            }
-
-            await loadSettings();
-            showToast({{ _js("Base currency set to {currency}", currency="data.currency") }});
-        } catch (err) {
-            showToast(err.message || {{ _js("Currency update failed") }}, 'error');
-        } finally {
-            button.disabled = false;
-            button.textContent = previousLabel;
-        }
+    async function saveBaseCurrency(select) {
+        const data = await savePreferences(select, { base_currency: select.value }, {{ _js("Currency update failed") }});
+        if (!data) return;
+        showToast({{ _js("Base currency set to {currency}", currency="data.currency") }});
+        await loadSettings();
     }
 
     function renderRules(rules) {
@@ -1234,8 +1131,6 @@
         }
     }
 
-    setCycleDayValue(1);
-    setCycleModeValue('fixed');
     initThemePreference();
     loadCategoryHints();
     loadRules();

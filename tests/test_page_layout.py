@@ -81,3 +81,12 @@ def test_setting_links_point_to_existing_groups(client: TestClient, web_settings
     assert {"#settings-setup", "#settings-automation", "#settings-import", "#settings-data"} <= targets
     for target in targets | {"#settings-backups"}:
         assert f'id="{target[1:]}"' in page, target
+
+
+def test_settings_save_on_change_and_languages_show_a_flag(client: TestClient, web_settings) -> None:  # noqa: F811
+    client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
+    settings = client.get("/settings").text
+    for control in ("baseCurrencySelect", "cycleMode", "cycleStartDay"):
+        assert re.search(rf'<select[^>]*id="{control}"[^>]*onchange="save', settings)
+    for page in (settings, client.get("/welcome").text):
+        assert "🇬🇧 English" in page and "🇮🇹 Italiano" in page

@@ -367,8 +367,8 @@
         <div class="settings-row">
             <div class="settings-label">
                 Logo.dev {{ info("logos", "Logo.dev", [
-                    _("Logo.dev is an online service with company logos. Spectra uses it to show the logo of the bank next to each account."),
-                    _("When it is on, only the name of the account is sent, without words such as “account” or “card”. Balances and transactions are never sent."),
+                    _("Logo.dev is an online service with company logos. Spectra uses it to show the logo of the bank next to each account and, if you turn it on below, the logos of merchants."),
+                    _("For accounts, only the name is sent, without words such as “account” or “card”. Balances, amounts, and dates are never sent."),
                     _("A new account takes the sharpest logo that matches its name; without a match, the initials stay. Click its circle in Accounts to change it."),
                     _("Create a free account on logo.dev and copy the secret key, which starts with {prefix}. It is kept in the database, so also in its backups, and it is never shown again.", prefix="<code>sk_</code>"),
                     _("When it is off, you can still upload your own logos."),
@@ -385,6 +385,27 @@
             {% if logo_dev.has_key %}<button class="btn btn-secondary btn-sm" type="button" onclick="setLogoDev({ enabled: false, key: '' })">{{ _("Delete key") }}</button>{% endif %}
             <button class="btn btn-primary btn-sm" type="submit">{{ _("Save") }}</button>
         </form>
+        {% if logo_dev.enabled %}<div class="settings-row">
+            <div class="settings-label">
+                {{ _("Merchant logos") }} {{ info("merchant-logos", _("Merchant logos"), [
+                    _("Shows a logo next to merchants in Transactions, Subscriptions, and Dashboard. Click a circle in Transactions to change it or go back to the initials."),
+                    _("Logo.dev receives the names of the merchants you paid, never amounts or dates. Transfers, withdrawals, salaries, and rent are left out when the statement says so; otherwise the name of a person may be sent too."),
+                    _("Your browser loads the logos from Logo.dev while you view a page, without using credits."),
+                ]) }}
+            </div>
+            <input class="switch" id="merchantLogosSwitch" type="checkbox" role="switch" aria-label="{{ _("Merchant logos") }}" {% if logo_dev.merchants %}checked{% endif %} autocomplete="off" onchange="saveMerchantLogos({ enabled: this.checked })">
+        </div>
+        {% if logo_dev.merchants %}<div class="settings-row">
+            <div class="settings-label">
+                {{ _("Logos to download each month") }} {{ info("logo-copies", _("Logos to download each month"), [
+                    _("Logos of merchants with at least 3 transactions are downloaded and kept here, so they no longer depend on Logo.dev. Each one uses {credits} credits, once. The free plan of Logo.dev has 500 credits a month.", credits=2),
+                ]) }}
+                <small>{{ _("Downloaded this month: {n}", n=logo_dev.copied) }}</small>
+            </div>
+            <select class="settings-select" id="logoCopies" aria-label="{{ _("Logos to download each month") }}" autocomplete="off" onchange="saveMerchantLogos({ copies: Number(this.value) })">
+                {% for count, credits in copy_choices %}<option value="{{ count }}" {% if count == logo_dev.copies %}selected{% endif %}>{% if count %}{{ _("{n} (up to {credits} credits)", n=count, credits=credits) }}{% else %}{{ _("None") }}{% endif %}</option>{% endfor %}
+            </select>
+        </div>{% endif %}{% endif %}
     </div>
 
     <div class="settings-group settings-danger-zone" id="settings-danger">
@@ -392,7 +413,7 @@
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Reset Local Database") }}
-                <small>{{ _("Deletes transactions, accounts, learned merchants, corrections, and budgets. Rules and settings stay.") }}</small>
+                <small>{{ _("Deletes transactions, accounts, learned merchants, corrections, and budgets. Rules, settings, and downloaded logos stay.") }}</small>
             </div>
             <button class="btn btn-danger" id="resetDbBtn" onclick="resetDatabase()">{{ _("Reset DB") }}</button>
         </div>
@@ -656,7 +677,7 @@
     }
 
     // Logo.dev: the first time the switch asks for the key, then it only turns the service on and off.
-    const logoDev = {{ logo_dev|tojson }};
+    const logoDev = {{ {"enabled": logo_dev.enabled, "has_key": logo_dev.has_key}|tojson }};
 
     function showLogoKeyForm(open) {
         const form = document.getElementById('logoKeyForm');
@@ -693,6 +714,23 @@
             showToast(err.message, 'error');
             controls.forEach(item => { item.disabled = false; });
             if (!body.key) document.getElementById('logoSwitch').checked = logoDev.enabled;
+        }
+    }
+
+    async function saveMerchantLogos(body) {
+        try {
+            const res = await fetch('/api/settings/merchant-logos', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || {{ _js("Server error {code}", code="res.status") }});
+            if ('enabled' in body) location.reload();
+            else showToast({{ _js("Setting saved") }});
+        } catch (err) {
+            showToast(err.message, 'error');
+            setTimeout(() => location.reload(), 2500);
         }
     }
 

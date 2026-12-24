@@ -82,10 +82,13 @@
     <datalist id="txCategoryHints"></datalist>
     <div class="pagination" id="pagination"></div>
 </div>
+{% if show_merchant_logos %}{% include "_logo_dialog.html" %}{% endif %}
 {% endblock %}
 
 {% block scripts %}
 {% from "_icons.html" import empty_state %}
+{% include "_avatars.html" %}
+{% if show_merchant_logos %}{% include "_logo_picker.html" %}{% endif %}
 <script>
     let currentPage = 1;
     let categories = [];
@@ -311,10 +314,11 @@
             html += `<tr>
             ${uncategorizedOnly ? `<td class="tx-select">${checkbox}</td>` : ''}
             <td class="date-cell">${formatSpectraDate(t.date)}</td>
-            <td class="tx-merchant">
-                <button type="button" class="editable" title="{{ _("Edit") }}" onclick="editField(this, ${jsArg(t.id)}, 'merchant')">${escapeHtml(t.merchant)}</button>
-                ${extraBadges.length ? `<div class="tx-meta-row">${extraBadges.join('')}</div>` : ''}
-            </td>
+            <td class="tx-merchant"><div class="merchant-cell">
+                ${merchantLogosOn ? `<button class="avatar-button" type="button" title="{{ _("Choose a logo") }}" aria-label="{{ _("Logo of {account}", account="${escapeHtml(t.merchant)}") }}" onclick="pickMerchantLogo(${jsArg(t.merchant)})">${merchantLogoSlot(t.merchant)}</button>` : ''}
+                <div><button type="button" class="editable" title="{{ _("Edit") }}" onclick="editField(this, ${jsArg(t.id)}, 'merchant')">${escapeHtml(t.merchant)}</button>
+                ${extraBadges.length ? `<div class="tx-meta-row">${extraBadges.join('')}</div>` : ''}</div>
+            </div></td>
             <td class="tx-category">
                 <button type="button" class="${badgeClass}" title="{{ _("Edit") }}" onclick="editField(this, ${jsArg(t.id)}, 'category')">
                     <span class="badge-dot" style="${dotColor}"></span>
@@ -338,6 +342,18 @@
             check.addEventListener('change', updateSelectAllButtonState);
         });
         updateSelectAllButtonState();
+    }
+
+    function pickMerchantLogo(merchant) {
+        const keep = async body => {
+            try {
+                await logoRequest('/api/merchant-logos', 'PUT', { name: merchant, ...body });
+                loadMerchantLogos();
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        };
+        openLogoPicker(merchant, logo => keep({ logo }), (domain, preview) => keep({ domain, preview }));
     }
 
     function transferSelectHtml(t) {
@@ -573,5 +589,6 @@
 
     loadCategories();
     loadAccountOptions().finally(() => loadTransactions());
+    loadMerchantLogos();
 </script>
 {% endblock %}

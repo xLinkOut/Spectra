@@ -12,6 +12,7 @@ from typing import Any
 from spectra.account_store import AccountStore
 from spectra.column_labels import ColumnLabelStore
 from spectra.contributions import ContributionStore
+from spectra.merchant_logos import MerchantLogoStore
 from spectra.money import as_decimal, decimal_text, minor_units
 from spectra.private_files import prepare_private_file
 
@@ -199,7 +200,7 @@ transfer_account_id
 _COUNTED = "excluded_from_spend = 0 AND transfer_status != 'suggested'"
 
 
-class BookmarkDB(AccountStore, ContributionStore, ColumnLabelStore):
+class BookmarkDB(AccountStore, ContributionStore, ColumnLabelStore, MerchantLogoStore):
     """Thin wrapper around a SQLite database for dedup tracking."""
 
     def __init__(self, db_path: Path | str) -> None:
@@ -279,6 +280,7 @@ class BookmarkDB(AccountStore, ContributionStore, ColumnLabelStore):
         """)
         self._migrate_accounts()
         self._migrate_column_labels()
+        self._migrate_merchant_logos()
         self._migrate_contributions()
         self._conn.executescript(
             """
@@ -1652,6 +1654,7 @@ class BookmarkDB(AccountStore, ContributionStore, ColumnLabelStore):
             "user_overrides",
             "budget_limits",
             "learning_feedback",
+            "merchant_logos",
         ]
 
         deleted_counts: dict[str, int] = {}

@@ -359,6 +359,13 @@ A debit card that draws straight from a current account is not a separate accoun
 already in the account's statement. Create an entry for a card only when it has its own balance
 (prepaid) or is settled later (credit card).
 
+Click the circle next to an account to choose its logo. Uploaded pictures are kept in the `logos` folder
+next to the database (`data/logos` with Docker) and offered for other accounts; you can also copy PNG,
+JPEG, or WebP files there. The folder is not part of the automatic backups, but each account keeps its
+own copy of the logo in the database. To search logos by bank name, turn on **Settings → Data and
+security → Bank logos with Logo.dev** and enter a [Logo.dev](https://logo.dev) secret key. Spectra then
+sends account names, without generic words such as "account", to Logo.dev. It is off by default.
+
 For folder imports, use one subfolder per account, named after it: `inbox/credit-generic/`.
 Folders that match no account are left untouched. An import saved under the wrong account can be
 undone from **Import → Recent imports**.

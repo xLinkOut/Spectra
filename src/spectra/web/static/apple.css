@@ -875,3 +875,24 @@ html { scrollbar-gutter: stable; }
 .icon-action:hover { background: var(--bg-hover); color: var(--text); }
 .account-actions { flex-wrap: nowrap; gap: 2px; }
 .import-target { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.avatar-button { display: inline-grid; flex: 0 0 auto; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.avatar-button:hover { box-shadow: 0 0 0 3px var(--bg-hover); }
+.avatar-button[aria-busy="true"] { animation: avatar-wait 1s ease-in-out infinite alternate; }
+@keyframes avatar-wait { to { opacity: .35; } }
+.logo-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
+.logo-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.logo-search { display: flex; gap: 8px; margin-bottom: 14px; }
+.logo-search input { flex: 1; min-width: 0; }
+.logo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.logo-grid:empty { display: none; }
+#logoResults { margin: 12px 0; padding-top: 12px; border-top: 1px solid var(--border-light); }
+.logo-tile { display: grid; width: 100%; padding: 10px 4px; justify-items: center; align-content: start; gap: 7px; border: 0; border-radius: 12px; background: none; color: var(--text-muted); font: inherit; font-size: 11px; cursor: pointer; }
+.logo-tile:hover { background: var(--bg-hover); color: var(--text); }
+.logo-tile:disabled { opacity: .5; cursor: progress; }
+.logo-tile > span:last-child { display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.logo-tile .account-avatar { width: 52px; height: 52px; font-size: 17px; }
+.logo-upload { border: 1px dashed var(--border); color: var(--text-muted); }
+.logo-saved { position: relative; }
+.logo-delete { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-muted); font-size: 11px; cursor: pointer; }
+.logo-delete:hover { background: var(--bg-hover); color: var(--negative); }
+.confirm-dialog .logo-note { margin: 14px 0; }

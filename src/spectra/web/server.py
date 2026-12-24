@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.responses import JSONResponse as PlainJSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -53,6 +53,10 @@ from spectra.services.enrichment.storage import FXRateCache
 from spectra.services.importer import service as importer
 from spectra.services.importer.store import ImportJobStore
 from spectra.services.ledger.service import Ledger
+from spectra.logos import (
+    ENABLED_SETTING, IMAGE_TYPES, KEY_SETTING, LogoServiceError, active_key, fetch_logo, find_logo, first_logo,
+    list_logos, save_logo, search_logos, valid_key,
+)
 from spectra.ml_classifier import build_seed_data
 from spectra.money import as_decimal, decimal_text, quantize_money
 from spectra.recurring import detect_recurring_kind
@@ -940,8 +944,10 @@ def page_upload(request: Request):
 def page_settings(request: Request):
     if (redirect := _setup_redirect_if_needed(request)):
         return redirect
+    with _get_db() as db:
+        logo_dev = {"enabled": bool(active_key(db)), "has_key": bool(db.get_app_setting(KEY_SETTING, ""))}
     return templates.TemplateResponse(request, "settings.html", {
-        **_template_context(request), **_setup_choices(), "default_labels": default_label_lists(),
+        **_template_context(request), **_setup_choices(), "default_labels": default_label_lists(), "logo_dev": logo_dev,
     })
 
 
@@ -972,6 +978,8 @@ def page_accounts(request: Request):
     context = _template_context(request)
     with _get_db() as db:
         used = [_resolve_base_currency(load_settings(), db), *(item["currency"] for item in db.list_accounts())]
+        logo_key = active_key(db)
+    context["logo_search"] = bool(logo_key)
     context["currencies"] = list(dict.fromkeys((*_CURRENCIES, *used)))
     return templates.TemplateResponse(request, "accounts.html", context)
 
@@ -1776,7 +1784,104 @@ def api_create_account(body: dict[str, Any]):
     fields = {key: body[key] for key in _ACCOUNT_FIELDS if key in body}
     with _get_db() as db:
         fields["currency"] = fields.get("currency") or _resolve_base_currency(load_settings(), db)
-        return _ledger_result(db.create_account(fields))
+        result = db.create_account(fields)
+        key = active_key(db)
+    # Accounts created while importing, or before the page found a logo.
+    if key and "logo" not in fields and not result.get("error"):
+        account = result["account"]
+        if logo := first_logo(key, account["name"]):
+            with _get_db() as db:
+                result = db.update_account(account["account_id"], {"logo": logo})
+    return _ledger_result(result)
+
+
+# ── API: Account logos ───────────────────────────────────────────
+
+
+@app.get("/api/logos")
+def api_logos():
+    """List the pictures kept by this Spectra."""
+    return {"logos": list_logos(load_settings().logos_dir)}
+
+
+@app.post("/api/logos")
+def api_save_logo(body: dict[str, Any]):
+    """Keep an uploaded picture, to offer it for other accounts too."""
+    try:
+        return {"ok": True, "file": save_logo(load_settings().logos_dir, str(body.get("name") or ""), body.get("image"))}
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.get("/api/logos/{name}")
+def api_logo_file(name: str):
+    path = find_logo(load_settings().logos_dir, name)
+    if path is None:
+        return JSONResponse({"error": "Logo not found"}, status_code=404)
+    return FileResponse(
+        path, media_type=IMAGE_TYPES[path.suffix.lower()],
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache"},
+    )
+
+
+@app.delete("/api/logos/{name}")
+def api_delete_logo(name: str):
+    """Forget a picture; accounts using it keep their own copy."""
+    path = find_logo(load_settings().logos_dir, name)
+    if path is None:
+        return JSONResponse({"error": "Logo not found"}, status_code=404)
+    path.unlink(missing_ok=True)
+    return {"ok": True}
+
+
+def _ask_logo_dev(ask: Any) -> dict[str, Any] | JSONResponse:
+    """Run a Logo.dev request, if the service is on."""
+    with _get_db() as db:
+        key = active_key(db)
+    if not key:
+        return JSONResponse({"error": "Turn on Logo.dev in Settings first."}, status_code=409)
+    try:
+        return ask(key)
+    except LogoServiceError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)
+
+
+@app.post("/api/logo-search")
+def api_search_logos(body: dict[str, Any]):
+    """Look for companies by name on Logo.dev."""
+    name = str(body.get("name") or "")[:60]
+    return _ask_logo_dev(lambda key: {"results": search_logos(key, name)})
+
+
+@app.post("/api/logo-search/logo")
+def api_fetch_logo(body: dict[str, Any]):
+    """Download the logo of one of the companies found."""
+    domain = str(body.get("domain") or "").lower()
+    logo = _ask_logo_dev(lambda key: {"logo": fetch_logo(key, domain)})
+    if isinstance(logo, dict) and not logo["logo"]:
+        return JSONResponse({"error": "This logo is not available. Try another one."}, status_code=404)
+    return logo
+
+
+@app.put("/api/settings/logo-dev")
+def api_set_logo_dev(body: dict[str, Any]):
+    """Turn Logo.dev on or off; a new key is tried first, an empty one is deleted."""
+    enabled = body.get("enabled") is True
+    with _get_db() as db:
+        saved = str(db.get_app_setting(KEY_SETTING, "") or "")
+    key = str(body["key"] or "").strip() if "key" in body else saved
+    if enabled:
+        if not valid_key(key):
+            return JSONResponse({"error": "Enter the secret key of Logo.dev, which starts with sk_."}, status_code=400)
+        if key != saved:
+            try:
+                search_logos(key, "Visa")
+            except LogoServiceError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+    with _get_db() as db:
+        db.set_app_setting(KEY_SETTING, key)
+        db.set_app_setting(ENABLED_SETTING, "1" if enabled else "")
+    return {"ok": True, "enabled": enabled, "has_key": bool(key)}
 
 
 @app.patch("/api/accounts/{account_id}")

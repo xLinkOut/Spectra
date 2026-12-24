@@ -157,10 +157,9 @@ def match_distance(name: str, company: str, domain: str) -> int | None:
 def _owns_name(name: str, domain: str) -> bool:
     """Whether the address is the name itself, such as amazon.com and not amazon-jobs.it.
 
-    Those of other countries do not count: coop.ch is not the Italian Coop.
+    Only the usual endings count: coop.ch and coop.farm are not the Italian Coop.
     """
-    ending = domain[domain.rfind("."):]
-    if len(ending) == 3 and ending not in (_HOME_DOMAIN, ".eu"):
+    if not domain.endswith((_HOME_DOMAIN, ".com", ".eu")):
         return False
     label = _brand_words(domain.split(".")[0].replace("-", " "))
     return "".join(label) == "".join(_brand_words(" ".join(search_terms(name)[:1])))

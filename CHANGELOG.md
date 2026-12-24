@@ -8,7 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- Choose account logos from your own pictures, kept in the `logos` folder of the data directory, or search them by bank name with Logo.dev, optional and off by default, in **Settings → Data and security**
+- Choose account logos from your own pictures, kept in the `logos` folder of the data directory, or search them by bank name with Logo.dev, optional and off by default, where new accounts take only a logo that matches their name, sharp ones first, in **Settings → Data and security**
 - Give each account a logo in **Accounts**, or keep its colored initials; the picture stays in the database. **Import** on an account opens the import page with that account already chosen
 - In **Transactions**, a name or category can be changed for **Only this transaction**, without teaching it to Spectra
 - Restore a backup from **Settings → Data and security**; the current data is backed up first and the login password does not change

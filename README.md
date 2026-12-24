@@ -363,8 +363,10 @@ Click the circle next to an account to choose its logo. Uploaded pictures are ke
 next to the database (`data/logos` with Docker) and offered for other accounts; you can also copy PNG,
 JPEG, or WebP files there. The folder is not part of the automatic backups, but each account keeps its
 own copy of the logo in the database. To search logos by bank name, turn on **Settings → Data and
-security → Bank logos with Logo.dev** and enter a [Logo.dev](https://logo.dev) secret key. Spectra then
-sends account names, without generic words such as "account", to Logo.dev. It is off by default.
+security → Logo.dev** and enter a [Logo.dev](https://logo.dev) secret key. Spectra then sends account
+names, without generic words such as "account", to Logo.dev. A new account takes a logo by itself only
+when the company name matches; the same name, `.it` sites, and sharp pictures are preferred. It is off
+by default.
 
 For folder imports, use one subfolder per account, named after it: `inbox/credit-agricole/`.
 Folders that match no account are left untouched. An import saved under the wrong account can be

@@ -366,16 +366,17 @@
         </div>
         <div class="settings-row">
             <div class="settings-label">
-                {{ _("Bank logos with Logo.dev") }} {{ info("logos", _("Bank logos with Logo.dev"), [
-                    _("When it is on, the name of an account is sent to Logo.dev to find its logo. Nothing else is sent: no balances, no transactions."),
-                    _("A new account takes the first logo found. Click its circle in Accounts to choose another one, or to go back to the initials."),
+                Logo.dev {{ info("logos", "Logo.dev", [
+                    _("Logo.dev is an online service with company logos. Spectra uses it to show the logo of the bank next to each account."),
+                    _("When it is on, only the name of the account is sent, without words such as “account” or “card”. Balances and transactions are never sent."),
+                    _("A new account takes the sharpest logo that matches its name; without a match, the initials stay. Click its circle in Accounts to change it."),
                     _("Create a free account on logo.dev and copy the secret key, which starts with {prefix}. It is kept in the database, so also in its backups, and it is never shown again.", prefix="<code>sk_</code>"),
                     _("When it is off, you can still upload your own logos."),
                 ]) }}
             </div>
             <div class="settings-control-group">
                 {% if logo_dev.has_key %}<button class="btn btn-secondary btn-sm" id="changeLogoKey" type="button" onclick="showLogoKeyForm(true)">{{ _("Change key") }}</button>{% endif %}
-                <input class="switch" id="logoSwitch" type="checkbox" role="switch" aria-label="{{ _("Bank logos with Logo.dev") }}" {% if logo_dev.enabled %}checked{% endif %} autocomplete="off" onchange="switchLogoDev(this)">
+                <input class="switch" id="logoSwitch" type="checkbox" role="switch" aria-label="Logo.dev" {% if logo_dev.enabled %}checked{% endif %} autocomplete="off" onchange="switchLogoDev(this)">
             </div>
         </div>
         <form class="login-form" id="logoKeyForm" onsubmit="saveLogoKey(event)" hidden>

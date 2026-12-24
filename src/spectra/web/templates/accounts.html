@@ -295,7 +295,50 @@
         return data;
     }
 
-    // A new account takes the first logo found for its name, until one is chosen by hand.
+    // Logo.dev enlarges small pictures and does not say so: the pixels tell.
+    // An enlarged picture has soft edges, or most of its edges on a coarse grid of blocks.
+    function isSharp(image) {
+        const size = 128;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, size, size);
+        context.drawImage(image, 0, 0, size, size);
+        const { data } = context.getImageData(0, 0, size, size);
+        const steps = [];
+        let low = 255, high = 0, total = 0, onGrid = 0;
+        for (let i = 0; i < data.length; i += 4) {
+            let step = 0;
+            for (let c = i; c < i + 3; c += 1) {
+                low = Math.min(low, data[c]);
+                high = Math.max(high, data[c]);
+                if ((i / 4 + 1) % size) step = Math.max(step, Math.abs(data[c] - data[c + 4]));
+            }
+            steps.push(step);
+            total += step;
+            if ((i / 4 + 1) % 4 === 0) onGrid += step;
+        }
+        steps.sort((a, b) => b - a);
+        return onGrid < 0.6 * total && steps[60] >= 0.4 * (high - low);
+    }
+
+    // Loads the previews in the browser: companies without a logo are left out, sharp logos go first.
+    async function sharpestFirst(results) {
+        const checked = await Promise.all(results.map(result => new Promise(resolve => {
+            const image = new Image();
+            const done = sharp => { clearTimeout(timer); resolve({ ...result, sharp }); };
+            const timer = setTimeout(() => done(false), 4000);
+            image.crossOrigin = 'anonymous';
+            image.referrerPolicy = 'no-referrer';
+            image.onload = () => { try { done(isSharp(image)); } catch (err) { done(false); } };
+            image.onerror = () => done(null);
+            image.src = result.preview;
+        })));
+        return checked.filter(({ sharp }) => sharp !== null).sort((a, b) => b.match - a.match || b.sharp - a.sharp);
+    }
+
+    // A new account takes the best logo that matches its name, until one is chosen by hand.
     async function suggestLogo() {
         const name = accountForm.elements.name.value.trim();
         if (!logoSearchOn || editingId || logoChosen || !name) return;
@@ -305,7 +348,8 @@
         let logo = '';
         try {
             const { results } = await logoRequest('/api/logo-search', 'POST', { name });
-            for (const { domain } of results.slice(0, 3)) {
+            const matches = await sharpestFirst(results.filter(({ match }) => match));
+            for (const { domain } of matches.slice(0, 3)) {
                 if (search !== formSearch) return;
                 logo = await logoRequest('/api/logo-search/logo', 'POST', { domain }).then(data => data.logo, () => '');
                 if (logo) break;
@@ -394,11 +438,12 @@
         if (!name.trim()) return;
         showLogoNote({{ _js("Searching…") }});
         try {
-            const { results } = await logoRequest('/api/logo-search', 'POST', { name });
+            const found = await logoRequest('/api/logo-search', 'POST', { name });
+            const results = await sharpestFirst(found.results);
             if (search !== dialogSearch) return;
             // The browser loads these previews from Logo.dev; only the chosen one is kept.
             box.innerHTML = results.map(({ name: company, domain, preview }) => logoTile(
-                `<span class="account-avatar has-logo"><img src="${escapeHtml(preview)}" alt="" referrerpolicy="no-referrer" onerror="this.closest('.logo-tile').remove()"></span>`,
+                `<span class="account-avatar has-logo"><img src="${escapeHtml(preview)}" alt="" crossorigin="anonymous" referrerpolicy="no-referrer" onerror="this.closest('.logo-tile').remove()"></span>`,
                 `${company} · ${domain}`, `useFoundLogo(${jsArg(domain)}, this)`)).join('');
             showLogoNote(results.length ? '' : {{ _js("Nothing found. Try the name of the bank.") }});
         } catch (err) {

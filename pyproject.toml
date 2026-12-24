@@ -71,7 +71,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 spectra = ["defaults/*.json"]
-"spectra.web" = ["templates/*.html", "static/*.css", "locales/*.json"]
+"spectra.web" = ["templates/*.html", "static/*.css", "static/*.svg", "locales/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

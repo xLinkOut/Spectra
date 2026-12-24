@@ -56,6 +56,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
+- A new, larger logo in the sidebar, easy to see in both themes and also used as the browser tab icon
 - Currency lists show symbols and include every currency with daily rates; the actions in **Accounts** are icons
 - Pages and lists without data all show the same box, with one button to go on; before the first import, only that box is shown
 - Settings explain the more complex options behind an (i) instead of long descriptions

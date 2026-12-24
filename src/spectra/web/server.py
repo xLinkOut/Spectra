@@ -26,8 +26,8 @@ from starlette.background import BackgroundTask
 
 from spectra.column_labels import DATE_FIELDS, DATE_SETTING, default_label_lists
 from spectra.auto_backup import (
-    EVERY_DAYS_SETTING, KEEP_SETTING, VALID_EVERY_DAYS, VALID_KEEP, AutoBackup, read_choices,
-    run_periodically,
+    EVERY_DAYS_SETTING, FIRST_BACKUP_ERROR, KEEP_SETTING, MISSING_ERROR, VALID_EVERY_DAYS, VALID_KEEP, AutoBackup,
+    read_choices, run_periodically,
 )
 from spectra.accounts import ACCOUNT_TYPES
 from spectra.ai import CategorisedTransaction
@@ -73,7 +73,7 @@ from spectra.web.i18n import (
     set_language, translate_dates, translate_message,
 )
 from spectra.web.login import (
-    MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, SESSION_COOKIE, Login, LoginMiddleware, TooManyAttempts,
+    LOGIN_SETTING_KEY, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, SESSION_COOKIE, Login, LoginMiddleware, TooManyAttempts,
     safe_next_path, set_session_cookie,
 )
 
@@ -1695,6 +1695,21 @@ def api_back_up_now():
     return JSONResponse(status, status_code=500 if status["error"] else 200)
 
 
+@app.get("/api/backups/copies")
+def api_list_backups():
+    """List the copies that can be restored, newest first."""
+    return {"copies": auto_backup.copies(load_settings())}
+
+
+@app.post("/api/backups/restore")
+def api_restore_backup(body: dict[str, Any]):
+    """Replace the ledger with one of its copies; the login stays as it is now."""
+    error = auto_backup.restore(load_settings(), str(body.get("name") or ""), keep_settings=(LOGIN_SETTING_KEY,))
+    if error:
+        return JSONResponse({"error": error}, status_code=404 if error == MISSING_ERROR else 500)
+    return {"ok": True}
+
+
 @app.post("/api/accounts/{account_id}/up-to-date")
 def api_mark_account_up_to_date(account_id: str):
     """Record that the bank shows nothing new for this account."""
@@ -2244,6 +2259,8 @@ def api_reset_db(body: dict[str, Any]):
             status_code=400,
         )
 
+    if auto_backup.run(load_settings())["error"]:
+        return JSONResponse({"ok": False, "error": FIRST_BACKUP_ERROR}, status_code=500)
     with _get_db() as db:
         deleted = db.reset_all_data()
 

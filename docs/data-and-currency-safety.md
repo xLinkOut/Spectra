@@ -79,7 +79,12 @@ stores it as `spectra-YYYYMMDD-HHMMSS.db` (UTC) in the backup folder. When nothi
 newest copy, that copy is kept as it is instead of adding an equal one. Only files with that name are
 removed when there are more than the number to keep. The copies are not encrypted.
 
-To restore one with Docker, stop the container, set the current database aside, and use the folder that is
+To go back to one, open **Settings → Data and security → Restore a copy**. Spectra checks the copy, backs up
+the current database, and then replaces everything with the copy, settings included; only the login
+password stays as it is. If any step fails, nothing changes. Emptying the database from the same page also makes
+a backup first.
+
+When the web page does not open, restore from the command line. With Docker, stop the container, set the current database aside, and use the folder that is
 already mounted:
 
 ```bash

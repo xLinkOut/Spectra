@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -12,10 +13,11 @@ from fastapi.testclient import TestClient
 
 from spectra import auto_backup as module
 from spectra.auto_backup import COPY_ERROR, FOLDER_ERROR, AutoBackup, run_periodically
-from spectra.backup import restore_backup
+from spectra.backup import replace_database, restore_backup
 from spectra.config import Settings
 from spectra.db import BookmarkDB
-from tests.test_web_server import client, web_settings  # noqa: F401
+from spectra.web import server
+from tests.test_web_server import client, seed_tx, web_settings  # noqa: F401
 
 DAY = 86400
 
@@ -168,3 +170,94 @@ def test_settings_page_and_dashboard_warning(client: TestClient, web_settings: S
     failed = client.post("/api/backups", headers={"accept-language": "it"})
     assert failed.status_code == 500 and failed.json()["error"].startswith("La cartella dei backup")
     assert client.get("/api/reminders").json()["backup_error"] == FOLDER_ERROR
+
+
+def test_restore_goes_back_to_a_copy_after_a_backup(settings: Settings) -> None:
+    backup = AutoBackup()
+    backup.run(settings)
+    first = backup.copies(settings)[0]
+    assert first["transactions"] == 0 and first["bytes"] > 0
+    _set(settings, "note", "second")
+    _set(settings, "login", "current")
+
+    # A page may be reading while the database is replaced.
+    with BookmarkDB(settings.db_path) as reader:
+        assert backup.restore(settings, first["name"], keep_settings=("login",)) == ""
+        assert reader.get_app_setting("note") == "first"
+    with BookmarkDB(settings.db_path) as db:
+        assert (db.get_app_setting("note"), db.get_app_setting("login")) == ("first", "current")
+    assert settings.db_path.stat().st_mode & 0o777 == 0o600
+
+    # The state before the restore can be restored too.
+    latest = backup.copies(settings)[0]
+    assert latest["name"] != first["name"] and backup.restore(settings, latest["name"]) == ""
+    with BookmarkDB(settings.db_path) as db:
+        assert db.get_app_setting("note") == "second"
+
+
+def test_restoring_the_oldest_copy_survives_its_removal(settings: Settings) -> None:
+    backup = AutoBackup()
+    _set(settings, "backup_keep", "5")
+    for index in range(5):
+        _set(settings, "note", str(index))
+        backup.run(settings)
+    oldest = backup.copies(settings)[-1]["name"]
+    _set(settings, "note", "now")
+    assert backup.restore(settings, oldest) == ""
+    assert oldest not in _names(settings) and len(_names(settings)) == 5
+    with BookmarkDB(settings.db_path) as db:
+        assert db.get_app_setting("note") == "0"
+
+
+def test_a_failed_restore_changes_nothing(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    backup = AutoBackup()
+    backup.run(settings)
+    good = _names(settings)[0]
+    broken = "spectra-20200101-000000.db"
+    (settings.backup_dir / broken).write_text("not a database")
+    (settings.db_path.parent / "spectra-20200102-000000.db").write_bytes((settings.backup_dir / good).read_bytes())
+    _set(settings, "note", "now")
+    assert [copy["transactions"] for copy in backup.copies(settings)] == [0, None]
+
+    for name in ("", "../spectra-20200102-000000.db", "spectra-20200102-000000.db", "/etc/passwd"):
+        assert backup.restore(settings, name) == module.MISSING_ERROR
+    assert backup.restore(settings, broken) == module.RESTORE_ERROR
+    with monkeypatch.context() as patch:
+        patch.setattr(module.AutoBackup, "_save_copy", lambda *_args: (_ for _ in ()).throw(OSError("full")))
+        assert backup.restore(settings, good) == module.FIRST_BACKUP_ERROR
+    # Another connection keeps writing.
+    monkeypatch.setattr("spectra.backup._REPLACE_SECONDS", 0.2)
+    writer = sqlite3.connect(settings.db_path)
+    writer.execute("BEGIN IMMEDIATE")
+    snapshot = settings.backup_dir / good
+    with pytest.raises((TimeoutError, sqlite3.OperationalError)):
+        replace_database(snapshot, settings.db_path)
+    writer.rollback()
+    writer.close()
+    with BookmarkDB(settings.db_path) as db:
+        assert db.get_app_setting("note") == "now"
+
+
+def test_reset_and_restore_from_the_page(client: TestClient, web_settings: Settings) -> None:  # noqa: F811
+    with BookmarkDB(web_settings.db_path) as db:
+        db.set_app_setting("base_currency", "EUR")
+        seed_tx(db, tx_id="t1", tx_date="2026-06-01", merchant="Shop", amount=-5, category="Shopping",
+                original_description="SHOP")
+    web_settings.backup_dir.write_text("not a folder")
+    refused = client.post("/api/settings/reset-db", json={"confirm": "RESET"})
+    assert refused.status_code == 500 and refused.json()["error"] == module.FIRST_BACKUP_ERROR
+    assert client.get("/api/settings").json()["tx_count"] == 1
+
+    web_settings.backup_dir.unlink()
+    assert client.post("/api/settings/reset-db", json={"confirm": "RESET"}).status_code == 200
+    assert client.get("/api/settings").json()["tx_count"] == 0
+    copies = client.get("/api/backups/copies").json()["copies"]
+    assert [copy["transactions"] for copy in copies] == [1]
+
+    client.put("/api/settings/login", json={"new_password": "a long password"})
+    assert client.post("/api/backups/restore", json={"name": copies[0]["name"]}).json() == {"ok": True}
+    assert client.get("/api/settings").json()["tx_count"] == 1
+    server.login.forget()
+    client.cookies.clear()
+    assert client.get("/api/backups/copies").status_code == 401, "the current password still protects the data"
+    assert client.post("/api/backups/restore", json={"name": copies[0]["name"]}).status_code == 401

@@ -258,24 +258,6 @@
 <section class="settings-section" id="settings-data">
     <h2 class="sr-only">{{ _("Data and security") }}</h2>
 
-    <div class="settings-group" id="settings-login">
-        <h3>{{ _("Login") }}</h3>
-        <form class="settings-row" id="loginForm" onsubmit="saveLogin(event)">
-            <div class="settings-label">
-                {{ _("Password") }}
-                <small>{{ _("Asked on every new browser, then remembered for 30 days.") }}</small>
-            </div>
-            <div class="settings-control-group">
-                <span class="settings-badge {{ 'local' if login_enabled }}">{{ _("On") if login_enabled else _("Off") }}</span>
-                {% if login_enabled %}<input class="settings-input" name="current" type="password" required autocomplete="current-password" placeholder="{{ _("Current password") }}" aria-label="{{ _("Current password") }}">{% endif %}
-                <input class="settings-input" name="password" type="password" minlength="10" maxlength="200" {% if not login_enabled %}required{% endif %} autocomplete="new-password" placeholder="{{ _("New password") }}" aria-label="{{ _("New password") }}">
-                <input class="settings-input" name="repeat" type="password" maxlength="200" autocomplete="new-password" placeholder="{{ _("Repeat new password") }}" aria-label="{{ _("Repeat new password") }}">
-                <button class="btn btn-primary btn-sm" type="submit">{{ _("Change password") if login_enabled else _("Turn on login") }}</button>
-                {% if login_enabled %}<button class="btn btn-secondary btn-sm" type="button" onclick="disableLogin()">{{ _("Turn off login") }}</button>{% endif %}
-            </div>
-        </form>
-    </div>
-
     <div class="settings-group" id="settings-backups">
         <h3>{{ _("Backups") }}</h3>
         <div class="settings-row">
@@ -300,62 +282,60 @@
                 <small id="backupStatus" role="status">{{ _("Loading...") }}</small>
             </div>
             <div class="settings-control-group">
+                <button class="btn btn-secondary btn-sm" id="showCopies" type="button" aria-expanded="false" aria-controls="backupCopies" onclick="toggleCopies()" hidden>{{ _("Restore a copy") }}</button>
                 <button class="btn btn-secondary btn-sm" id="backupNow" type="button" onclick="backUpNow()">{{ _("Back up now") }}</button>
             </div>
         </div>
-    </div>
-
-    <div class="settings-group">
-        <h3>{{ _("Export") }}</h3>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Download Transactions") }}
-            </div>
-            <button class="btn btn-secondary" onclick="exportCSV()">{{ _("Download CSV") }}</button>
-        </div>
+        <ul class="backup-copies" id="backupCopies" hidden></ul>
     </div>
 
     <div class="settings-group" id="settings-database">
-        <h3>{{ _("Database") }}</h3>
+        <h3>{{ _("Your data") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Transactions") }}
+                <small id="dataSummary">{{ _("Loading...") }}</small>
             </div>
-            <div class="settings-value" id="txCount">—</div>
-        </div>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Known Merchants") }}
-            </div>
-            <div class="settings-value" id="merchantCount">—</div>
-        </div>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Categories") }}
-            </div>
-            <div class="settings-value" id="categoryCount">—</div>
-        </div>
-        <div class="settings-row">
-            <div class="settings-label">
-                {{ _("Active Rules") }}
-            </div>
-            <div class="settings-value" id="activeRuleCount">—</div>
+            <button class="btn btn-secondary btn-sm" id="exportBtn" type="button" onclick="location.assign('/api/exports/transactions')" disabled>{{ _("Download CSV") }}</button>
         </div>
     </div>
 
+    <div class="settings-group" id="settings-login">
+        <h3>{{ _("Login") }}</h3>
+        <div class="settings-row">
+            <div class="settings-label">
+                {{ _("Password") }}
+                <small>{{ _("Asked on every new browser, then remembered for 30 days.") }}</small>
+            </div>
+            <div class="settings-control-group" id="loginActions">
+                <span class="settings-badge {{ 'local' if login_enabled }}">{{ _("On") if login_enabled else _("Off") }}</span>
+                {% if login_enabled %}<button class="btn btn-secondary btn-sm" type="button" onclick="showLoginForm('change')">{{ _("Change password") }}</button>
+                <button class="btn btn-secondary btn-sm" type="button" onclick="showLoginForm('disable')">{{ _("Turn off login") }}</button>
+                {% else %}<button class="btn btn-secondary btn-sm" type="button" onclick="showLoginForm('change')">{{ _("Turn on login") }}</button>{% endif %}
+            </div>
+        </div>
+        <form class="login-form" id="loginForm" onsubmit="saveLogin(event)" hidden>
+            {% if login_enabled %}<input class="settings-input" name="current" type="password" required autocomplete="current-password" placeholder="{{ _("Current password") }}" aria-label="{{ _("Current password") }}">{% endif %}
+            <input class="settings-input" name="password" type="password" minlength="10" maxlength="200" required autocomplete="new-password" placeholder="{{ _("New password") }}" aria-label="{{ _("New password") }}">
+            <input class="settings-input" name="repeat" type="password" maxlength="200" required autocomplete="new-password" placeholder="{{ _("Repeat new password") }}" aria-label="{{ _("Repeat new password") }}">
+            <button class="btn btn-secondary btn-sm" type="button" onclick="showLoginForm('')">{{ _("Cancel") }}</button>
+            <button class="btn btn-primary btn-sm" type="submit">{{ _("Confirm") }}</button>
+        </form>
+    </div>
+
     <div class="settings-group" id="settings-provider">
-        <h3>{{ _("AI Provider") }}</h3>
+        <h3>{{ _("Connected services") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Categorization Engine") }}
-                <small>{{ _("Controlled by {variable} in your environment (local, openai, or gemini).", variable="<code>AI_PROVIDER</code>") }}</small>
+                <small id="providerHint" hidden>{{ _("Controlled by {variable} in your environment (local, openai, or gemini).", variable="<code>AI_PROVIDER</code>") }}</small>
             </div>
             <span class="settings-badge" id="provider">—</span>
         </div>
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Google Sheets") }}
-                <small>{{ _("Auto-sync transactions when {variable} is configured.", variable="<code>SPREADSHEET_ID</code>") }}</small>
+                <small id="sheetsHint" hidden>{{ _("Auto-sync transactions when {variable} is configured.", variable="<code>SPREADSHEET_ID</code>") }}</small>
             </div>
             <span class="settings-badge" id="sheetsStatus">—</span>
         </div>
@@ -366,12 +346,23 @@
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Reset Local Database") }}
-                <small>{{ _("Deletes transactions, dedup history, merchant mappings, overrides, and budgets. Backup copies are kept.") }}</small>
+                <small>{{ _("Deletes transactions, accounts, learned merchants, corrections, and budgets. Rules and settings stay.") }}</small>
             </div>
             <button class="btn btn-danger" id="resetDbBtn" onclick="resetDatabase()">{{ _("Reset DB") }}</button>
         </div>
     </div>
 </section>
+
+<dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <form method="dialog">
+        <h3 id="confirmTitle"></h3>
+        <p id="confirmText"></p>
+        <div class="confirm-actions">
+            <button class="btn btn-secondary btn-sm" value="cancel" autofocus>{{ _("Cancel") }}</button>
+            <button class="btn btn-danger btn-sm" id="confirmAction" value="confirm"></button>
+        </div>
+    </form>
+</dialog>
 {% endblock %}
 
 {% block scripts %}
@@ -440,6 +431,8 @@
         const size = (Number(status.bytes) / 1048576).toLocaleString(UI_LOCALE, { maximumFractionDigits: 1 });
         const summary = when ? {{ _js("{date} · copies: {n} · {size} MB", date="when", n="Number(status.copies)", size="size") }} : {{ _js("No backup yet") }};
         document.getElementById('backupStatus').textContent = status.error ? `${status.error} ${summary}` : summary;
+        document.getElementById('showCopies').hidden = !status.copies;
+        if (!document.getElementById('backupCopies').hidden) loadCopies();
     }
 
     async function loadBackupStatus() {
@@ -469,6 +462,75 @@
 
     loadBackupStatus();
 
+    // Ask before replacing or deleting data.
+    function askConfirmation(title, text, action) {
+        const dialog = document.getElementById('confirmDialog');
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmText').textContent = text;
+        document.getElementById('confirmAction').textContent = action;
+        dialog.returnValue = '';
+        dialog.showModal();
+        return new Promise(resolve => {
+            dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+        });
+    }
+
+    let transactionCount = 0;
+
+    function toggleCopies() {
+        const list = document.getElementById('backupCopies');
+        list.hidden = !list.hidden;
+        document.getElementById('showCopies').setAttribute('aria-expanded', String(!list.hidden));
+        if (!list.hidden) loadCopies();
+    }
+
+    async function loadCopies() {
+        const list = document.getElementById('backupCopies');
+        try {
+            const res = await fetch('/api/backups/copies');
+            if (!res.ok) throw new Error(res.status);
+            const { copies } = await res.json();
+            list.innerHTML = copies.map(copy => {
+                const when = escapeHtml(formatTimestamp(copy.at));
+                const readable = copy.transactions !== null;
+                return `<li>
+                    <span>${when}<small>${readable ? `{{ _("Transactions: {n}", n="${copy.transactions.toLocaleString(UI_LOCALE)}") }}` : `{{ _("This copy cannot be read") }}`}</small></span>
+                    <button class="btn btn-secondary btn-sm" type="button" ${readable ? '' : 'disabled'} aria-label="{{ _("Restore the copy of {date}", date="${when}") }}">{{ _("Restore") }}</button>
+                </li>`;
+            }).join('');
+            list.querySelectorAll('button').forEach((button, index) => {
+                button.addEventListener('click', () => restoreCopy(copies[index]));
+            });
+        } catch (err) {
+            list.innerHTML = `<li>{{ _("Error loading data") }}</li>`;
+        }
+    }
+
+    async function restoreCopy(copy) {
+        const confirmed = await askConfirmation(
+            {{ _js("Restore the copy of {date}?", date="formatTimestamp(copy.at)") }},
+            {{ _js("Everything goes back to that moment, settings included; only the password stays as it is now. Transactions now: {now}. In the copy: {then}. Spectra makes a backup first.", now="transactionCount.toLocaleString(UI_LOCALE)", then="copy.transactions.toLocaleString(UI_LOCALE)") }},
+            {{ _js("Restore") }},
+        );
+        if (!confirmed) return;
+        const buttons = document.querySelectorAll('#backupCopies button');
+        buttons.forEach(button => { button.disabled = true; });
+        try {
+            const res = await fetch('/api/backups/restore', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: copy.name }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+            showToast({{ _js("Copy restored") }});
+            setTimeout(() => location.reload(), 900);
+        } catch (err) {
+            showToast(err instanceof TypeError || !err.message ? {{ _js("Restore failed") }} : err.message, 'error');
+            loadBackupStatus();
+        }
+    }
+
     async function loginRequest(path, method, body) {
         const res = await fetch(path, {
             method,
@@ -483,11 +545,25 @@
         location.reload();
     }
 
+    // One form, for a new password or to turn the login off.
+    function showLoginForm(mode) {
+        const form = document.getElementById('loginForm');
+        form.reset();
+        form.dataset.mode = mode;
+        form.hidden = !mode;
+        document.getElementById('loginActions').hidden = Boolean(mode);
+        for (const field of [form.elements.password, form.elements.repeat]) {
+            field.hidden = field.disabled = mode === 'disable';
+        }
+        const first = mode ? form.querySelector('input') : document.querySelector('#loginActions button');
+        first.focus();
+    }
+
     function saveLogin(event) {
         event.preventDefault();
         const { current, password, repeat } = event.target.elements;
-        if (!password.value) {
-            showToast({{ _js("Enter a new password") }}, 'error');
+        if (event.target.dataset.mode === 'disable') {
+            loginRequest('/api/settings/login/disable', 'POST', { current_password: current.value });
         } else if (password.value !== repeat.value) {
             showToast({{ _js("The two passwords do not match") }}, 'error');
         } else {
@@ -495,12 +571,6 @@
                 current_password: current?.value || '', new_password: password.value,
             });
         }
-    }
-
-    function disableLogin() {
-        const { current } = document.getElementById('loginForm').elements;
-        if (!current.reportValidity()) return;
-        loginRequest('/api/settings/login/disable', 'POST', { current_password: current.value });
     }
 
     function updateThemePreferenceUI(state) {
@@ -912,20 +982,23 @@
                 ? (provLabels[s.provider] || s.provider)
                 : {{ _js("{provider} · credentials missing", provider="provLabels[s.provider] || s.provider") }};
             provEl.className = `settings-badge ${s.provider_ready ? (s.provider === 'local' ? 'local' : 'cloud') : 'warning'}`;
+            document.getElementById('providerHint').hidden = s.provider_ready;
 
             // Sheets status
             const sheetsEl = document.getElementById('sheetsStatus');
-            sheetsEl.textContent = s.sheets_connected ? {{ _js("Connected") }} : {{ _js("Optional · not configured") }};
+            sheetsEl.textContent = s.sheets_connected ? {{ _js("Connected") }} : {{ _js("Not configured") }};
+            document.getElementById('sheetsHint').hidden = s.sheets_connected;
             sheetsEl.className = `settings-badge ${s.sheets_connected ? 'local' : ''}`;
 
             // Currency
             document.getElementById('baseCurrencySelect').value = s.currency;
 
-            // DB stats
-            document.getElementById('txCount').textContent = s.tx_count.toLocaleString(UI_LOCALE);
-            document.getElementById('merchantCount').textContent = s.merchant_count.toLocaleString(UI_LOCALE);
-            document.getElementById('categoryCount').textContent = s.category_count.toLocaleString(UI_LOCALE);
-            document.getElementById('activeRuleCount').textContent = (s.active_rule_count || 0).toLocaleString(UI_LOCALE);
+            // Saved data
+            transactionCount = s.tx_count;
+            const [transactions, merchants, rules] = [s.tx_count, s.merchant_count, s.active_rule_count || 0]
+                .map(count => count.toLocaleString(UI_LOCALE));
+            document.getElementById('dataSummary').textContent = {{ _js("Saved: {n} · known merchants: {merchants} · active rules: {rules}", n="transactions", merchants="merchants", rules="rules") }};
+            document.getElementById('exportBtn').disabled = !s.tx_count;
             await loadLegacyCurrencyReview();
         } catch (err) {
             console.error('Settings load error:', err);
@@ -994,84 +1067,32 @@
         });
     }
 
-    // Quote text for CSV and stop spreadsheets from running it as a formula.
-    function csvCell(value) {
-        const text = String(value ?? '');
-        const safe = /^ *[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
-        return `"${safe.replaceAll('"', '""')}"`;
-    }
-
-    async function exportCSV() {
-        try {
-            // Fetch ALL transactions (paginate through)
-            let allTx = [];
-            let page = 1;
-            while (true) {
-                const res = await fetch(`/api/transactions?per_page=200&page=${page}`);
-                const data = await res.json();
-                allTx = allTx.concat(data.transactions);
-                if (page >= data.pages) break;
-                page++;
-            }
-
-            if (allTx.length === 0) {
-                showToast({{ _js("No transactions to export") }}, 'error');
-                return;
-            }
-
-            let csv = 'Date,Merchant,Category,Amount\n';
-            for (const t of allTx) {
-                csv += `${csvCell(t.date)},${csvCell(t.merchant)},${csvCell(t.category)},${Number(t.amount)}\n`;
-            }
-
-            const blob = new Blob([csv], { type: 'text/csv' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `spectra_export_${new Date().toISOString().slice(0, 10)}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast({{ _js("Exported {n} transactions", n="allTx.length") }});
-        } catch (err) {
-            showToast({{ _js("Export failed") }}, 'error');
-        }
-    }
-
     async function resetDatabase() {
-        const typed = window.prompt({{ _js("Type RESET to permanently clear your local database.") }});
-        if (typed !== 'RESET') {
-            showToast({{ _js("Reset cancelled") }}, 'info');
-            return;
-        }
-
-        const btn = document.getElementById('resetDbBtn');
-        btn.disabled = true;
-        const oldLabel = btn.textContent;
-        btn.textContent = {{ _js("Resetting...") }};
-
+        const confirmed = await askConfirmation(
+            {{ _js("Empty the database?") }},
+            {{ _js("Transactions that will be deleted: {n}. Spectra makes a backup first, and you can restore it from here.", n="transactionCount.toLocaleString(UI_LOCALE)") }},
+            {{ _js("Empty it") }},
+        );
+        if (!confirmed) return;
+        const button = document.getElementById('resetDbBtn');
+        button.disabled = true;
         try {
             const res = await fetch('/api/settings/reset-db', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ confirm: 'RESET' }),
             });
-
             const data = await res.json();
             if (!res.ok || !data.ok) {
                 showToast(data.error || {{ _js("Reset failed") }}, 'error');
                 return;
             }
-
             showToast({{ _js("Database reset complete") }});
-            await loadSettings();
-            setTimeout(() => {
-                window.location.href = '/transactions';
-            }, 600);
+            setTimeout(() => location.reload(), 900);
         } catch (err) {
             showToast({{ _js("Reset failed") }}, 'error');
         } finally {
-            btn.disabled = false;
-            btn.textContent = oldLabel;
+            button.disabled = false;
         }
     }
 

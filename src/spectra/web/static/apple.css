@@ -818,3 +818,17 @@ input.switch:checked { background: var(--accent); }
     .column-title { flex-basis: 130px; }
     .label-form input { flex: 1; }
 }
+
+/* Backups, login, and the question asked before replacing or deleting data. */
+#loginActions[hidden], .login-form[hidden], .backup-copies[hidden] { display: none; }
+.login-form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 6px 0 10px; }
+.backup-copies { max-height: 340px; margin: 6px 0 0; padding: 4px 16px; border-radius: 12px; background: var(--bg-subtle); list-style: none; overflow-y: auto; }
+.backup-copies li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-light); font-size: 13px; }
+.backup-copies li:last-child { border-bottom: 0; }
+.backup-copies small { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; }
+.confirm-dialog { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 24px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg-elevated); color: var(--text); box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
+.confirm-dialog::backdrop { background: rgba(0, 0, 0, .4); }
+.confirm-dialog h3 { font-size: 17px; font-weight: 600; }
+.confirm-dialog p { margin: 10px 0 20px; color: var(--text-muted); font-size: 13px; line-height: 1.55; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.settings-row:has(+ [hidden]:last-child) { border-bottom: 0; }

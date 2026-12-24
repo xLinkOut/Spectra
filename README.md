@@ -382,7 +382,7 @@ transfer, and can be corrected by hand. Unclear ones are left unassigned.
 #### Automatic backups
 
 Spectra copies its database to `data/backups` every day if something changed, and keeps the last 10
-copies. Change the frequency and the number of copies, or make one now, in **Settings → Data and security**. The
+copies. Change the frequency and the number of copies, make one now, or restore one in **Settings → Data and security**. The
 dashboard warns you when a backup fails.
 
 By default the copies are on the same disk as the database. To protect against a disk failure, set

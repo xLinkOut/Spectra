@@ -1057,7 +1057,7 @@ def test_apple_shell_is_shared_by_every_finance_screen(
     response = client.get(path)
 
     assert response.status_code == 200
-    assert 'href="/static/apple.css?v=20261224f"' in response.text
+    assert 'href="/static/apple.css?v=20261224g"' in response.text
     assert ('id="globalSearch"' in response.text) != ('id="searchInput"' in response.text)
     assert 'aria-label="Main navigation"' in response.text
     assert "cdn." not in response.text

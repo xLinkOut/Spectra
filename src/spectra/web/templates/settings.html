@@ -2,6 +2,7 @@
 {% block title %}{{ _("Settings") }} — Spectra{% endblock %}
 
 {% block content %}
+{% from "_icons.html" import icon, info %}
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Settings") }}</h1>
@@ -9,17 +10,17 @@
 </div>
 
 <nav class="section-nav settings-nav" aria-label="{{ _("Settings sections") }}">
-    <a class="section-nav-link" href="#settings-setup">{{ _("General") }}</a>
-    <a class="section-nav-link" href="#settings-automation">{{ _("Automation") }}</a>
-    <a class="section-nav-link" href="#settings-import">{{ _("Import") }}</a>
-    <a class="section-nav-link" href="#settings-data">{{ _("Data and security") }}</a>
+    <a class="section-nav-link" href="#settings-setup">{{ icon("sliders") }}{{ _("General") }}</a>
+    <a class="section-nav-link" href="#settings-automation">{{ icon("bolt") }}{{ _("Automation") }}</a>
+    <a class="section-nav-link" href="#settings-import">{{ icon("download") }}{{ _("Import") }}</a>
+    <a class="section-nav-link" href="#settings-data">{{ icon("shield") }}{{ _("Data and security") }}</a>
 </nav>
 
 <section class="settings-section" id="settings-setup">
     <h2 class="sr-only">{{ _("General") }}</h2>
 
     <div class="settings-group" id="settings-currency">
-        <h3>{{ _("Currency") }}</h3>
+        <h3>{{ icon("banknote") }}{{ _("Currency") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Base Currency") }}
@@ -35,13 +36,13 @@
     </div>
 
     <div class="settings-group" id="legacyCurrencyReview" style="display:none;">
-        <h3>{{ _("Confirm historical currencies") }}</h3>
+        <h3>{{ icon("alert") }}{{ _("Confirm historical currencies") }}</h3>
         <p class="settings-group-copy">{{ _("Older records did not store their amount currency. They remain visible in Transactions and exports, but are excluded from base-currency totals until you confirm each denomination here.") }}</p>
         <div id="legacyCurrencyRows"></div>
     </div>
 
     <div class="settings-group" id="settings-appearance">
-        <h3>{{ _("Appearance") }}</h3>
+        <h3>{{ icon("contrast") }}{{ _("Appearance") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Theme") }}
@@ -58,24 +59,25 @@
     </div>
 
     <div class="settings-group" id="settings-reminders">
-        <h3>{{ _("Reminders") }}</h3>
+        <h3>{{ icon("bell") }}{{ _("Reminders") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
-                {{ _("Remind me to update an account") }}
-                <small>{{ _("The dashboard lists the accounts without a new statement for this long.") }}</small>
+                {{ _("Remind me to update an account") }} {{ info("reminders", _("Reminders"), [
+                    _("The dashboard lists the accounts without a new statement for this long."),
+                ]) }}
             </div>
             <div class="settings-control-group">
-                <select class="settings-select" id="reminderDays" aria-label="{{ _("Remind me to update an account") }}" onchange="saveReminderDays(this)">
-                    <option value="0">{{ _("Never") }}</option>
-                    {% for days in (14, 30, 45, 60, 90) %}<option value="{{ days }}" {% if days == account_reminder_days %}selected{% endif %}>{{ _("After {n} days", n=days) }}</option>
+                <select class="settings-select" id="reminderDays" aria-label="{{ _("Days without a new statement") }}" onchange="saveReminderDays(this)" {% if not account_reminder_days %}hidden{% endif %}>
+                    {% for days in (14, 30, 45, 60, 90) %}<option value="{{ days }}" {% if days == (account_reminder_days or 30) %}selected{% endif %}>{{ _("After {n} days", n=days) }}</option>
                     {% endfor %}
                 </select>
+                <input class="switch" id="reminderSwitch" type="checkbox" role="switch" aria-label="{{ _("Remind me to update an account") }}" {% if account_reminder_days %}checked{% endif %} onchange="switchChoice(this, 'account_reminder_days', ['reminderDays'])">
             </div>
         </div>
     </div>
 
     <div class="settings-group" id="settings-language">
-        <h3>{{ _("Language and time zone") }}</h3>
+        <h3>{{ icon("globe") }}{{ _("Language and time zone") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Interface language") }}
@@ -107,11 +109,13 @@
     </div>
 
     <div class="settings-group" id="settings-cycle">
-        <h3>{{ _("Financial Cycle") }}</h3>
+        <h3>{{ icon("calendar") }}{{ _("Financial Cycle") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
-                {{ _("Financial month starts on") }}
-                <small>{{ _("Choose a fixed day (1-28) or use the last Monday-Friday of each month.") }}</small>
+                {{ _("Financial month starts on") }} {{ info("cycle", _("Financial Cycle"), [
+                    _("Dashboard, budget, and trends count from this day instead of the first of the month: with your payday, each salary sits with the spending it covers."),
+                    _("Choose a day from 1 to 28, or the last Monday-Friday of each month."),
+                ]) }}
             </div>
             <div class="settings-control-group">
                 <select class="settings-select" id="cycleMode" aria-label="{{ _("Financial month starts on") }}" onchange="saveCyclePreference(this)">
@@ -127,7 +131,6 @@
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Current Cycle") }}
-                <small>{{ _("Dashboard, budget, and trends use this date range.") }}</small>
             </div>
             <div class="cycle-range-display" id="cyclePreview">
                 <span class="cycle-range-date" id="cycleRangeStart">—</span>
@@ -138,7 +141,7 @@
     </div>
 
     <div class="settings-group">
-        <h3>{{ _("First-run setup") }}</h3>
+        <h3>{{ icon("flag") }}{{ _("First-run setup") }}</h3>
         <div class="settings-row">
             <div class="settings-label">{{ _("Go through the first choices again") }}</div>
             <a class="btn btn-secondary btn-sm" href="/welcome">{{ _("Show first-run setup") }}</a>
@@ -151,8 +154,11 @@
 
     <div class="settings-group" id="settings-rules">
         <div class="settings-group-head">
-            <h3>{{ _("Your Custom Rules") }}</h3>
-            <button class="btn btn-secondary btn-sm" id="newRuleBtn" type="button" aria-expanded="false" aria-controls="ruleForm" onclick="showRuleForm(true)">{{ _("New rule") }}</button>
+            <h3>{{ icon("filter") }}{{ _("Your Custom Rules") }} {{ info("rules", _("Your Custom Rules"), [
+            _("A rule gives a category to every new transaction whose description contains a text. Capital letters do not matter."),
+            _("When several rules fit, the first one wins. A correction you made on the same description always comes before the rules."),
+        ]) }}</h3>
+            <button class="btn btn-secondary btn-sm" id="newRuleBtn" type="button" aria-expanded="false" aria-controls="ruleForm" onclick="showRuleForm(true)">{{ icon("plus") }}{{ _("New rule") }}</button>
         </div>
         <form class="rule-form" id="ruleForm" onsubmit="createRule(event)" hidden>
             <div class="rule-sentence">
@@ -176,12 +182,15 @@
     </div>
 
     <div class="settings-group" id="settings-corrections">
-        <h3>{{ _("Your corrections") }}</h3>
+        <h3>{{ icon("pencil") }}{{ _("Your corrections") }}</h3>
         <div id="learningList"><p class="settings-empty">{{ _("Loading...") }}</p></div>
     </div>
 
     <div class="settings-group" id="settings-reapply" hidden>
-        <h3>{{ _("Transactions already saved") }}</h3>
+        <h3>{{ icon("history") }}{{ _("Transactions already saved") }} {{ info("reapply", _("Transactions already saved"), [
+            _("Rules and corrections work on new imports. This button uses them on the transactions you already have."),
+            _("It can also replace a category you changed for one transaction only."),
+        ]) }}</h3>
         <div class="settings-row">
             <div class="settings-label">{{ _("Use your rules and corrections on them too") }}</div>
             <button class="btn btn-secondary btn-sm" type="button" onclick="reapplyLearning()">{{ _("Apply") }}</button>
@@ -193,10 +202,13 @@
     <h2 class="sr-only">{{ _("Import") }}</h2>
 
     <div class="settings-group" id="settings-date">
-        <h3>{{ _("Statements with several dates") }}</h3>
+        <h3>{{ icon("calendar") }}{{ _("Statements with several dates") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
-                {{ _("Date to use") }}
+                {{ _("Date to use") }} {{ info("date", _("Date to use"), [
+                    _("It matters when a statement has several dates: the day you paid, the day the bank recorded it, and the day it counts for interest."),
+                    _("If a row lacks the chosen one, Spectra uses the transaction date, then the booking date, then the value date."),
+                ]) }}
                 <small>{{ _("Choose it before your first import: with another date, transactions already saved can be imported again.") }}</small>
             </div>
             <div class="settings-control-group">
@@ -209,7 +221,10 @@
     </div>
 
     <div class="settings-group" id="settings-columns">
-        <h3>{{ _("Column names in statements") }}</h3>
+        <h3>{{ icon("columns") }}{{ _("Column names in statements") }} {{ info("columns", _("Column names in statements"), [
+            _("Spectra looks for these names in the header row of CSV, XLSX, and PDF tables. Capital letters and punctuation do not matter, and extra words before or after a name are accepted."),
+            _("Changes apply to the next import."),
+        ]) }}</h3>
         <p class="settings-group-copy">{{ _("Spectra learns new names when you upload a file. Open a row to correct them.") }}</p>
         {% for group, fields in [
             (_("Essential"), [
@@ -259,21 +274,25 @@
     <h2 class="sr-only">{{ _("Data and security") }}</h2>
 
     <div class="settings-group" id="settings-backups">
-        <h3>{{ _("Backups") }}</h3>
+        <h3>{{ icon("archive") }}{{ _("Backups") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
-                {{ _("Automatic backup") }}
-                <small>{{ _("Copies the database when something has changed.") }}</small>
+                {{ _("Automatic backup") }} {{ info("backups", _("Backups"), [
+                    _("Spectra copies the database only when something has changed, and removes the oldest copies beyond the number you keep."),
+                    _("The copies are on the same disk unless you set another folder, and they are not encrypted."),
+                    _("Restoring one brings back everything, settings included; only the password stays as it is."),
+                ]) }}
             </div>
             <div class="settings-control-group">
-                <select class="settings-select" id="backupEvery" aria-label="{{ _("Automatic backup") }}" onchange="saveBackupChoice('backup_every_days', this)">
-                    {% for days, label in ((0, _("Off")), (1, _("Every day")), (7, _("Every week")), (30, _("Every 30 days"))) %}<option value="{{ days }}" {% if days == backup_every_days %}selected{% endif %}>{{ label }}</option>
+                <select class="settings-select" id="backupEvery" aria-label="{{ _("Backup frequency") }}" onchange="saveBackupChoice('backup_every_days', this)" {% if not backup_every_days %}hidden{% endif %}>
+                    {% for days, label in ((1, _("Every day")), (7, _("Every week")), (30, _("Every 30 days"))) %}<option value="{{ days }}" {% if days == (backup_every_days or 1) %}selected{% endif %}>{{ label }}</option>
                     {% endfor %}
                 </select>
-                <select class="settings-select" id="backupKeep" aria-label="{{ _("Copies to keep") }}" onchange="saveBackupChoice('backup_keep', this)">
+                <select class="settings-select" id="backupKeep" aria-label="{{ _("Copies to keep") }}" onchange="saveBackupChoice('backup_keep', this)" {% if not backup_every_days %}hidden{% endif %}>
                     {% for count in (5, 10, 20, 50) %}<option value="{{ count }}" {% if count == backup_keep %}selected{% endif %}>{{ _("Keep {n} copies", n=count) }}</option>
                     {% endfor %}
                 </select>
+                <input class="switch" id="backupSwitch" type="checkbox" role="switch" aria-label="{{ _("Automatic backup") }}" {% if backup_every_days %}checked{% endif %} onchange="switchChoice(this, 'backup_every_days', ['backupEvery', 'backupKeep'])">
             </div>
         </div>
         <div class="settings-row">
@@ -282,7 +301,7 @@
                 <small id="backupStatus" role="status">{{ _("Loading...") }}</small>
             </div>
             <div class="settings-control-group">
-                <button class="btn btn-secondary btn-sm" id="showCopies" type="button" aria-expanded="false" aria-controls="backupCopies" onclick="toggleCopies()" hidden>{{ _("Restore a copy") }}</button>
+                <button class="btn btn-secondary btn-sm" id="showCopies" type="button" aria-expanded="false" aria-controls="backupCopies" onclick="toggleCopies()" hidden>{{ icon("history") }}{{ _("Restore a copy") }}</button>
                 <button class="btn btn-secondary btn-sm" id="backupNow" type="button" onclick="backUpNow()">{{ _("Back up now") }}</button>
             </div>
         </div>
@@ -290,28 +309,28 @@
     </div>
 
     <div class="settings-group" id="settings-database">
-        <h3>{{ _("Your data") }}</h3>
+        <h3>{{ icon("database") }}{{ _("Your data") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Transactions") }}
                 <small id="dataSummary">{{ _("Loading...") }}</small>
             </div>
-            <button class="btn btn-secondary btn-sm" id="exportBtn" type="button" onclick="location.assign('/api/exports/transactions')" disabled>{{ _("Download CSV") }}</button>
+            <button class="btn btn-secondary btn-sm" id="exportBtn" type="button" onclick="location.assign('/api/exports/transactions')" disabled>{{ icon("download") }}{{ _("Download CSV") }}</button>
         </div>
     </div>
 
     <div class="settings-group" id="settings-login">
-        <h3>{{ _("Login") }}</h3>
+        <h3>{{ icon("lock") }}{{ _("Login") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
-                {{ _("Password") }}
-                <small>{{ _("Asked on every new browser, then remembered for 30 days.") }}</small>
+                {{ _("Ask for a password") }} {{ info("login", _("Login"), [
+                    _("Every new browser must enter it, then it is remembered for 30 days."),
+                    _("If you forget it, run {command} where Spectra is installed.", command="<code>spectra --reset-login</code>"),
+                ]) }}
             </div>
-            <div class="settings-control-group" id="loginActions">
-                <span class="settings-badge {{ 'local' if login_enabled }}">{{ _("On") if login_enabled else _("Off") }}</span>
-                {% if login_enabled %}<button class="btn btn-secondary btn-sm" type="button" onclick="showLoginForm('change')">{{ _("Change password") }}</button>
-                <button class="btn btn-secondary btn-sm" type="button" onclick="showLoginForm('disable')">{{ _("Turn off login") }}</button>
-                {% else %}<button class="btn btn-secondary btn-sm" type="button" onclick="showLoginForm('change')">{{ _("Turn on login") }}</button>{% endif %}
+            <div class="settings-control-group">
+                {% if login_enabled %}<button class="btn btn-secondary btn-sm" id="changePassword" type="button" onclick="showLoginForm('change')">{{ _("Change password") }}</button>{% endif %}
+                <input class="switch" id="loginSwitch" type="checkbox" role="switch" aria-label="{{ _("Ask for a password") }}" {% if login_enabled %}checked{% endif %} autocomplete="off" onchange="switchLogin(this)">
             </div>
         </div>
         <form class="login-form" id="loginForm" onsubmit="saveLogin(event)" hidden>
@@ -324,25 +343,31 @@
     </div>
 
     <div class="settings-group" id="settings-provider">
-        <h3>{{ _("Connected services") }}</h3>
+        <h3>{{ icon("plug") }}{{ _("Connected services") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
-                {{ _("Categorization Engine") }}
-                <small id="providerHint" hidden>{{ _("Controlled by {variable} in your environment (local, openai, or gemini).", variable="<code>AI_PROVIDER</code>") }}</small>
+                {{ _("Categorization Engine") }} {{ info("engine", _("Categorization Engine"), [
+                    _("Your corrections come first, then your rules. The engine chooses the category of everything else."),
+                    _("Local: works where Spectra runs, recognizes the merchants you already have, and learns from your corrections. It sends nothing out."),
+                    _("OpenAI and Gemini: receive the description, counterparty, amount, currency, and date of those transactions."),
+                    _("To change it, set {variable} to local, openai, or gemini and restart Spectra.", variable="<code>AI_PROVIDER</code>"),
+                ]) }}
             </div>
             <span class="settings-badge" id="provider">—</span>
         </div>
         <div class="settings-row">
             <div class="settings-label">
-                {{ _("Google Sheets") }}
-                <small id="sheetsHint" hidden>{{ _("Auto-sync transactions when {variable} is configured.", variable="<code>SPREADSHEET_ID</code>") }}</small>
+                {{ _("Google Sheets") }} {{ info("sheets", _("Google Sheets"), [
+                    _("When it is set up, each confirmed import is also copied to your spreadsheet. Spectra's own database stays the reference."),
+                    _("To set it up, enter {variable} and the Google credentials in the environment and restart Spectra.", variable="<code>SPREADSHEET_ID</code>"),
+                ]) }}
             </div>
             <span class="settings-badge" id="sheetsStatus">—</span>
         </div>
     </div>
 
     <div class="settings-group settings-danger-zone" id="settings-danger">
-        <h3>{{ _("Danger Zone") }}</h3>
+        <h3>{{ icon("alert") }}{{ _("Danger Zone") }}</h3>
         <div class="settings-row">
             <div class="settings-label">
                 {{ _("Reset Local Database") }}
@@ -385,6 +410,19 @@
     window.addEventListener('hashchange', showSettingsTab);
     showSettingsTab();
 
+    // Keep an explanation next to its (i), inside the window.
+    function placeInfoPanel() {
+        const panel = document.querySelector('.info-panel:popover-open');
+        if (!panel) return;
+        const at = document.querySelector(`[popovertarget="${panel.id}"]`).getBoundingClientRect();
+        const below = at.bottom + 8 + panel.offsetHeight < innerHeight;
+        panel.style.left = `${Math.max(12, Math.min(at.left - 16, innerWidth - panel.offsetWidth - 12))}px`;
+        panel.style.top = `${below ? at.bottom + 8 : Math.max(12, at.top - panel.offsetHeight - 8)}px`;
+    }
+    document.querySelectorAll('.info-panel').forEach(panel => panel.addEventListener('toggle', placeInfoPanel));
+    window.addEventListener('scroll', placeInfoPanel, { passive: true });
+    window.addEventListener('resize', placeInfoPanel);
+
     async function saveLanguage(select) {
         const res = await fetch('/api/settings/preferences', {
             method: 'PATCH',
@@ -404,6 +442,19 @@
         const data = await res.json();
         if (res.ok) updateCycleUI(data);
         showToast(res.ok ? {{ _js("Time zone saved") }} : data.error || {{ _js("Update failed") }}, res.ok ? 'success' : 'error');
+    }
+
+    // Turn an option on or off; its other choices only show while it is on.
+    async function switchChoice(toggle, key, selects) {
+        const [value, ...others] = selects.map(id => document.getElementById(id));
+        const on = toggle.checked;
+        const saved = await savePreferences(toggle, { [key]: on ? Number(value.value) : 0 }, {{ _js("Update failed") }});
+        if (!saved) {
+            toggle.checked = !on;
+            return;
+        }
+        for (const select of [value, ...others]) select.hidden = !on;
+        showToast({{ _js("Saved") }});
     }
 
     async function saveReminderDays(select) {
@@ -545,18 +596,28 @@
         location.reload();
     }
 
-    // One form, for a new password or to turn the login off.
+    // One form, for a new password or to turn the login off. The switch shows
+    // the wanted state while the form is open, and goes back on Cancel.
+    const loginEnabled = {{ login_enabled|tojson }};
+
+    function switchLogin(toggle) {
+        if (toggle.checked === loginEnabled) showLoginForm('');
+        else showLoginForm(loginEnabled ? 'disable' : 'change');
+    }
+
     function showLoginForm(mode) {
         const form = document.getElementById('loginForm');
+        const toggle = document.getElementById('loginSwitch');
+        const change = document.getElementById('changePassword');
         form.reset();
         form.dataset.mode = mode;
         form.hidden = !mode;
-        document.getElementById('loginActions').hidden = Boolean(mode);
+        toggle.checked = mode ? mode === 'change' : loginEnabled;
+        if (change) change.hidden = Boolean(mode);
         for (const field of [form.elements.password, form.elements.repeat]) {
             field.hidden = field.disabled = mode === 'disable';
         }
-        const first = mode ? form.querySelector('input') : document.querySelector('#loginActions button');
-        first.focus();
+        (mode ? form.querySelector('input') : toggle).focus();
     }
 
     function saveLogin(event) {
@@ -982,12 +1043,10 @@
                 ? (provLabels[s.provider] || s.provider)
                 : {{ _js("{provider} · credentials missing", provider="provLabels[s.provider] || s.provider") }};
             provEl.className = `settings-badge ${s.provider_ready ? (s.provider === 'local' ? 'local' : 'cloud') : 'warning'}`;
-            document.getElementById('providerHint').hidden = s.provider_ready;
 
             // Sheets status
             const sheetsEl = document.getElementById('sheetsStatus');
             sheetsEl.textContent = s.sheets_connected ? {{ _js("Connected") }} : {{ _js("Not configured") }};
-            document.getElementById('sheetsHint').hidden = s.sheets_connected;
             sheetsEl.className = `settings-badge ${s.sheets_connected ? 'local' : ''}`;
 
             // Currency

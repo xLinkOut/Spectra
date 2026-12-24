@@ -762,7 +762,7 @@
             </td>
             <td>
                 <label class="mini-checkbox">
-                    <input type="checkbox" ${t.apply_to_future ? 'checked' : ''} onchange="togglePreviewLearning(${index}, this.checked)">
+                    <input class="switch" type="checkbox" role="switch" ${t.apply_to_future ? 'checked' : ''} onchange="togglePreviewLearning(${index}, this.checked)">
                     <span>{{ _("Learn") }}</span>
                 </label>
             </td>

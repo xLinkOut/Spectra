@@ -30,7 +30,7 @@ def _turn_on(browser: TestClient, password: str = PASSWORD, current: str = "") -
 def test_login_is_off_until_a_password_is_set(client: TestClient) -> None:  # noqa: F811
     assert client.get("/api/settings").status_code == 200
     client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
-    assert "Turn on login" in client.get("/settings").text
+    assert "const loginEnabled = false" in client.get("/settings").text
     assert _turn_on(client, "short") == 400
     assert client.get("/api/settings").status_code == 200
 
@@ -39,7 +39,8 @@ def test_everything_is_closed_without_a_session(client: TestClient, web_settings
     assert _turn_on(client) == 200
     assert client.get("/api/settings").status_code == 200
     client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
-    assert "Sign out" in client.get("/settings").text
+    page = client.get("/settings").text
+    assert "Sign out" in page and "const loginEnabled = true" in page
 
     stranger = _browser()
     open_routes = {"/login", "/api/login", "/health/live", "/health/ready"}

@@ -33,7 +33,7 @@ def calls(monkeypatch: pytest.MonkeyPatch, web_settings) -> list[httpx.Request]:
         "Generic": [("Generic", "small.it"), ("Generic Italia", "generic.it")],
         "Visa": [("Visa", "visa.com")],
         "Zara": [("ZARA", "hizara.it"), ("Zara", "zara-jobs.it"), ("Zara", "zara.com")],
-        "Coop": [("Coop", "coop.ch"), ("Coop", "e-coop.it")],
+        "Coop": [("Coop", "coop.ch"), ("Coop", "coop.farm"), ("Coop", "e-coop.it")],
     }
 
     def answer(request: httpx.Request) -> httpx.Response:

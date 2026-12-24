@@ -15,6 +15,8 @@ logger = logging.getLogger("spectra.local")
 
 _DEFAULT_ML_THRESHOLD = 0.20
 _DEFAULT_ML_MARGIN = 0.05
+# A prediction below this is proposed, but the user is asked to check it.
+_ML_REVIEW_BELOW = 0.50
 _CATEGORY_ML_THRESHOLDS: dict[str, float] = {
     "Shopping": 0.22,
     "Groceries": 0.20,
@@ -326,9 +328,9 @@ def categorise_local(
         counterpart = str(t.get("counterpart", "") or "").strip()
         statement_category = str(t.get("statement_category", "") or "").strip()
 
-        # Generate ID
+        # Keep the identity of the statement row: a result without it is always sent to review.
         raw_id = f"{date}:{raw}:{amount}"
-        txn_id = hashlib.sha1(raw_id.encode("utf-8")).hexdigest()
+        txn_id = str(t.get("id") or "") or hashlib.sha1(raw_id.encode("utf-8")).hexdigest()
 
         # Step 1: Extract clean merchant name
         clean_name = counterpart or _extract_merchant_name(raw)
@@ -368,6 +370,7 @@ def categorise_local(
                 if confidence >= min_confidence and margin >= min_margin:
                     category = pred_cat
                     classification_source = "ml"
+                    needs_review = confidence < _ML_REVIEW_BELOW
                     stats["ml"] += 1
                     logger.debug(
                         "ML: %r → %s (%.0f%%, threshold=%.0f%%, margin=%.0f%%, min_margin=%.0f%%)",
@@ -441,6 +444,7 @@ def categorise_local(
                 category = "Salary" if _SALARY_RE.search(raw) else "Other Income"
                 category_confidence = None
                 category_suggestions = []
+                needs_review = True
                 if not classification_source:
                     classification_source = "hybrid"
 

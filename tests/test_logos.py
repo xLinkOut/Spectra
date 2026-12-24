@@ -32,6 +32,8 @@ def calls(monkeypatch: pytest.MonkeyPatch, web_settings) -> list[httpx.Request]:
         "Postepay Evolution": [("Evolution", "evolution.com")],
         "Agricole": [("Agricole", "small.it"), ("Agricole Italia", "agricole.it")],
         "Visa": [("Visa", "visa.com")],
+        "Zara": [("ZARA", "hizara.it"), ("Zara", "zara-jobs.it"), ("Zara", "zara.com")],
+        "Coop": [("Coop", "coop.ch"), ("Coop", "e-coop.it")],
     }
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -127,6 +129,8 @@ def test_search_and_choice(client: TestClient, calls) -> None:  # noqa: F811
     assert calls[-1].url.host == "img.logo.dev" and "authorization" not in calls[-1].headers
     for domain in ("nologo.it", "http://localhost/", ""):
         assert client.post("/api/logo-search/logo", json={"domain": domain}).status_code == 404
+    for name, best in (("Zara", "zara.com"), ("Coop", "e-coop.it")):
+        assert client.post("/api/logo-search", json={"name": name}).json()["results"][0]["domain"] == best
 
 
 def test_a_new_account_takes_a_matching_logo_unless_one_was_chosen(client: TestClient, calls) -> None:  # noqa: F811

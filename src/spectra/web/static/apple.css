@@ -293,8 +293,7 @@ input:focus, select:focus, textarea:focus {
 
 /* Action labels stay clean in every pointer/focus state; focus remains visible. */
 a.btn, a.btn:hover, a.btn:focus-visible, button, button:hover, button:focus-visible,
-[role="button"], [role="button"]:hover, [role="button"]:focus-visible,
-.settings-overview-link, .settings-overview-link:hover, .settings-overview-link:focus-visible {
+[role="button"], [role="button"]:hover, [role="button"]:focus-visible {
     text-decoration: none !important;
 }
 

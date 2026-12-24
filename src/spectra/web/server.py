@@ -31,6 +31,7 @@ from spectra.auto_backup import (
 )
 from spectra.accounts import ACCOUNT_TYPES
 from spectra.ai import CategorisedTransaction
+from spectra.clock import TIMEZONE_SETTING, set_timezone, timezones
 from spectra.config import Settings, load_settings
 from spectra.cycles import (
     CYCLE_MODE_FIXED,
@@ -111,8 +112,8 @@ def _prepare_start() -> None:
     if not settings.provider_ready:
         logger.warning("The %s provider has no API key: imports will fail", settings.ai_provider)
     try:
-        with Ledger(settings):
-            pass
+        with Ledger(settings) as db:
+            set_timezone(db.get_app_setting(TIMEZONE_SETTING))
     except ServiceUnavailable:
         # Readiness and every page report it; the cause may go away.
         pass
@@ -151,7 +152,8 @@ _VALID_LANGUAGES = {AUTO_LANGUAGE, *LANGUAGES}
 _VALID_THEME_PREFERENCES = {"auto", "light", "dark"}
 _VALID_SUMMARY_SCOPES = {"cycle", "90d", "ytd"}
 _CURRENCY_CODE_RE = re.compile(r"^[A-Z]{3}$")
-_SETUP_SETTINGS_URL = "/settings?setup=currency"
+_SETUP_URL = "/welcome"
+_CURRENCIES = ("EUR", "USD", "GBP", "CHF", "JPY", "CAD", "AUD", "SEK", "NOK", "DKK")
 _BASE_CURRENCY_SETUP_MESSAGE = (
     "Base currency not set. Open Settings and save your base currency before importing."
 )
@@ -285,6 +287,9 @@ def _load_app_preferences(db: Ledger | None = None) -> dict[str, Any]:
         raw_reminder = str(db.get_app_setting(_REMINDER_SETTING_KEY, "") or "")
         reminder_days = int(raw_reminder) if raw_reminder.isdigit() else _DEFAULT_REMINDER_DAYS
 
+        timezone = str(db.get_app_setting(TIMEZONE_SETTING, "") or "")
+        set_timezone(timezone)
+
         statement_date = db.get_app_setting(DATE_SETTING, "")
         backup_choices = read_choices(db)
 
@@ -307,6 +312,7 @@ def _load_app_preferences(db: Ledger | None = None) -> dict[str, Any]:
         "theme_preference": theme_preference,
         "account_reminder_days": reminder_days,
         "language": language,
+        TIMEZONE_SETTING: timezone,
         DATE_SETTING: statement_date if statement_date in DATE_FIELDS else DATE_FIELDS[0],
         **backup_choices,
         "cycle_mode": cycle_mode,
@@ -416,7 +422,6 @@ def _resolve_base_currency(settings: Settings, db: Ledger) -> str:
 
 def _build_setup_status(settings: Settings, db: Ledger) -> dict[str, Any]:
     stored_base_currency = _normalize_currency_code(db.get_app_setting(_BASE_CURRENCY_SETTING_KEY))
-    effective_currency = _resolve_base_currency(settings, db)
     ledger_summary = db.read_model("setup_summary")
     tx_count = int(ledger_summary["transaction_count"])
     has_existing_transactions = tx_count > 0
@@ -424,70 +429,6 @@ def _build_setup_status(settings: Settings, db: Ledger) -> dict[str, Any]:
     google_sheets_configured = bool(settings.spreadsheet_id)
     provider_ready = settings.provider_ready
     can_start_import = not requires_base_currency_setup and provider_ready
-
-    steps = [
-        {
-            "id": "base_currency",
-            "label": "Choose base currency",
-            "status": "required" if requires_base_currency_setup else "complete",
-            "required": True,
-            "detail": (
-                "Required before the first import."
-                if requires_base_currency_setup
-                else f"Saved as {effective_currency}."
-            ),
-            "action_label": "Save base currency",
-            "action_href": "#settings-currency",
-        },
-        {
-            "id": "provider",
-            "label": "Confirm categorization mode",
-            "status": "complete" if provider_ready else "attention",
-            "required": True,
-            "detail": (
-                f"{settings.ai_provider} is active."
-                if provider_ready
-                else f"{settings.ai_provider} is selected but still missing credentials."
-            ),
-            "action_label": "Review provider",
-            "action_href": "#settings-provider",
-        },
-        {
-            "id": "google_sheets",
-            "label": "Optional Google Sheets sync",
-            "status": "complete" if google_sheets_configured else "optional",
-            "required": False,
-            "detail": (
-                "Connected."
-                if google_sheets_configured
-                else "Optional. Spectra works fully locally without it."
-            ),
-            "action_label": "Review sync",
-            "action_href": "#settings-provider",
-        },
-        {
-            "id": "first_import",
-            "label": "Start first import",
-            "status": "ready" if can_start_import else "blocked",
-            "required": True,
-            "detail": (
-                "Upload a CSV, XLSX, PDF, or OFX export."
-                if can_start_import
-                else "Complete the required steps above first."
-            ),
-            "action_label": "Continue to upload",
-            "action_href": "/upload",
-        },
-    ]
-
-    if requires_base_currency_setup:
-        recommended_next_action = "Save base currency"
-    elif not provider_ready:
-        recommended_next_action = "Review provider credentials"
-    elif not has_existing_transactions:
-        recommended_next_action = "Continue to upload"
-    else:
-        recommended_next_action = "Review setup"
 
     return {
         "is_first_run": not has_existing_transactions,
@@ -499,9 +440,7 @@ def _build_setup_status(settings: Settings, db: Ledger) -> dict[str, Any]:
         "google_sheets_configured": google_sheets_configured,
         "has_existing_transactions": has_existing_transactions,
         "can_start_import": can_start_import,
-        "recommended_next_action": recommended_next_action,
-        "steps": [_translate_fields(step, "label", "detail", "action_label") for step in steps],
-        "settings_url": _SETUP_SETTINGS_URL,
+        "settings_url": _SETUP_URL,
     }
 
 
@@ -515,7 +454,7 @@ def _base_currency_setup_response(*, include_ok: bool) -> JSONResponse:
         "error": _BASE_CURRENCY_SETUP_MESSAGE,
         "message": _BASE_CURRENCY_SETUP_MESSAGE,
         "requires_base_currency_setup": True,
-        "settings_url": _SETUP_SETTINGS_URL,
+        "settings_url": _SETUP_URL,
     }
     if include_ok:
         payload["ok"] = False
@@ -523,17 +462,29 @@ def _base_currency_setup_response(*, include_ok: bool) -> JSONResponse:
 
 
 def _setup_redirect_if_needed(request: Request) -> RedirectResponse | None:
-    if request.url.path == "/settings":
-        return None
     settings = load_settings()
     with Ledger(settings) as db:
         if _build_setup_status(settings, db)["requires_base_currency_setup"]:
-            return RedirectResponse(url=_SETUP_SETTINGS_URL, status_code=303)
+            return RedirectResponse(url=_SETUP_URL, status_code=303)
     return None
 
 
 def _template_context(request: Request) -> dict[str, Any]:
     return {"request": request, "login_enabled": login.enabled(), **_load_app_preferences()}
+
+
+def _setup_choices() -> dict[str, Any]:
+    """The values offered by both the first-run setup and Settings."""
+    settings = load_settings()
+    with Ledger(settings) as db:
+        base_currency = _resolve_base_currency(settings, db)
+        first_run = bool(_build_setup_status(settings, db)["requires_base_currency_setup"])
+    return {
+        "base_currency": base_currency,
+        "currencies": list(dict.fromkeys((*_CURRENCIES, base_currency))),
+        "timezones": timezones(),
+        "first_run": first_run,
+    }
 
 
 def _coerce_bool(value: Any, default: bool = False) -> bool:
@@ -977,7 +928,15 @@ def page_upload(request: Request):
 
 @app.get("/settings", response_class=HTMLResponse)
 def page_settings(request: Request):
-    return templates.TemplateResponse(request, "settings.html", _template_context(request))
+    if (redirect := _setup_redirect_if_needed(request)):
+        return redirect
+    return templates.TemplateResponse(request, "settings.html", {**_template_context(request), **_setup_choices()})
+
+
+@app.get("/welcome", response_class=HTMLResponse)
+def page_welcome(request: Request):
+    """The first-run setup, shown until a base currency is saved and then only on request."""
+    return templates.TemplateResponse(request, "welcome.html", {**_template_context(request), **_setup_choices()})
 
 
 @app.get("/review", response_class=HTMLResponse)
@@ -2011,6 +1970,11 @@ def api_update_preferences(body: dict[str, Any]):
                 {"error": f"language must be one of {', '.join(sorted(_VALID_LANGUAGES))}"}, status_code=400,
             )
         updates[_LANGUAGE_SETTING_KEY] = body["language"]
+
+    if TIMEZONE_SETTING in body:
+        if body[TIMEZONE_SETTING] != "" and body[TIMEZONE_SETTING] not in timezones():
+            return JSONResponse({"error": "Unknown time zone"}, status_code=400)
+        updates[TIMEZONE_SETTING] = body[TIMEZONE_SETTING]
 
     if "account_reminder_days" in body:
         reminder_days = body["account_reminder_days"]

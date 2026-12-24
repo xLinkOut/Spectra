@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- A short first-run setup for language, theme, currency, time zone, and financial month, which can be opened again from **Settings → General**; the time zone decides when a new day starts, also in Docker, where it was always UTC
 - Search transactions from every page (also with the `/` key); the sidebar shows how many transactions to review and when the accounts were last updated, and switches between light and dark
 - After an upload, the page shows how each column is read, with a few of its values; changing one teaches Spectra that name for later files, and columns can be marked as not used
 - Statements with several dates use the transaction date whatever the column order, or the date chosen in **Settings → Import**; a row without it uses the next date available instead of being skipped
@@ -49,6 +50,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
+- Settings no longer shows the setup checklist and has shorter descriptions
 - The local classifier trains about three times faster, so imports wait less; suggested categories are practically the same
 - Spectra runs in one container instead of four, with less memory and a faster start; the `data/` folder stays the same. Update with `docker compose up -d --build --remove-orphans`, or with the launcher. The command line no longer needs Spectra running
 - Settings are split into three tabs; Transactions keeps the less used filters under **More filters** and transfer choices in a row menu

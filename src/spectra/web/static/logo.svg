@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2b3d66"/><stop offset="1" stop-color="#111a33"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#b9d3ee"/></linearGradient>
+    <clipPath id="round"><rect width="64" height="64" rx="15"/></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <path fill="url(#tile)" d="M0 0h64v64H0z"/>
+    <path stroke="#fff" stroke-width="3" d="M-2 40 20 32"/>
+    <path fill="#ff453a" d="M34 25 64 16v7L34 27z"/>
+    <path fill="#ff9f0a" d="M34 27 64 23v7L34 29z"/>
+    <path fill="#ffd60a" d="M34 29 64 30v7L34 31z"/>
+    <path fill="#30d158" d="M34 31 64 37v7L34 33z"/>
+    <path fill="#0a9bff" d="M34 33 64 44v7L34 35z"/>
+    <path fill="#bf5af2" d="M34 35 64 51v7L34 37z"/>
+    <path fill="url(#glass)" stroke="url(#glass)" stroke-width="4" stroke-linejoin="round" d="M28 14 46 48H10z"/>
+  </g>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="1.5"/>
+</svg>

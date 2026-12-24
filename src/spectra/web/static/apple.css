@@ -155,16 +155,14 @@ input:focus, select:focus, textarea:focus {
 
 .sidebar-brand {
     align-items: center;
-    gap: 10px;
-    padding: 4px 10px 22px;
+    gap: 12px;
+    padding: 0 10px 20px;
     margin-bottom: 20px;
     border-bottom: 1px solid var(--border-light);
-    font-size: 17px;
+    font-size: 21px;
     font-weight: 600;
     letter-spacing: -.035em;
 }
-
-.sidebar-brand span:first-of-type { margin-left: -4px; }
 
 .sidebar-brand-caption {
     align-self: flex-end;

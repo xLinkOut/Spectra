@@ -36,12 +36,11 @@ def test_main_passes_port_to_docker_compose(
     docker_start.main()
 
     assert calls[0] == (["docker", "info"], None, None)
-    assert calls[1][0] == ["docker", "compose", "up", "-d", "--build"]
+    assert calls[1][0] == ["docker", "compose", "up", "-d", "--remove-orphans", "--build"]
     assert calls[1][1] == str(tmp_path)
     assert calls[1][2] is not None
     assert calls[1][2]["SPECTRA_PORT"] == "3000"
-    assert (tmp_path / "data" / "import-staging").is_dir()
-    assert (tmp_path / "data" / "enrichment-cache").is_dir()
+    assert (tmp_path / "data" / "backups").is_dir()
     assert opened_urls == ["http://localhost:3000"]
 
 
@@ -102,7 +101,7 @@ def test_main_builds_when_auto_update_pulls_changes(
 
     docker_start.main()
 
-    assert calls[1][0] == ["docker", "compose", "up", "-d", "--build"]
+    assert calls[1][0] == ["docker", "compose", "up", "-d", "--remove-orphans", "--build"]
 
 
 def test_maybe_update_repo_pulls_when_branch_is_behind(

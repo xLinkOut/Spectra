@@ -65,4 +65,7 @@ def create_backup(source: str | Path, destination: str | Path) -> Path:
 
 def restore_backup(source: str | Path, destination: str | Path) -> Path:
     """Restore a validated snapshot, refusing to overwrite the target database."""
+    for sidecar in (Path(f"{destination}-wal"), Path(f"{destination}-shm")):
+        if sidecar.exists():
+            raise FileExistsError(f"Stop Spectra and preserve the SQLite sidecar first: {sidecar}")
     return _publish_new_database(Path(source), Path(destination))

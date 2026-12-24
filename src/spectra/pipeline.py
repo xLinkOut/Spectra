@@ -1,25 +1,23 @@
-"""CLI entry points for the shared local import service."""
+"""Command line: imports, maintenance, and the web app."""
 
 from __future__ import annotations
 
 import argparse
-import asyncio
 import logging
 import os
 import shutil
 import socket
-import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
 
 from spectra.accounts import find_account
-from spectra.ai import CategorisedTransaction
+from spectra.backup import restore_backup
 from spectra.config import Settings, load_settings
 from spectra.import_service import STATEMENT_SUFFIXES
-from spectra.services.clients import ImportClient, LedgerClient, ServiceUnavailable
 from spectra.reporter import generate_html_report
+from spectra.services.importer.service import import_file
+from spectra.services.ledger.service import Ledger
 
 logger = logging.getLogger("spectra")
 
@@ -31,29 +29,22 @@ __all__ = [
 ]
 
 
-def _assert_services_stopped(settings: Settings) -> None:
-    """Refuse offline restore while a known local service still owns the path."""
-    ports = {8080, 8081, 8082, 8083}
-    for name in ("SPECTRA_PORT", "SPECTRA_LEDGER_PORT", "SPECTRA_IMPORTER_PORT", "SPECTRA_ENRICHMENT_PORT"):
-        value = os.environ.get(name)
-        if value and value.isdigit():
-            ports.add(int(value))
-    for service_url in (settings.ledger_url, settings.import_service_url, settings.enrichment_url):
-        parsed = urlparse(service_url)
-        if parsed.hostname in {"127.0.0.1", "localhost", "::1"} and parsed.port:
-            ports.add(parsed.port)
+def _assert_stopped() -> None:
+    """Refuse to restore the database while Spectra answers on a known port."""
+    ports = {8080}
+    configured = os.environ.get("SPECTRA_PORT", "")
+    if configured.isdigit():
+        ports.add(int(configured))
     for port in ports:
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.1):
-                raise RuntimeError(
-                    "Stop all Spectra services before restoring the ledger backup."
-                )
-        except (ConnectionRefusedError, TimeoutError, OSError):
+                raise RuntimeError("Stop Spectra before restoring the ledger backup.")
+        except OSError:
             continue
 
 
 def _resolve_account(settings: Settings, reference: str) -> str:
-    with LedgerClient(settings) as ledger:
+    with Ledger(settings) as ledger:
         accounts = ledger.list_accounts()
     account = find_account(accounts, reference)
     if account is None:
@@ -63,7 +54,7 @@ def _resolve_account(settings: Settings, reference: str) -> str:
 
 
 def run(settings: Settings, file: str, currency: str, dry_run: bool, account_id: str = "") -> None:
-    """Send a bank export through the same local import API used by the web UI."""
+    """Import a bank export with the same steps as the web page, without the review."""
     path = Path(file)
     logger.info("Reading %s export", path.suffix.upper())
     if not path.is_file():
@@ -71,24 +62,12 @@ def run(settings: Settings, file: str, currency: str, dry_run: bool, account_id:
     if path.stat().st_size > settings.max_upload_bytes:
         raise ValueError("Statement exceeds the configured upload size limit")
 
-    async def send_import() -> dict:
-        return await ImportClient(settings).cli_import(
-            path.name, path.read_bytes(), currency or settings.base_currency, dry_run,
-            **({"account_id": account_id} if account_id else {}),
-        )
-
-    try:
-        result = asyncio.run(send_import())
-    except ServiceUnavailable as exc:
-        raise RuntimeError(
-            "Spectra services are not running. Start them with `spectra --serve` or Docker Compose."
-        ) from exc
-
+    result = import_file(
+        settings, path.name, path.read_bytes(), currency or settings.base_currency,
+        dry_run=dry_run, account_id=account_id,
+    )
     if dry_run:
-        transactions = [
-            CategorisedTransaction.model_validate(row)
-            for row in result.get("transactions", [])
-        ]
+        transactions = result["transactions"]
         if transactions:
             logger.info("Dry run: generating a local preview report")
             generate_html_report(transactions, output_dir=settings.db_path.parent)
@@ -176,20 +155,18 @@ def main() -> None:
     args = parser.parse_args()
     if args.dry_run and (args.backup_db or args.restore_db or args.reset_login):
         parser.error("--dry-run cannot be combined with a maintenance operation")
-    # The CLI is a gateway/adapter; only the ledger process may migrate or open
-    # the canonical SQLite file.
-    settings = load_settings(service_role="launcher" if args.serve else "gateway")
+    settings = load_settings()
 
     if args.backup_db:
-        with LedgerClient(settings) as ledger:
-            ledger.download_backup(args.backup_db, max_bytes=settings.max_backup_bytes)
+        with Ledger(settings) as ledger:
+            ledger.backup_to(args.backup_db)
         logger.info("Canonical ledger backup created")
         return
 
     if args.reset_login:
         from spectra.web.login import LOGIN_SETTING_KEY
 
-        with LedgerClient(settings) as ledger:
+        with Ledger(settings) as ledger:
             ledger.set_app_setting(LOGIN_SETTING_KEY, "")
         logger.info("Web login turned off. Set a new password in Settings")
         return
@@ -201,27 +178,18 @@ def main() -> None:
         if source.stat().st_size > settings.max_backup_bytes:
             parser.error("Backup exceeds the configured size limit")
         try:
-            _assert_services_stopped(settings)
-            environment = os.environ.copy()
-            environment["DB_PATH"] = str(settings.db_path)
-            environment["SPECTRA_SERVICE_ROLE"] = "maintenance"
-            subprocess.run(
-                [
-                    sys.executable, "-m", "spectra.services.ledger.restore",
-                    str(source.resolve()), "--destination", str(settings.db_path),
-                ],
-                check=True,
-                env=environment,
-            )
-        except (RuntimeError, subprocess.CalledProcessError) as exc:
+            _assert_stopped()
+            restore_backup(source, settings.db_path)
+        except (RuntimeError, ValueError, OSError) as exc:
             parser.error(str(exc))
-        logger.info("Canonical ledger backup restored; restart the local services")
+        logger.info("Canonical ledger backup restored; start Spectra again")
         return
 
     if args.serve:
-        from spectra.launcher import launch_local_services
+        import uvicorn
 
-        launch_local_services(settings, host=args.host, port=args.port)
+        print(f"\n  Spectra is starting at http://{args.host}:{args.port}\n", flush=True)
+        uvicorn.run("spectra.web.server:app", host=args.host, port=args.port, log_level="warning")
         return
 
     if args.currency:
@@ -229,7 +197,7 @@ def main() -> None:
     else:
         # The UI stores the user's selected denomination in the local DB.
         # The CLI follows the same preference unless explicitly overridden.
-        with LedgerClient(settings) as ledger:
+        with Ledger(settings) as ledger:
             target_currency = str(
                 ledger.get_app_setting("base_currency") or settings.base_currency
             ).upper()

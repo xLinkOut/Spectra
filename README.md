@@ -55,10 +55,7 @@ Currency handling, historical database migrations, backups, and offline behavior
 
 ## Quick Start
 
-Spectra runs as four independent local services behind one web gateway. Docker Compose starts
-the full set together. The native launcher also starts all four processes and shuts them down
-together. Only the gateway has a host-published port; the internal APIs stay on the Compose
-network or loopback.
+Spectra runs as one local process, in one container with Docker.
 
 There are two ways to run Spectra:
 
@@ -80,11 +77,11 @@ from other devices, because plain HTTP does not hide the password on the network
 password, turn the login off from the machine that runs Spectra:
 
 ```bash
-docker compose exec gateway python -m spectra --reset-login
+docker compose exec spectra python -m spectra --reset-login
 ```
 
-With native Python, run `uv run spectra --reset-login` while Spectra is running. The login covers the
-web app, not the internal services or the files in `data/`.
+With native Python, run `uv run spectra --reset-login`. The login covers the
+web app, not the files in `data/`.
 
 ### Option 1: Run with Docker
 
@@ -120,14 +117,17 @@ Windows CMD:
 spectra.cmd start -Build
 ```
 
-The containers run as an unprivileged user with a read-only filesystem. The macOS/Linux launcher creates the
+The container runs as an unprivileged user with a read-only filesystem. The macOS/Linux launcher creates the
 `data/` folders for you. If you call Docker Compose directly on Linux, create them first so Docker
 does not create them as root:
 
 ```bash
-mkdir -p data/import-staging data/enrichment-cache data/backups
+mkdir -p data/backups
 docker compose up -d --build
 ```
+
+Older versions used four containers. When you update one of those, add `--remove-orphans` once to remove
+them; the launcher does it by itself. The `data/` folder stays the same.
 
 The default user and group are `1000`; set `SPECTRA_UID` and `SPECTRA_GID` if yours differ. If
 `data/` was created by an older version, run `sudo chown -R "$(id -u):$(id -g)" data` once.
@@ -305,20 +305,17 @@ To enable it:
 
 ## CLI Usage
 
-The CLI uses the same importer review/enrichment and ledger commit APIs as the web UI. Keep
-Spectra running in another terminal before using import commands:
+The command line imports files with the same steps as the web page, without the review. It works on the
+same database whether Spectra is running or not:
 
 ```bash
-# Terminal 1: start gateway, importer, enrichment, and ledger together
-uv run spectra --serve
-
-# Terminal 2: preview without changing the financial ledger
+# Preview without saving transactions
 uv run spectra --file export.csv --dry-run
 
-# Commit locally through the ledger (optional Sheets sync follows)
+# Save (optional Sheets sync follows)
 uv run spectra --file export.csv
 
-# Process a folder through the same services
+# Process a folder
 uv run python -m spectra --inbox inbox/
 uv run python -m spectra --inbox inbox/ --dry-run
 

@@ -115,15 +115,15 @@ def main() -> None:
 
     auto_updated = False if args.no_update else _maybe_update_repo(repo_root)
 
-    cmd = ["docker", "compose", "up", "-d"]
+    # Versions before the single container left others with the same port.
+    cmd = ["docker", "compose", "up", "-d", "--remove-orphans"]
     if not args.no_build or auto_updated:
         cmd.append("--build")
     env = os.environ.copy()
     env["SPECTRA_PORT"] = str(args.port)
     # Create the bind-mounted folders first: Docker would create them as root,
-    # and the containers run as the current user.
-    for name in ("import-staging", "enrichment-cache"):
-        (repo_root / "data" / name).mkdir(parents=True, exist_ok=True)
+    # and the container runs as the current user.
+    (repo_root / "data" / "backups").mkdir(parents=True, exist_ok=True)
     if sys.platform.startswith("linux") and os.getuid() != 0:
         env.setdefault("SPECTRA_UID", str(os.getuid()))
         env.setdefault("SPECTRA_GID", str(os.getgid()))

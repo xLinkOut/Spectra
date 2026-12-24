@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from spectra import pipeline
 from spectra.db import BookmarkDB
-from spectra.services.clients import ServiceUnavailable
+from spectra.services.errors import ServiceUnavailable
 from spectra.web import server
 from spectra.web.login import LOGIN_SETTING_KEY, SESSION_COOKIE, Login, safe_next_path
 from tests.test_web_server import client, web_settings  # noqa: F401
@@ -123,10 +123,10 @@ def test_unreachable_ledger_keeps_the_app_closed() -> None:
 
 
 def test_lost_password_can_be_reset_from_the_command_line(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch,  # noqa: F811
+    client: TestClient, web_settings, monkeypatch: pytest.MonkeyPatch,  # noqa: F811
 ) -> None:
     _turn_on(client)
-    monkeypatch.setattr(pipeline, "LedgerClient", server.LedgerClient)
+    monkeypatch.setattr(pipeline, "load_settings", lambda: web_settings)
     monkeypatch.setattr(sys, "argv", ["spectra", "--reset-login"])
     pipeline.main()
     server.login.forget()

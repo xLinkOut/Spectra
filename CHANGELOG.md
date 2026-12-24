@@ -29,6 +29,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
 - Google Sheets credentials given in base64 are no longer written to a temporary file that was never deleted
+- Wrong choices for a rule or for an old currency are explained, instead of reporting an unavailable service
 - Statements with `Addebiti` and `Accrediti` columns are recognized
 - Buttons in the dark theme are readable, no text is smaller than 11 pixels, every field has a name for screen readers, and merchants and categories can be edited from the keyboard
 - On phones, tables are shown as cards, so amounts, categories, and balances are visible without scrolling sideways
@@ -48,6 +49,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
 - The local classifier trains about three times faster, so imports wait less; suggested categories are practically the same
+- Spectra runs in one container instead of four, with less memory and a faster start; the `data/` folder stays the same. Update with `docker compose up -d --build --remove-orphans`, or with the launcher. The command line no longer needs Spectra running
 - Settings are split into three tabs; Transactions keeps the less used filters under **More filters** and transfer choices in a row menu
 - Local ML categorization now trains on weighted hybrid examples (`user overrides` > `merchant memory` > `history` > seed data) and uses richer TF-IDF word + char features
 - Local classification decisions now require both confidence and top-1/top-2 margin before auto-assigning a category; uncertain rows stay reviewable instead of being forced aggressively

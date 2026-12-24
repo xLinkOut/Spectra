@@ -1,4 +1,4 @@
-"""Request checks shared by the gateway and the private local services.
+"""Checks on every request, before anything else.
 
 Login is optional, so a browser on the same machine is trusted by default.
 These checks stop other websites from using that browser to reach Spectra.
@@ -40,7 +40,7 @@ def is_cross_site_write(method: str, headers: Headers) -> bool:
     """Return True for state-changing requests started by another website.
 
     Requests with neither header come from non-browser clients (the CLI, the
-    other Spectra services, curl), which cannot be driven by a web page.
+    health check, curl), which cannot be driven by a web page.
     """
     if method.upper() in _SAFE_METHODS:
         return False
@@ -62,12 +62,10 @@ def _hostname(value: str) -> str:
 
 def allowed_hostnames(settings: Settings) -> frozenset[str]:
     """Names this installation answers to, besides localhost and IP addresses."""
-    internal = (settings.ledger_url, settings.import_service_url, settings.enrichment_url)
-    names = {_hostname(urlsplit(url).netloc) for url in internal}
-    names.update(
+    names = {
         "*" if entry.strip() == "*" else _hostname(entry)
         for entry in settings.allowed_hosts.split(",")
-    )
+    }
     return frozenset({"localhost", *names} - {""})
 
 

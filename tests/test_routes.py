@@ -1,7 +1,8 @@
-"""Pages and API routes across the real HTTP contracts between the services."""
+"""Pages and API routes of a running Spectra."""
 
 from __future__ import annotations
 
+import time
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -11,11 +12,12 @@ import pytest
 from spectra import pipeline
 from spectra.db import BookmarkDB
 from spectra.fx import ConversionResult, FXConversionError
-from spectra.services.clients import LedgerClient
-from spectra.services.enrichment import app as enrichment
-from spectra.services.importer import app as importer
+from spectra.services.enrichment import service as enrichment
+from spectra.services.errors import ImportRejected
+from spectra.services.importer import service as importer
+from spectra.services.ledger.service import Ledger
 from spectra.web.login import LOGIN_SETTING_KEY
-from tests.service_stack import ServiceStack, upload_events
+from tests.running_app import RunningApp, upload_events
 
 STATEMENT = "Data;Descrizione;Importo\n01/12/2026;NEGOZIO ZQX;-2,00\n03/12/2026;ESSELUNGA MILANO;-30,00\n"
 
@@ -25,8 +27,8 @@ def _file(text: str, name: str = "statement.csv") -> dict:
 
 
 @pytest.fixture
-def web(service_stack: ServiceStack):
-    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=30) as client:
+def web(running_app: RunningApp):
+    with httpx.Client(base_url=running_app.url, timeout=30) as client:
         client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
         yield client
 
@@ -98,17 +100,58 @@ def test_rules_are_created_tried_reordered_and_used(web: httpx.Client) -> None:
     assert web.delete(f"{url}/{first}").status_code == 404
 
 
-def test_uploads_that_cannot_be_read_are_refused(web: httpx.Client, service_stack: ServiceStack) -> None:
+def test_uploads_that_cannot_be_read_are_refused(web: httpx.Client, running_app: RunningApp) -> None:
     large = "x" * (1024 * 1024 + 1)
     for path in ("/api/upload", "/api/upload/inspect"):
         for text, name, status in (("", "a.csv", 400), (large, "a.csv", 413), ("x", "a.txt", 400)):
             assert web.post(path, files=_file(text, name)).status_code == status, (path, name)
     assert "could not be processed" in upload_events(web.post("/api/upload", files=_file("nothing")).text)[-1]["step"]
     assert web.post("/api/confirm", json={"job_id": "missing", "transactions": [{"id": "x"}]}).status_code == 404
-    imports = f"{service_stack.urls['importer']}/internal/v1/imports"
-    assert httpx.get(f"{imports}/missing").status_code == 404
-    assert httpx.post(imports, files=_file("x"), data={"base_currency": "E1"}).status_code == 400
-    assert httpx.post(imports, files=_file("x"), data={"base_currency": "EUR", "account_map": "["}).status_code == 400
+    with pytest.raises(ImportRejected, match="account selection"):
+        importer.start_review(running_app.settings, "a.csv", b"x", "EUR", account_map="[")
+
+
+def test_wrong_choices_are_explained(web: httpx.Client) -> None:
+    rules = "/api/settings/rules"
+    rule = web.post(rules, json={"pattern": "x", "category": "Pets", "rule_type": "contains"}).json()["rule"]["id"]
+    wrong = web.patch(f"{rules}/{rule}", json={"move": "sideways"})
+    assert (wrong.status_code, wrong.json()["error"]) == (400, "direction must be 'up' or 'down'")
+    assert web.patch(f"{rules}/99", json={"move": "up"}).status_code == 404
+    confirmed = web.patch("/api/settings/legacy-currency", json={"items": [{"id": "x", "currency": "zz"}]})
+    assert confirmed.status_code == 400 and "3-letter currency code" in confirmed.json()["error"]
+
+
+def test_a_damaged_database_is_reported_and_keeps_the_page_closed(
+    web: httpx.Client, running_app: RunningApp,
+) -> None:
+    from spectra.web import server
+
+    running_app.settings.db_path.write_bytes(b"not a database" * 1000)
+    ready = web.get("/health/ready")
+    assert (ready.status_code, ready.json()["databases"]) == (
+        503, {"ledger": "unavailable", "import_drafts": "ready", "exchange_rates": "ready"},
+    )
+    summary = web.get("/api/summary")
+    assert (summary.status_code, summary.json()["service_unavailable"]) == (503, True)
+    server.login.forget()
+    assert web.get("/api/settings").status_code == 503
+
+
+def test_backup_copies_are_made_while_running(web: httpx.Client, running_app: RunningApp) -> None:
+    deadline = time.monotonic() + 20
+    while not (status := web.get("/api/backups").json())["copies"] and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert (status["copies"], status["error"]) == (1, "")
+
+
+def test_api_keys_never_reach_the_browser(web: httpx.Client, running_app: RunningApp) -> None:
+    secrets = {
+        "openai_api_key": "synthetic-openai", "gemini_api_key": "synthetic-gemini",
+        "google_sheets_credentials_b64": "synthetic-sheets",
+    }
+    running_app.settings = running_app.settings.model_copy(update=secrets)
+    for path in ("/settings", "/api/settings", "/health/ready", "/upload"):
+        assert "synthetic-" not in web.get(path).text
 
 
 def test_foreign_amounts_are_converted_or_kept_for_review(
@@ -129,10 +172,10 @@ def test_foreign_amounts_are_converted_or_kept_for_review(
 
 
 def test_command_line_import_preview_backup_and_login_reset(
-    web: httpx.Client, service_stack: ServiceStack, tmp_path, capsys,
+    web: httpx.Client, running_app: RunningApp, tmp_path, capsys,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(pipeline, "load_settings", lambda **_kwargs: service_stack.settings())
+    monkeypatch.setattr(pipeline, "load_settings", lambda: running_app.settings)
     account = web.post("/api/accounts", json={"name": "Example"}).json()["account"]["account_id"]
     statement = tmp_path / "movements.csv"
     statement.write_text(STATEMENT, encoding="utf-8")
@@ -142,7 +185,7 @@ def test_command_line_import_preview_backup_and_login_reset(
         pipeline.main()
 
     spectra("--file", str(statement), "--account", "example", "--dry-run")
-    assert (service_stack.paths["db"].parent / "dry_run_report.html").is_file()
+    assert (running_app.settings.db_path.parent / "dry_run_report.html").is_file()
     assert web.get("/api/transactions").json()["total"] == 0
     for _again in range(2):
         spectra("--file", str(statement), "--account", "example", "--currency", "eur")
@@ -160,20 +203,21 @@ def test_command_line_import_preview_backup_and_login_reset(
     with pytest.raises(FileExistsError):
         spectra("--backup-db", str(backup))
 
-    with LedgerClient(service_stack.settings()) as ledger:
+    with Ledger(running_app.settings) as ledger:
         ledger.set_app_setting(LOGIN_SETTING_KEY, "saved")
         spectra("--reset-login")
         assert ledger.get_app_setting(LOGIN_SETTING_KEY) == ""
     with pytest.raises(SystemExit):
         spectra("--restore-db", str(tmp_path / "missing.db"))
-    # The services are running, so a restore must not touch the database.
+    # Spectra is running, so a restore must not touch the database.
+    monkeypatch.setenv("SPECTRA_PORT", running_app.url.rpartition(":")[2])
     with pytest.raises(SystemExit):
         spectra("--restore-db", str(backup))
-    assert "Stop all Spectra services" in capsys.readouterr().err
+    assert "Stop Spectra" in capsys.readouterr().err
 
 
 def test_google_sheets_export_never_blocks_a_command_line_import(
-    web: httpx.Client, service_stack: ServiceStack, monkeypatch: pytest.MonkeyPatch,
+    web: httpx.Client, running_app: RunningApp, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     exported: list[int] = []
 
@@ -190,14 +234,13 @@ def test_google_sheets_export_never_blocks_a_command_line_import(
     monkeypatch.setattr(importer, "_sheets_configured", lambda _settings: True)
     monkeypatch.setattr(importer, "SheetsClient", Sheets)
     monkeypatch.setattr(importer, "refresh_dashboard", lambda *_args: None)
-    url = f"{service_stack.urls['importer']}/internal/v1/imports/cli"
-    saved = httpx.post(url, files=_file(STATEMENT), data={"base_currency": "EUR"}, timeout=30).json()
-    assert (saved["sheets_synced"], exported) == (True, [2])
-    again = httpx.post(url, files=_file(STATEMENT), data={"base_currency": "EUR"}, timeout=30).json()
-    assert (again["sheets_synced"], exported) == (False, [2])
+
+    def save(text: str) -> dict:
+        return importer.import_file(running_app.settings, "statement.csv", text.encode(), "EUR")
+
+    assert (save(STATEMENT)["sheets_synced"], exported) == (True, [2])
+    assert (save(STATEMENT)["sheets_synced"], exported) == (False, [2])
 
     monkeypatch.setattr(importer, "refresh_dashboard", lambda *_args: SimpleNamespace().missing)
-    other = _file("Data;Descrizione;Importo\n09/12/2026;BAR;-4,00\n")
-    failed = httpx.post(url, files=other, data={"base_currency": "EUR"}, timeout=30).json()
-    assert (failed["ok"], failed["sheets_synced"]) == (True, False)
+    assert save("Data;Descrizione;Importo\n09/12/2026;BAR;-4,00\n")["sheets_synced"] is False
     assert web.get("/api/transactions").json()["total"] == 3

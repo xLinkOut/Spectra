@@ -1,4 +1,4 @@
-"""Account domain rules shared by the ledger, importer, gateway, and CLI."""
+"""Account domain rules shared by the ledger, importer, web app, and command line."""
 
 from __future__ import annotations
 

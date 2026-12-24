@@ -1,4 +1,4 @@
-"""Scheduled copies of the ledger, made by the ledger service itself.
+"""Scheduled copies of the ledger, made while Spectra runs.
 
 The choices are app settings, so they are edited in the web page. A copy is
 kept only when the ledger changed since the previous one: quiet periods never

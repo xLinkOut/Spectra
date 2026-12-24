@@ -1,4 +1,4 @@
-"""Accounts across the four running services, the web API, and the CLI."""
+"""Accounts across the web API and the command line."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import httpx
 
 from spectra.db import BookmarkDB
 from spectra.pipeline import run_inbox
-from tests.service_stack import ServiceStack, upload_events
+from tests.running_app import RunningApp, upload_events
 
 HEADER = "Data;Descrizione;Importo\n"
 STATEMENT = HEADER + "01/12/2026;CANONE MENSILE;-2,00\n03/12/2026;ESSELUNGA MILANO;-30,00\n"
@@ -20,8 +20,8 @@ def _file(text: str) -> dict:
     return {"file": ("statement.csv", text.encode(), "text/csv")}
 
 
-def test_statements_follow_their_account(service_stack: ServiceStack, tmp_path: Path) -> None:
-    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as client:
+def test_statements_follow_their_account(running_app: RunningApp, tmp_path: Path) -> None:
+    with httpx.Client(base_url=running_app.url, timeout=60) as client:
         assert client.patch("/api/settings/preferences", json={"base_currency": "EUR"}).status_code == 200
         ids = {}
         for name, kind in (("Credit Generic", "checking"), ("Example", "digital")):
@@ -53,7 +53,7 @@ def test_statements_follow_their_account(service_stack: ServiceStack, tmp_path: 
             return next(row["last_updated_on"] for row in accounts if row["account_id"] == ids["Example"])
 
         assert updated() == date.today().isoformat()
-        with BookmarkDB(service_stack.settings().db_path) as db:
+        with BookmarkDB(running_app.settings.db_path) as db:
             db._conn.execute("UPDATE accounts SET last_updated_on = ''")
             db._conn.commit()
         assert upload(STATEMENT, account_id=ids["Example"])["transactions"] == []
@@ -83,7 +83,7 @@ def test_statements_follow_their_account(service_stack: ServiceStack, tmp_path: 
         for folder in ("credit-generic", "unknown-bank"):
             (inbox / folder).mkdir(parents=True)
             (inbox / folder / "december.csv").write_text(HEADER + "09/12/2026;TRENITALIA;-15,00\n")
-        run_inbox(service_stack.settings(), str(inbox), "EUR", False)
+        run_inbox(running_app.settings, str(inbox), "EUR", False)
         assert (tmp_path / "processed" / "credit-generic" / "december.csv").is_file()
         assert (inbox / "unknown-bank" / "december.csv").is_file()
         trains = client.get("/api/transactions", params={"search": "trenitalia"}).json()["transactions"]
@@ -93,8 +93,8 @@ def test_statements_follow_their_account(service_stack: ServiceStack, tmp_path: 
             assert client.get(page).status_code == 200
 
 
-def test_card_statement_completes_a_marked_transfer(service_stack: ServiceStack) -> None:
-    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as client:
+def test_card_statement_completes_a_marked_transfer(running_app: RunningApp) -> None:
+    with httpx.Client(base_url=running_app.url, timeout=60) as client:
         assert client.patch("/api/settings/preferences", json={"base_currency": "EUR"}).status_code == 200
         ids = {
             kind: client.post("/api/accounts", json={"name": kind, "account_type": kind}).json()["account"]["account_id"]
@@ -127,7 +127,7 @@ def test_card_statement_completes_a_marked_transfer(service_stack: ServiceStack)
         assert balances == {ids["checking"]: "-850.00", ids["credit_card"]: "0.00"}
 
 
-def test_an_excel_statement_repeats_its_csv(service_stack: ServiceStack) -> None:
+def test_an_excel_statement_repeats_its_csv(running_app: RunningApp) -> None:
     from tests.test_xlsx_parser import _book
 
     book = _book([
@@ -136,7 +136,7 @@ def test_an_excel_statement_repeats_its_csv(service_stack: ServiceStack) -> None
         [date(2026, 12, 4), "FARMACIA", -9.5],
     ])
     excel = {"file": ("Movimenti.XLSX", book, "application/octet-stream")}
-    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as client:
+    with httpx.Client(base_url=running_app.url, timeout=60) as client:
         client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
         account = client.post("/api/accounts", json={"name": "Example"}).json()["account"]["account_id"]
         staged = upload_events(client.post("/api/upload", files=_file(STATEMENT), data={"account_id": account}).text)[-1]

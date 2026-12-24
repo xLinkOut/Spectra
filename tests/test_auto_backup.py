@@ -22,7 +22,7 @@ DAY = 86400
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    settings = Settings(db_path=tmp_path / "spectra.db", backup_dir=tmp_path / "copies", service_role="ledger")
+    settings = Settings(db_path=tmp_path / "spectra.db", backup_dir=tmp_path / "copies")
     _set(settings, "note", "first")
     return settings
 

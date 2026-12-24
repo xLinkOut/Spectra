@@ -120,7 +120,6 @@ def test_service_texts_are_translated_and_data_is_not(client: TestClient, web_se
 
 def test_import_progress_is_translated() -> None:
     i18n.set_language("it")
-    event = "data: " + json.dumps({"pct": 32, "step": "Categorizing 12 transaction(s)"}) + "\n\n"
-    assert json.loads(server._translate_event(event)[6:]) == {"pct": 32, "step": "Categorizzazione di 12 movimenti"}
-    assert server._translate_event(": keep-alive\n\n") == ": keep-alive\n\n"
+    event = server._format_event({"pct": 32, "step": "Categorizing 12 transaction(s)"})
+    assert json.loads(event.removeprefix("data: ")) == {"pct": 32, "step": "Categorizzazione di 12 movimenti"}
     assert i18n.translate_dates("01 May 2026 -> 31 May 2026") == "1 mag 2026 -> 31 mag 2026"

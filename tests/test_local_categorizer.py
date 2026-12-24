@@ -430,3 +430,12 @@ class TestAdaptiveThresholdAndHybridFallback:
         assert results[0].category == "Digital Subscriptions"
         assert results[0].classification_source in {"ml", "exact", "fuzzy"}
         assert results[0].needs_review is False
+
+    def test_a_salary_that_looks_like_spending_stays_a_salary(self, monkeypatch):
+        prediction = SimpleNamespace(category="Shopping", confidence=0.9, margin=0.8, suggestions=[])
+        monkeypatch.setattr("spectra.ml_classifier.predict_details", lambda *_args, **_kwargs: prediction)
+
+        rows = [self._txn("ORD:DITTA ESEMPIO STIPENDIO", amount=1500.0), self._txn("ORD:DITTA ESEMPIO", amount=20.0)]
+        results = categorise_local(rows, merchant_db={}, ml_classifier=object())
+
+        assert [row.category for row in results] == ["Salary", "Other Income"]

@@ -5,6 +5,7 @@ from textwrap import dedent
 
 import pytest
 
+from spectra.column_labels import default_labels
 from spectra.csv_parser import (
     _clean_description,
     _map_columns,
@@ -280,3 +281,39 @@ def test_revolut_statement_with_times_fees_and_states(tmp_path: Path) -> None:
 @pytest.mark.parametrize("raw", ["01/12/2026 09:30", "2026-12-01T09:30:00Z", "2026-12-01 09:30:00.123+01:00"])
 def test_dates_with_a_time(raw: str) -> None:
     assert _parse_date(raw) == "2026-12-01"
+
+
+class TestQuotedAmountsStatement:
+    """An export that quotes the amounts and has both "Causale" and "Descrizione"."""
+
+    HEADER = "Data Op.;Data Val.;Causale;Descrizione;Importo;Divisa"
+
+    @pytest.mark.parametrize(("raw", "expected"), [
+        ("'-12,30", -12.3), ("'12,30", 12.3), ("'-1.234,56", -1234.56), ("\u2019-12,30", -12.3), ("1'234.50", 1234.5),
+    ])
+    def test_a_leading_apostrophe_keeps_the_sign(self, raw: str, expected: float) -> None:
+        assert _parse_amount(raw) == expected
+
+    def test_rows_use_the_real_description(self, tmp_path: Path) -> None:
+        path = tmp_path / "statement.csv"
+        path.write_text("\r\n".join([
+            self.HEADER,
+            "05/03/2026;03/03/2026;PAGAMENTO TRAMITE POS;"
+            "POS CARTA DEBIT VISA N. ****0000 DEL 03/03/26 ORE 10:15 C/O PANIFICIO ROSSI MILANO MI ITA;'-12,30;EUR",
+            "06/03/2026;06/03/2026;PAGAMENTO UTENZE;"
+            "SDD A : ESEMPIO ENERGIA SPA ADDEBITO SDD NUMERO 0000000000;'-45,00;EUR",
+            "27/03/2026;27/03/2026;ACCREDITO EMOLUMENTI;ORD:DITTA ESEMPIO:000000 STIPENDIO MARZO;1.500,00;EUR",
+        ]) + "\r\n", encoding="utf-8")
+
+        rows = parse_csv(path)
+
+        assert [row.amount for row in rows] == [-12.3, -45.0, 1500.0]
+        assert [row.date for row in rows] == ["2026-03-05", "2026-03-06", "2026-03-27"]
+        assert "PANIFICIO ROSSI" in rows[0].raw_description
+        assert [row.counterpart for row in rows] == ["Panificio Rossi Milano", "Esempio Energia", "Ditta Esempio"]
+
+    def test_the_kind_of_movement_is_used_when_it_is_alone_or_chosen(self) -> None:
+        assert _map_columns(["Data", "Causale", "Importo"])["description"] == 1
+        headers = ["Data", "Causale", "Descrizione", "Importo"]
+        assert _map_columns(headers)["description"] == 2
+        assert _map_columns(headers, default_labels().learning({"Causale": "description"}))["description"] == 1

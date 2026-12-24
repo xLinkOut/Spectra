@@ -37,6 +37,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upload review now surfaces local classification metadata for uncertain rows, including source badges, confidence, and clickable category suggestions
 - Added generic `counterpart` parsing across imports, with support for dedicated payee/beneficiary columns and fallback extraction from detail/reference text
 ### Fixed
+- Amounts written with a leading apostrophe (`'-12,30`), as some Italian banks do, keep their minus sign; expenses were imported as income
+- When a statement has both "Causale" and "Descrizione", the description is read from the second, and card payments, direct debits, and transfers in the "POS … C/O", "SDD A :", and "ORD:" formats show the name of the merchant
+- Income described as a salary is not filed under "Other Income"
 - Applying rules and corrections to saved transactions no longer replaces a category that was changed for one transaction only
 - Google Sheets credentials given in base64 are no longer written to a temporary file that was never deleted
 - Wrong choices for a rule or for an old currency are explained, instead of reporting an unavailable service

@@ -438,7 +438,7 @@ def categorise_local(
             # Only relabel to Other Income if it landed on a clear expense category
             # via a low-confidence path — don't override hybrid/keyword income signals
             if category in _EXPLICIT_EXPENSE_CATS and classification_source not in ("hybrid", "exact", "fuzzy"):
-                category = "Other Income"
+                category = "Salary" if _SALARY_RE.search(raw) else "Other Income"
                 category_confidence = None
                 category_suggestions = []
                 if not classification_source:

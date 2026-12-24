@@ -848,3 +848,6 @@ input[type="checkbox"].switch:checked { background: var(--accent); }
 .info-panel { position: fixed; inset: auto; width: min(340px, calc(100vw - 24px)); margin: 0; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-elevated); color: var(--text); box-shadow: 0 12px 36px rgba(0, 0, 0, .18); font-size: 13px; font-weight: 400; letter-spacing: normal; line-height: 1.5; text-transform: none; }
 .info-panel strong { font-weight: 600; }
 .info-panel p { margin-top: 8px; color: var(--text-muted); }
+
+/* Editing a name or category in the transactions table. */
+.edit-field { display: grid; gap: 8px; max-width: 280px; }

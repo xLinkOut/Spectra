@@ -707,6 +707,39 @@ def test_rule_lifecycle_and_reapply_history(client: TestClient, web_settings: Se
         assert category == "Shopping"
 
 
+def test_reapplying_keeps_what_was_corrected_for_one_transaction(client: TestClient, web_settings: Settings) -> None:
+    with BookmarkDB(web_settings.db_path) as db:
+        db.set_app_setting("base_currency", "EUR")
+        for tx_id in ("gift", "plain", "changed", "moved"):
+            seed_tx(
+                db, tx_id=tx_id, tx_date="2026-03-09", merchant="Amazon", amount=-20.0, category="Other",
+                original_description="AMAZON ORDER",
+            )
+    client.post("/api/settings/rules", json={"rule_type": "contains", "pattern": "amazon", "category": "Shopping"})
+
+    def edit(tx_id: str, category: str, *, only_this: bool) -> None:
+        body = {"category": category, "apply_to_future": not only_this}
+        assert client.patch(f"/api/transactions/{tx_id}", json=body).status_code == 200
+
+    def categories() -> dict[str, str]:
+        with BookmarkDB(web_settings.db_path) as db:
+            return dict(db._conn.execute("SELECT tx_id, category FROM tx_history"))
+
+    for tx_id in ("gift", "changed", "moved"):
+        edit(tx_id, "Gifts", only_this=True)
+    with BookmarkDB(web_settings.db_path) as db:
+        assert db.get_overrides() == {}
+        # Changed later by something else than a correction.
+        db.update_transaction("moved", category="Uncategorized")
+    assert client.post("/api/settings/learning/reapply").json()["updated"] == 2
+    assert categories() == {"gift": "Gifts", "changed": "Gifts", "plain": "Shopping", "moved": "Shopping"}
+
+    # A later correction for every transaction ends the exception of its own row only.
+    edit("changed", "Hobbies", only_this=False)
+    client.post("/api/settings/learning/reapply")
+    assert categories() == {"gift": "Gifts", "changed": "Hobbies", "plain": "Hobbies", "moved": "Hobbies"}
+
+
 def test_summary_and_subscriptions_surface_signals(client: TestClient, web_settings: Settings) -> None:
     today = date.today()
     current_day = today.isoformat()
@@ -1057,7 +1090,7 @@ def test_apple_shell_is_shared_by_every_finance_screen(
     response = client.get(path)
 
     assert response.status_code == 200
-    assert 'href="/static/apple.css?v=20261224g"' in response.text
+    assert 'href="/static/apple.css?v=20261224h"' in response.text
     assert ('id="globalSearch"' in response.text) != ('id="searchInput"' in response.text)
     assert 'aria-label="Main navigation"' in response.text
     assert "cdn." not in response.text

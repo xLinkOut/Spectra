@@ -2,10 +2,11 @@
 {% block title %}{{ _("Subscriptions") }} — Spectra{% endblock %}
 
 {% block content %}
+{% from "_icons.html" import empty_state %}
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Subscriptions") }}</h1>
-        <p class="page-subtitle" id="subscriptionsSubtitle">{{ _("Loading recurring charges...") }}</p>
+        <p class="page-subtitle" id="subscriptionsSubtitle">{{ _("Loading recurring charges…") }}</p>
     </div>
 </div>
 <div class="dashboard-controls">
@@ -41,15 +42,13 @@
 
 <div class="table-container">
     <div id="subscriptionsTableBody">
-        <div class="empty-state">
-            <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3m-3 3h6"/></svg></div>
-            <h3>{{ _("Loading...") }}</h3>
-        </div>
+        {{ empty_state("", _("Loading…")) }}
     </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
+{% from "_icons.html" import empty_state %}
 <script>
     let subscriptionsData = [];
     let sortState = { key: 'monthly_estimate', direction: 'desc' };
@@ -105,12 +104,7 @@
         const container = document.getElementById('subscriptionsTableBody');
 
         if (!items.length) {
-            container.innerHTML = `
-            <div class="empty-state">
-                <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3m-3 3h6"/></svg></div>
-                <h3>{{ _("No recurring subscriptions found") }}</h3>
-                <p>{{ _("Once recurring charges are detected, they will appear here.") }}</p>
-            </div>`;
+            container.innerHTML = `{{ empty_state("calendar", _("No recurring subscriptions found"), _("Once recurring charges are detected, they will appear here."), _("View transactions"), href="/transactions", secondary=True) }}`;
             return;
         }
 

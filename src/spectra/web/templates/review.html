@@ -2,6 +2,7 @@
 {% block title %}{{ _("Review") }} — Spectra{% endblock %}
 
 {% block content %}
+{% from "_icons.html" import empty_state %}
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Review") }}</h1>
@@ -45,16 +46,14 @@
         </div>
     </div>
     <div id="reviewList">
-        <div class="empty-state">
-            <div class="icon" aria-hidden="true"><span class="loading-indicator"></span></div>
-            <h3>{{ _("Loading…") }}</h3>
-        </div>
+        {{ empty_state("", _("Loading…")) }}
     </div>
     <div class="pagination" id="reviewPagination"></div>
 </section>
 {% endblock %}
 
 {% block scripts %}
+{% from "_icons.html" import empty_state %}
 <script>
     let reviewPage = 1;
     let reviewCategories = [];
@@ -186,7 +185,7 @@
                 <details class="review-more">
                     <summary>{{ _("Rename or do not learn") }}</summary>
                     <input class="settings-input review-merchant" value="${escapeHtml(item.merchant)}" aria-label="{{ _("Merchant") }}">
-                    <label class="review-toggle"><input type="checkbox" role="switch" class="switch review-learn" checked> {{ _("Apply to future") }}</label>
+                    <label class="review-toggle"><input type="checkbox" role="switch" class="switch review-learn" checked> {{ _("Learn") }}</label>
                 </details>
             </div>
             <div class="review-row-category">
@@ -204,12 +203,9 @@
             container.innerHTML = items.map(reviewRowHtml).join('');
             return;
         }
-        container.innerHTML = `
-            <div class="empty-state">
-                <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg></div>
-                <h3>${transferCount ? {{ _js("No categories to check") }} : {{ _js("All caught up") }}}</h3>
-                ${transferCount ? '' : '<p>{{ _("No items currently need review.") }}</p>'}
-            </div>`;
+        container.innerHTML = transferCount
+            ? `{{ empty_state("check", _("No categories to check"), _("Only the transfers above are left."), _("View transactions"), href="/transactions", secondary=True) }}`
+            : `{{ empty_state("check", _("All caught up"), _("No items currently need review."), _("View transactions"), href="/transactions", secondary=True) }}`;
     }
 
     function reviewRow(index) {

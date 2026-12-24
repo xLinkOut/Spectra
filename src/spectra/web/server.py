@@ -470,7 +470,12 @@ def _setup_redirect_if_needed(request: Request) -> RedirectResponse | None:
 
 
 def _template_context(request: Request) -> dict[str, Any]:
-    return {"request": request, "login_enabled": login.enabled(), **_load_app_preferences()}
+    with _get_db() as db:
+        has_transactions = int(db.read_model("setup_summary")["transaction_count"]) > 0
+        preferences = _load_app_preferences(db)
+    return {
+        "request": request, "login_enabled": login.enabled(), "has_transactions": has_transactions, **preferences,
+    }
 
 
 def _setup_choices() -> dict[str, Any]:

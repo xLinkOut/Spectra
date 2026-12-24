@@ -2,6 +2,7 @@
 {% block title %}{{ _("Budget") }} — Spectra{% endblock %}
 
 {% block content %}
+{% from "_icons.html" import empty_state %}
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Budget") }}</h1>
@@ -34,14 +35,12 @@
 
 <!-- Budget cards grid -->
 <div class="budget-grid" id="budgetGrid">
-    <div class="empty-state">
-        <div class="icon" aria-hidden="true"><span class="loading-indicator"></span></div>
-        <h3>{{ _("Loading...") }}</h3>
-    </div>
+    {{ empty_state("", _("Loading…")) }}
 </div>
 {% endblock %}
 
 {% block scripts %}
+{% from "_icons.html" import empty_state %}
 <script>
     async function loadBudget() {
         await loadCurrency();
@@ -67,12 +66,7 @@
         const grid = document.getElementById('budgetGrid');
 
         if (!data.items.length) {
-            grid.innerHTML = `<div class="empty-state">
-                <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M7 9h.01M17 15h.01"/></svg></div>
-                <h3>{{ _("No spending data yet") }}</h3>
-                <p>{{ _("Upload a CSV to see your categories here") }}</p>
-                <a href="/upload" class="btn btn-primary" style="margin-top:16px;">{{ _("Upload Transactions") }}</a>
-            </div>`;
+            grid.innerHTML = `{{ empty_state("banknote", _("No spending in this period yet"), _("Import a newer bank statement to compare it with your limits."), _("Import")) }}`;
             return;
         }
 

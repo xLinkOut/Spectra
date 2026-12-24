@@ -2,6 +2,7 @@
 {% block title %}{{ _("Transactions") }} — Spectra{% endblock %}
 
 {% block content %}
+{% from "_icons.html" import empty_state %}
 <div class="page-header">
     <div>
         <h1 class="page-title">{{ _("Transactions") }}</h1>
@@ -14,7 +15,7 @@
 
 <div class="table-container">
     <div class="table-toolbar tx-toolbar">
-        <input type="text" id="searchInput" aria-label="{{ _("Search merchants...") }}" placeholder="{{ _("Search merchants...") }}">
+        <input type="text" id="searchInput" aria-label="{{ _("Search merchants…") }}" placeholder="{{ _("Search merchants…") }}">
         <select id="accountFilter" aria-label="{{ _("Account") }}"><option value="">{{ _("All accounts") }}</option></select>
         <label class="toolbar-date">{{ _("From") }} <input type="date" id="dateFrom" title="{{ _("From date") }}"></label>
         <label class="toolbar-date">{{ _("Until") }} <input type="date" id="dateTo" title="{{ _("To date") }}"></label>
@@ -75,10 +76,7 @@
     </div>
 
     <div id="tableBody">
-        <div class="empty-state">
-            <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg></div>
-            <h3>{{ _("Loading...") }}</h3>
-        </div>
+        {{ empty_state("", _("Loading…")) }}
     </div>
 
     <datalist id="txCategoryHints"></datalist>
@@ -87,6 +85,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% from "_icons.html" import empty_state %}
 <script>
     let currentPage = 1;
     let categories = [];
@@ -260,17 +259,7 @@
         const container = document.getElementById('tableBody');
 
         if (txns.length === 0) {
-            const filters = currentTransactionFilters();
-            const hasFilters = activeFilterCount(filters) > 0 || filters.uncategorizedOnly;
-            container.innerHTML = `
-            <div class="empty-state">
-                <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg></div>
-                <h3>${hasFilters ? {{ _js("No matching transactions") }} : {{ _js("No transactions found") }}}</h3>
-                <p>${hasFilters ? {{ _js("Try clearing the filters.") }} : {{ _js("Upload transactions to get started.") }}}</p>
-                ${hasFilters
-                    ? '<button class="btn btn-secondary" type="button" onclick="resetTransactionFilters()" style="margin-top:16px;">{{ _("Clear filters") }}</button>'
-                    : '<a href="/upload" class="btn btn-primary" style="margin-top:16px;">{{ _("Upload Transactions") }}</a>'}
-            </div>`;
+            container.innerHTML = `{{ empty_state("list", _("No matching transactions"), _("Try clearing the filters."), _("Reset filters"), onclick="resetTransactionFilters()", secondary=True) }}`;
             return;
         }
 

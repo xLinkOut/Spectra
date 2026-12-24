@@ -7,6 +7,7 @@ import binascii
 import logging
 import os
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,12 @@ _GENERIC_WORDS = frozenset(
     "credito current debit debito deposito joint personal personale prepaid prepagata risparmio savings shared "
     "eur usd gbp chf jpy".split()
 )
+# Words many banks share, so they do not tell one from another.
+_BANK_WORDS = frozenset("banca banco bank banque group groupe gruppo spa".split())
+_BANK_AFFIX_RE = re.compile(r"^(?:banca|banco)(?=\w{3})|(?<=\w{3})(?:bank|banca)$")
+_HOME_DOMAIN = ".it"
+_MAX_RESULTS = 12
+_SHARP_PIXELS = 64
 
 
 # ── Pictures ─────────────────────────────────────────────────────
@@ -125,6 +132,28 @@ def search_terms(name: str) -> list[str]:
     return [" ".join(words[:count]) for count in range(len(words), max(len(words) - 3, 0), -1)]
 
 
+def _brand_words(text: str) -> list[str]:
+    """The words that identify a bank, without accents."""
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    words = [_BANK_AFFIX_RE.sub("", word) for word in re.findall(r"[a-z0-9]+", plain)]
+    return [word for word in words if word not in _BANK_WORDS] or words
+
+
+def match_distance(name: str, company: str, domain: str) -> int | None:
+    """How many words differ between an account and a company; nothing when they do not match."""
+    wanted = _brand_words(" ".join(search_terms(name)[:1]))
+    found = _brand_words(company.lower().removesuffix(domain[domain.rfind("."):]) if company.lower() == domain else company)
+    if not wanted or not found:
+        return None
+    if "".join(wanted) == "".join(found):
+        return 0
+    mine, theirs = set(wanted), set(found)
+    # The main word must be there, and one name must contain the whole other one.
+    if wanted[0] not in theirs or not (mine <= theirs or theirs <= mine):
+        return None
+    return len(mine ^ theirs)
+
+
 def _client() -> httpx.Client:
     return httpx.Client(timeout=5.0)
 
@@ -146,12 +175,13 @@ def _get(client: httpx.Client, path: str, key: str, params: dict[str, Any]) -> d
     return payload if isinstance(payload, dict) else {}
 
 
-def search_logos(key: str, name: str) -> list[dict[str, str]]:
-    """Companies whose name matches, best first, with a preview for the browser."""
+def search_logos(key: str, name: str) -> list[dict[str, Any]]:
+    """Companies found for a name, best match first, with a preview for the browser."""
+    others: list[dict[str, Any]] = []
     with _client() as client:
         for term in search_terms(name):
             found = []
-            rows = _get(client, "/search", key, {"q": term, "limit": 12}).get("data")
+            rows = _get(client, "/search", key, {"q": term, "limit": 25}).get("data")
             for row in rows if isinstance(rows, list) else []:
                 if not isinstance(row, dict):
                     continue
@@ -161,45 +191,68 @@ def search_logos(key: str, name: str) -> list[dict[str, str]]:
                         url = httpx.URL(preview).copy_merge_params({"size": "128", "format": "png", "fallback": "404"})
                     except httpx.InvalidURL:
                         continue
-                    found.append({"name": str(row.get("name") or domain)[:80], "domain": domain, "preview": str(url)})
-            if found:
-                return found
-    return []
+                    company = str(row.get("name") or domain)[:80]
+                    distance = match_distance(name, company, domain)
+                    rank = (distance is None, distance or 0, not domain.endswith(_HOME_DOMAIN))
+                    found.append((rank, {
+                        "name": company, "domain": domain, "preview": str(url), "match": distance is not None,
+                    }))
+            found.sort(key=lambda item: item[0])
+            results = [item for _, item in found[:_MAX_RESULTS]]
+            if results and results[0]["match"]:
+                return results
+            others = others or results
+    return others
 
 
-def fetch_logo(key: str, domain: str) -> str:
-    """Download the logo of a company to keep it here; empty when there is none."""
+def _download(key: str, domain: str) -> tuple[str, int]:
+    """The logo of a company and the size of its original, or nothing."""
     if not _DOMAIN_RE.fullmatch(domain):
-        return ""
+        return "", 0
     with _client() as client:
         data = _get(client, "/brands/logo", key, {"domain": domain}).get("data")
-        url = str(data.get("url") or "") if isinstance(data, dict) else ""
+        data = data if isinstance(data, dict) else {}
+        url = str(data.get("url") or "")
         if not url.startswith("https://"):
-            return ""
+            return "", 0
         try:
             # The key stays out of this request: the address is already signed.
             with client.stream("GET", httpx.URL(url).copy_merge_params({"size": "128", "format": "png"})) as response:
                 if response.status_code != 200:
-                    return ""
+                    return "", 0
                 content = b""
                 for chunk in response.iter_bytes():
                     content += chunk
                     if len(content) > _MAX_LOGO_LENGTH:
-                        return ""
+                        return "", 0
         except (httpx.HTTPError, httpx.InvalidURL) as exc:
             raise LogoServiceError("Logo.dev cannot be reached right now.") from exc
     try:
-        return clean_logo(_LOGO_PREFIX + base64.b64encode(content).decode())
+        logo = clean_logo(_LOGO_PREFIX + base64.b64encode(content).decode())
     except ValueError:
-        return ""
+        return "", 0
+    source = data.get("source")
+    source = source if isinstance(source, dict) else {}
+    sides = [side for side in (source.get("width"), source.get("height")) if isinstance(side, int)]
+    # An unknown size, or a drawing without pixels, counts as sharp.
+    return logo, _SHARP_PIXELS if source.get("is_vector") or not sides else max(sides)
+
+
+def fetch_logo(key: str, domain: str) -> str:
+    """Download the logo of a company to keep it here; empty when there is none."""
+    return _download(key, domain)[0]
 
 
 def first_logo(key: str, name: str) -> str:
-    """The logo of the best match, for an account created without choosing one."""
+    """The logo for an account created without choosing one; empty when no company matches its name."""
+    best, best_size = "", 0
     try:
-        for match in search_logos(key, name)[:3]:
-            if logo := fetch_logo(key, match["domain"]):
-                return logo
+        for match in [item for item in search_logos(key, name) if item["match"]][:3]:
+            logo, size = _download(key, match["domain"])
+            if logo and size > best_size:
+                best, best_size = logo, size
+            if best_size >= _SHARP_PIXELS:
+                break
     except LogoServiceError:
         pass
-    return ""
+    return best

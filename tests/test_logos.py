@@ -22,26 +22,35 @@ def data_url(content: bytes = PNG) -> str:
 
 @pytest.fixture
 def calls(monkeypatch: pytest.MonkeyPatch, web_settings) -> list[httpx.Request]:  # noqa: F811
-    """A Logo.dev that knows Example, and whose first match for Demo has no logo."""
+    """A Logo.dev that knows Example, and whose best match for Demo has no logo."""
     with BookmarkDB(web_settings.db_path) as db:
         db.set_app_setting("base_currency", "EUR")
     seen: list[httpx.Request] = []
-    known = {"Example": ["example.it", "example.com"], "Banca Demo": ["nologo.it", "demo.it"], "Visa": ["visa.com"]}
+    known = {
+        "Example": [("EXAMPLE Innovation", "exampleinnovation.com"), ("Example", "example.com"), ("EXAMPLE", "example.it")],
+        "Banca Demo": [("Banca Demo", "nologo.it"), ("Demo", "demo.it")],
+        "Postepay Evolution": [("Evolution", "evolution.com")],
+        "Generic": [("Generic", "small.it"), ("Generic Italia", "generic.it")],
+        "Visa": [("Visa", "visa.com")],
+    }
 
     def answer(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         if request.url.host == "img.logo.dev":
-            return httpx.Response(200, content=PNG)
+            return httpx.Response(200, content=PNG + (b"small" if request.url.path.endswith("/32") else b""))
         if request.headers["authorization"] != f"Bearer {KEY}":
             return httpx.Response(401, json={"msg": "invalid"})
         if request.url.path == "/v2/search":
             return httpx.Response(200, json={"data": [
-                {"name": domain, "domain": domain, "logo_url": f"https://img.logo.dev/{domain}?token=pk_x"}
-                for domain in known.get(request.url.params["q"], [])
+                {"name": company, "domain": domain, "logo_url": f"https://img.logo.dev/{domain}?token=pk_x"}
+                for company, domain in known.get(request.url.params["q"], [])
             ] + [{"name": "Bad", "domain": "../x", "logo_url": "javascript:alert(1)"}]})
         if request.url.params["domain"] == "nologo.it":
             return httpx.Response(202, json={"data": {"status": "not_indexed"}})
-        return httpx.Response(200, json={"data": {"url": "https://img.logo.dev/assets/sealed"}})
+        side = 32 if request.url.params["domain"] == "small.it" else 200
+        return httpx.Response(200, json={"data": {
+            "url": f"https://img.logo.dev/assets/{side}", "source": {"width": side, "height": side, "is_vector": False},
+        }})
 
     monkeypatch.setattr(logos, "_client", lambda: httpx.Client(transport=httpx.MockTransport(answer)))
     return seen
@@ -111,7 +120,7 @@ def test_the_key_is_tried_kept_and_never_shown(client: TestClient, web_settings,
 def test_search_and_choice(client: TestClient, calls) -> None:  # noqa: F811
     turn_on(client)
     results = client.post("/api/logo-search", json={"name": "Conto Example"}).json()["results"]
-    assert [item["domain"] for item in results] == ["example.it", "example.com"]
+    assert [item["domain"] for item in results] == ["example.it", "example.com", "exampleinnovation.com"]
     assert results[0]["preview"].startswith("https://img.logo.dev/example.it?token=pk_x&")
     assert client.post("/api/logo-search/logo", json={"domain": "example.it"}).json() == {"logo": data_url()}
     # The secret key goes to the API only, not to the address of the picture.
@@ -120,7 +129,7 @@ def test_search_and_choice(client: TestClient, calls) -> None:  # noqa: F811
         assert client.post("/api/logo-search/logo", json={"domain": domain}).status_code == 404
 
 
-def test_a_new_account_takes_the_first_logo_unless_one_was_chosen(client: TestClient, calls) -> None:  # noqa: F811
+def test_a_new_account_takes_a_matching_logo_unless_one_was_chosen(client: TestClient, calls) -> None:  # noqa: F811
     turn_on(client)
 
     def created(**fields) -> str:
@@ -128,6 +137,11 @@ def test_a_new_account_takes_the_first_logo_unless_one_was_chosen(client: TestCl
 
     assert created(name="Banca Demo / Example") == data_url()
     assert created(name="Unknown") == ""
+    # Another company is offered in the picker, but never chosen; a small picture gives way to a sharp one.
+    assert created(name="Postepay Evolution") == ""
+    results = client.post("/api/logo-search", json={"name": "Postepay Evolution"}).json()["results"]
+    assert [(item["domain"], item["match"]) for item in results] == [("evolution.com", False)]
+    assert created(name="Generic") == data_url()
     before = len(calls)
     assert created(name="Example", logo="") == ""
     assert created(name="Example 2", logo=data_url(PNG + b"mine")) == data_url(PNG + b"mine")
@@ -154,3 +168,20 @@ def test_search_terms_leave_out_generic_words() -> None:
     assert logos.search_terms("A26") == ["A26"]
     assert logos.search_terms("Carta 12") == []
     assert logos.search_terms("a b c d") == ["a b c d", "a b c", "a b"]
+
+
+@pytest.mark.parametrize(("name", "company", "domain", "distance"), [
+    ("Credit Generic", "Crédit Generic", "credit-generic.fr", 0),
+    ("Credit Generic", "credit-generic-sa.fr", "credit-generic-sa.fr", 1),
+    ("Credit Generic", "Credit Other", "credit-other.com", None),
+    ("Credit Generic", "Generic", "generic.mx", None),
+    ("Conto Banca Demo", "bancademo.it", "bancademo.it", 0),
+    ("Banca Demo", "Banca Patrimoni Demo & C.", "bpd.it", 2),
+    ("Sample", "SampleBank", "samplebank.com", 0),
+    ("Revolut vacanze", "Revolut", "revolut.com", 1),
+    ("Example", "EXAMPLE Innovation", "exampleinnovation.com", 1),
+    ("Postepay Evolution", "Evolution", "evolution.com", None),
+    ("Conto corrente", "Corrente", "corrente.it", None),
+])
+def test_match_distance(name: str, company: str, domain: str, distance: int | None) -> None:
+    assert logos.match_distance(name, company, domain) == distance

@@ -39,8 +39,6 @@
     --badge-cloud-text: #1D4ED8;
     --badge-theme-light-bg: #F3EFE6;
     --badge-theme-light-text: #6D5A2D;
-    --badge-theme-dark-bg: #1B2C39;
-    --badge-theme-dark-text: #93C5FD;
     --toast-success-bg: #ECFDF5;
     --toast-success-border: #6EE7B7;
     --toast-error-bg: #FEF2F2;
@@ -97,8 +95,6 @@ html[data-theme='dark'] {
     --badge-cloud-text: #93C5FD;
     --badge-theme-light-bg: #2B271E;
     --badge-theme-light-text: #E5C983;
-    --badge-theme-dark-bg: #1B2C39;
-    --badge-theme-dark-text: #93C5FD;
     --toast-success-bg: #052E1A;
     --toast-success-border: #065F46;
     --toast-error-bg: #450A0A;
@@ -1580,62 +1576,6 @@ td.amount.income {
     color: var(--text);
 }
 
-/* ─── Day Stepper ──────────────────────────────────────────────── */
-
-.day-stepper {
-    display: inline-flex;
-    align-items: center;
-    gap: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--input-bg);
-    overflow: hidden;
-}
-
-.day-stepper-btn {
-    width: 34px;
-    height: 36px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: background var(--transition), color var(--transition);
-    flex-shrink: 0;
-}
-
-.day-stepper-btn:hover {
-    background: var(--interactive-hover);
-    color: var(--accent);
-}
-
-.day-stepper-btn:active {
-    background: var(--interactive-active);
-}
-
-.day-stepper-value {
-    min-width: 52px;
-    text-align: center;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--text);
-    padding: 0 4px;
-    border-left: 1px solid var(--border);
-    border-right: 1px solid var(--border);
-    line-height: 36px;
-    user-select: none;
-}
-
-.day-stepper-ord {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
-    vertical-align: super;
-    margin-left: 1px;
-}
-
 /* ─── Cycle Range Display ──────────────────────────────────────── */
 
 .cycle-range-display {
@@ -1684,16 +1624,6 @@ td.amount.income {
 .settings-badge.cloud {
     background: var(--badge-cloud-bg);
     color: var(--badge-cloud-text);
-}
-
-.settings-badge.theme-light {
-    background: var(--badge-theme-light-bg);
-    color: var(--badge-theme-light-text);
-}
-
-.settings-badge.theme-dark {
-    background: var(--badge-theme-dark-bg);
-    color: var(--badge-theme-dark-text);
 }
 
 .settings-badge.warning {

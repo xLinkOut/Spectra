@@ -289,6 +289,7 @@ input:focus, select:focus, textarea:focus {
 .sidebar-status-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--positive); }
 .sidebar-status.is-stale { color: var(--warning); }
 .sidebar-status.is-stale .sidebar-status-dot { background: var(--warning); }
+.sidebar-status.is-empty .sidebar-status-dot { background: var(--text-faint); }
 
 /* Action labels stay clean in every pointer/focus state; focus remains visible. */
 a.btn, a.btn:hover, a.btn:focus-visible, button, button:hover, button:focus-visible,

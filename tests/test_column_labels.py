@@ -18,7 +18,7 @@ from spectra.csv_parser import (
 )
 from spectra.db import BookmarkDB
 from spectra.pdf_parser import _first_table, _rows_to_transactions, _table_rows
-from tests.service_stack import ServiceStack, upload_events
+from tests.running_app import RunningApp, upload_events
 from tests.test_web_server import client, web_settings  # noqa: F401
 
 
@@ -182,7 +182,7 @@ def test_columns_that_are_only_a_fallback_say_so() -> None:
 
 
 @pytest.mark.parametrize("excel", [False, True])
-def test_columns_are_chosen_while_importing(service_stack: ServiceStack, excel: bool) -> None:
+def test_columns_are_chosen_while_importing(running_app: RunningApp, excel: bool) -> None:
     rows = [["Quando", "Negozio", "Somma"], ["01/12/2026", "ESSELUNGA", "-30,00"]]
     if excel:
         workbook = Workbook()
@@ -194,7 +194,7 @@ def test_columns_are_chosen_while_importing(service_stack: ServiceStack, excel: 
     else:
         files = {"file": ("statement.csv", "\n".join(";".join(row) for row in rows).encode(), "text/csv")}
     url = "/api/settings/column-labels"
-    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as web:
+    with httpx.Client(base_url=running_app.url, timeout=60) as web:
         web.patch("/api/settings/preferences", json={"base_currency": "EUR"})
         account = web.post("/api/accounts", json={"name": "Hype"}).json()["account"]["account_id"]
 
@@ -307,10 +307,10 @@ def test_a_single_date_list_is_split_once(tmp_path: Path) -> None:
         assert db.get_app_setting("statement_date") == "booking_date"
 
 
-def test_the_chosen_date_is_used_by_imports(service_stack: ServiceStack) -> None:
+def test_the_chosen_date_is_used_by_imports(running_app: RunningApp) -> None:
     text = "Data operazione;Data contabile;Causale;Importo\n30/11/2026;02/12/2026;ESSELUNGA;-30,00\n"
     files = {"file": ("statement.csv", text.encode(), "text/csv")}
-    with httpx.Client(base_url=service_stack.urls["gateway"], timeout=60) as web:
+    with httpx.Client(base_url=running_app.url, timeout=60) as web:
         web.patch("/api/settings/preferences", json={"base_currency": "EUR"})
         account = web.post("/api/accounts", json={"name": "Hype"}).json()["account"]["account_id"]
 

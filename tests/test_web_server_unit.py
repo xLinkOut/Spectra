@@ -12,7 +12,7 @@ from spectra.web import server
 @pytest.fixture
 def client(monkeypatch, tmp_path: Path, mock_db):
     settings = Settings(
-        service_role="gateway",
+
         ai_provider="local",
         base_currency="EUR",
         db_path=tmp_path / "synthetic-finance" / "spectra.db",
@@ -25,7 +25,7 @@ def client(monkeypatch, tmp_path: Path, mock_db):
     mock_db.read_model.return_value = {"transaction_count": 0}
     mock_db.list_known_categories.return_value = ["Food", "Rent"]
     monkeypatch.setattr(server, "load_settings", lambda: settings)
-    monkeypatch.setattr(server, "LedgerClient", lambda _settings=None: mock_db)
+    monkeypatch.setattr(server, "Ledger", lambda _settings=None: mock_db)
     return TestClient(app)
 
 @pytest.fixture

@@ -167,11 +167,11 @@ case "$cmd" in
     maybe_update_repo
 
     # Create the bind-mounted folders first: Docker would create them as root,
-    # and the containers run as the current user.
-    mkdir -p data/import-staging data/enrichment-cache data/backups
+    # and the container runs as the current user.
+    mkdir -p data/backups
     if [[ "$(uname -s)" == "Linux" && "$(id -u)" -ne 0 ]]; then
       export SPECTRA_UID="${SPECTRA_UID:-$(id -u)}" SPECTRA_GID="${SPECTRA_GID:-$(id -g)}"
-      for dir in data data/import-staging data/enrichment-cache data/backups; do
+      for dir in data data/backups; do
         if [[ ! -w "$dir" ]]; then
           echo "Error: $dir is not writable. Run: sudo chown -R $(id -u):$(id -g) data" >&2
           exit 1
@@ -179,7 +179,8 @@ case "$cmd" in
       done
     fi
 
-    args=(compose up -d)
+    # Versions before the single container left others with the same port.
+    args=(compose up -d --remove-orphans)
     if [[ "$DO_BUILD" -eq 1 ]]; then
       args+=(--build)
     fi
@@ -196,7 +197,7 @@ case "$cmd" in
 
   stop)
     require_docker
-    docker compose down
+    docker compose down --remove-orphans
     ;;
 
   logs)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import shutil
 from pathlib import Path
 from typing import Literal
@@ -26,11 +25,10 @@ def _log_legacy_db_notice_once(key: str, message: str, *args: object) -> None:
     _LEGACY_DB_NOTICE_KEYS.add(key)
 
 
-def _prepare_db_path(db_path: Path) -> Path:
-    """Resolve the active DB path and migrate the legacy default DB name if needed."""
-    resolved = db_path if db_path.is_absolute() else (_PROJECT_ROOT / db_path).resolve()
+def migrate_legacy_database(resolved: Path) -> None:
+    """Give a database with the old default name, ``prism.db``, its current name."""
     if resolved.name != "spectra.db":
-        return resolved
+        return
 
     legacy_path = resolved.with_name("prism.db")
     if resolved.exists():
@@ -41,12 +39,11 @@ def _prepare_db_path(db_path: Path) -> Path:
                 resolved,
                 legacy_path,
             )
-        return resolved
+        return
 
     if not legacy_path.exists():
-        return resolved
+        return
 
-    resolved.parent.mkdir(parents=True, exist_ok=True)
     try:
         legacy_path.replace(resolved)
         action = "renamed"
@@ -61,7 +58,6 @@ def _prepare_db_path(db_path: Path) -> Path:
         legacy_path,
         resolved,
     )
-    return resolved
 
 
 class Settings(BaseSettings):
@@ -110,20 +106,12 @@ class Settings(BaseSettings):
     # Folder of the automatic ledger copies; by default next to the database.
     backup_dir: Path | None = None
 
-    # Internal service endpoints. Local defaults work for native multi-process
-    # runs; Docker Compose overrides them with service DNS names.
-    service_role: str = Field(default="gateway", validation_alias="SPECTRA_SERVICE_ROLE")
-    ledger_url: str = "http://127.0.0.1:8081"
-    import_service_url: str = "http://127.0.0.1:8082"
-    enrichment_url: str = "http://127.0.0.1:8083"
+    # Review drafts and cached exchange rates; both can be lost without harm.
     import_db_path: Path = Field(default=_PROJECT_ROOT / "data" / "imports.sqlite")
     fx_db_path: Path = Field(default=_PROJECT_ROOT / "data" / "fx-rates.sqlite")
     # Comma-separated host names, besides localhost and IP addresses, that
     # browsers may use to reach Spectra (for example behind a reverse proxy).
     allowed_hosts: str = Field(default="", validation_alias="SPECTRA_ALLOWED_HOSTS")
-    # The first import trains the local classifier, which can take over 30
-    # seconds on slow machines. Docker Compose uses the same default.
-    internal_api_timeout_seconds: float = Field(default=120.0, gt=0, le=300)
 
     # Uploads are intentionally bounded because statements can contain sensitive
     # data and parsing is performed in a worker thread.
@@ -135,13 +123,8 @@ class Settings(BaseSettings):
 
     # ── Validation ───────────────────────────────────────────────
     @model_validator(mode="after")
-    def _check_required_secrets(self) -> "Settings":
-        """Warn (don't crash) about missing secrets."""
-        # Only the ledger owns/migrates the canonical financial database in a
-        # service deployment. Other processes never touch the ledger path.
-        if self.service_role == "ledger":
-            self.db_path = _prepare_db_path(self.db_path)
-        elif not self.db_path.is_absolute():
+    def _resolve_paths(self) -> "Settings":
+        if not self.db_path.is_absolute():
             self.db_path = (_PROJECT_ROOT / self.db_path).resolve()
 
         if self.backup_dir is None or not str(self.backup_dir).strip():
@@ -154,44 +137,20 @@ class Settings(BaseSettings):
 
         credentials_file = Path(self.google_sheets_credentials_file)
         if not credentials_file.is_absolute():
-            credentials_file = (_PROJECT_ROOT / credentials_file).resolve()
-            self.google_sheets_credentials_file = str(credentials_file)
-
-        missing: list[str] = []
-        if self.ai_provider == "gemini" and not self.gemini_api_key:
-            missing.append("GEMINI_API_KEY")
-        elif self.ai_provider == "openai" and not self.openai_api_key:
-            missing.append("OPENAI_API_KEY")
-        # 'local' mode needs no API keys
-
-        if missing and self.service_role == "enrichment":
-            logger.warning(
-                "Missing secrets (some features may fail): %s", ", ".join(missing)
-            )
-
+            self.google_sheets_credentials_file = str((_PROJECT_ROOT / credentials_file).resolve())
         return self
 
+    @property
+    def provider_ready(self) -> bool:
+        """Whether the chosen categorization provider has what it needs."""
+        if self.ai_provider == "local":
+            return True
+        return bool(self.openai_api_key if self.ai_provider == "openai" else self.gemini_api_key)
 
-def load_settings(
-    *, service_role: str | None = None, env_file: Path | str | None = None,
-) -> Settings:
+
+def load_settings(*, env_file: Path | str | None = None) -> Settings:
     """Load settings and configure logging."""
-    role = service_role or os.environ.get("SPECTRA_SERVICE_ROLE", "gateway")
-    overrides: dict[str, object] = {"service_role": role}
-    if role != "enrichment":
-        # Explicit empty init values prevent Pydantic from copying provider
-        # secrets out of .env or the process environment into unrelated apps.
-        overrides.update({"openai_api_key": "", "gemini_api_key": ""})
-    if role != "importer":
-        overrides.update({
-            "spreadsheet_id": "",
-            "google_sheets_credentials_b64": "",
-            "google_sheets_credentials_file": "credentials.json",
-        })
-    if env_file is None:
-        settings = Settings(**overrides)  # type: ignore[call-arg]
-    else:
-        settings = Settings(**overrides, _env_file=env_file)  # type: ignore[call-arg]
+    settings = Settings() if env_file is None else Settings(_env_file=env_file)  # type: ignore[call-arg]
 
     logging.basicConfig(
         level=getattr(logging, settings.log_level.upper(), logging.INFO),

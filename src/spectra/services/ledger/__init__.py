@@ -1,1 +1,1 @@
-"""Financial ledger service; sole owner of the canonical SQLite database."""
+"""The financial ledger; nothing else opens the main database."""

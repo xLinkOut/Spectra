@@ -1,139 +1,72 @@
-"""CLI adapter tests; actual API commits are covered by service integration tests."""
+"""Command line: imports without the web app, web app start, and restore checks."""
 
 from __future__ import annotations
 
+import socket
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
-from spectra.config import Settings
-from spectra.pipeline import run
+from spectra import pipeline
+from spectra.config import load_settings
+from spectra.db import BookmarkDB
 
 
 @pytest.fixture
-def settings(tmp_path: Path) -> Settings:
-    return Settings(
-        service_role="gateway",
-        ai_provider="local",
-        db_path=tmp_path / "runtime" / "spectra.db",
-        import_db_path=tmp_path / "runtime" / "imports.sqlite",
-        fx_db_path=tmp_path / "runtime" / "rates.sqlite",
-    )
+def spectra(monkeypatch: pytest.MonkeyPatch):
+    def run(*arguments: str) -> None:
+        monkeypatch.setattr("sys.argv", ["spectra", *arguments])
+        pipeline.main()
+
+    return run
 
 
 @pytest.fixture
 def csv_file(tmp_path: Path) -> str:
     path = tmp_path / "synthetic.csv"
     path.write_text(
-        "Data Operazione;Descrizione;Importo;Valuta\n"
-        "22/02/2026;POS STARBUCKS;-4,50;EUR\n",
-        encoding="utf-8",
+        "Data Operazione;Descrizione;Importo\n22/02/2026;POS STARBUCKS;-4,50\n", encoding="utf-8",
     )
     return str(path)
 
 
-def test_run_uses_import_api_without_opening_ledger(
-    settings: Settings,
-    csv_file: str,
-    monkeypatch: pytest.MonkeyPatch,
+def test_import_needs_no_running_app_and_uses_the_saved_currency(
+    spectra, csv_file: str, isolate_spectra_runtime: MagicMock,
 ) -> None:
-    calls: list[tuple[str, bytes, str, bool]] = []
+    settings = load_settings()
+    with BookmarkDB(settings.db_path) as db:
+        db.set_app_setting("base_currency", "USD")
 
-    class Client:
-        def __init__(self, _settings: Settings) -> None:
-            pass
-
-        async def cli_import(self, filename, content, currency, dry_run):
-            calls.append((filename, content, currency, dry_run))
-            return {"ok": True, "dry_run": False, "transaction_count": 1}
-
-    monkeypatch.setattr("spectra.pipeline.ImportClient", Client)
-    run(settings, file=csv_file, currency="EUR", dry_run=False)
-
-    assert calls == [("synthetic.csv", Path(csv_file).read_bytes(), "EUR", False)]
-    assert not settings.db_path.exists()
-
-
-def test_dry_run_writes_only_the_requested_local_preview(
-    settings: Settings,
-    csv_file: str,
-    monkeypatch: pytest.MonkeyPatch,
-    isolate_spectra_runtime: MagicMock,
-) -> None:
-    from spectra.ai import CategorisedTransaction
-
-    row = CategorisedTransaction(
-        id="synthetic-1", original_description="POS SHOP", clean_name="Shop",
-        category="Food", amount=-1.25, currency="EUR", date="2026-02-22",
-    )
-
-    class Client:
-        def __init__(self, _settings: Settings) -> None:
-            pass
-
-        async def cli_import(self, *_args):
-            return {"ok": True, "dry_run": True, "transactions": [row.model_dump(mode="json")]}
-
-    monkeypatch.setattr("spectra.pipeline.ImportClient", Client)
-    run(settings, file=csv_file, currency="EUR", dry_run=True)
-
+    spectra("--file", csv_file, "--dry-run")
     report = settings.db_path.parent / "dry_run_report.html"
-    assert report.is_file()
-    assert not settings.db_path.exists()
     isolate_spectra_runtime.assert_called_once_with(report.as_uri())
+    with BookmarkDB(settings.db_path) as db:
+        assert db.count() == 0
+
+    spectra("--file", csv_file)
+    with BookmarkDB(settings.db_path) as db:
+        assert [row["currency"] for row in db.list_all_transactions()] == ["USD"]
 
 
-def test_run_reports_unavailable_local_services(
-    settings: Settings,
-    csv_file: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from spectra.services.clients import ServiceUnavailable
-
-    class Client:
-        def __init__(self, _settings: Settings) -> None:
-            pass
-
-        async def cli_import(self, *_args):
-            raise ServiceUnavailable("not running")
-
-    monkeypatch.setattr("spectra.pipeline.ImportClient", Client)
-    with pytest.raises(RuntimeError, match="services are not running"):
-        run(settings, file=csv_file, currency="EUR", dry_run=False)
+def test_a_failed_import_ends_with_an_error(spectra, tmp_path: Path) -> None:
+    wrong = tmp_path / "wrong.csv"
+    wrong.write_text("nothing here", encoding="utf-8")
+    with pytest.raises(SystemExit) as stopped:
+        spectra("--file", str(wrong))
+    assert stopped.value.code == 1
 
 
-def test_cli_uses_saved_base_currency_from_ledger_api(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    import sys
+def test_serve_starts_the_web_app_only_on_this_computer(spectra, monkeypatch: pytest.MonkeyPatch) -> None:
+    started = MagicMock()
+    monkeypatch.setattr("uvicorn.run", started)
+    spectra("--serve", "--port", "8099")
+    assert started.call_args.args == ("spectra.web.server:app",)
+    assert (started.call_args.kwargs["host"], started.call_args.kwargs["port"]) == ("127.0.0.1", 8099)
 
-    from spectra import pipeline
 
-    settings = Settings(service_role="gateway", ai_provider="local", db_path=tmp_path / "cli.db")
-    run_mock = MagicMock()
-
-    class Ledger:
-        def __init__(self, _settings: Settings) -> None:
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            return None
-
-        def get_app_setting(self, _key):
-            return "USD"
-
-    monkeypatch.setattr(pipeline, "load_settings", lambda **_kwargs: settings)
-    monkeypatch.setattr(pipeline, "LedgerClient", Ledger)
-    monkeypatch.setattr(pipeline, "run", run_mock)
-    monkeypatch.setattr(sys, "argv", ["spectra", "--file", "statement.csv"])
-
-    pipeline.main()
-
-    run_mock.assert_called_once_with(
-        settings, file="statement.csv", currency="USD", dry_run=False,
-    )
+def test_restore_is_refused_while_the_configured_port_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        monkeypatch.setenv("SPECTRA_PORT", str(listener.getsockname()[1]))
+        with pytest.raises(RuntimeError, match="Stop Spectra"):
+            pipeline._assert_stopped()

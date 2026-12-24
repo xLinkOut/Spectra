@@ -1,1 +1,1 @@
-"""Independent local service applications and their HTTP clients."""
+"""The parts of Spectra behind the web app and the command line."""

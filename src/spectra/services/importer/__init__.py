@@ -1,1 +1,1 @@
-"""Import orchestration, bounded staging jobs, and review coordination."""
+"""Statement imports: drafts to review, and their confirmation."""

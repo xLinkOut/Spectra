@@ -1,1 +1,1 @@
-"""Local categorization and FX service with a dedicated reconstructible cache."""
+"""Categorization and exchange rates, with a cache that can be rebuilt."""

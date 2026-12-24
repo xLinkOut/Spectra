@@ -7,7 +7,7 @@ import pytest
 
 from spectra.backup import create_backup, restore_backup
 from spectra.db import BookmarkDB
-from spectra.services.ledger import restore
+from spectra import pipeline
 
 
 def test_backup_and_restore_preserve_database_without_overwriting(tmp_path) -> None:
@@ -60,20 +60,18 @@ def test_restore_command_only_fills_an_empty_ledger(tmp_path, monkeypatch, capsy
     with sqlite3.connect(broken) as other:
         other.execute("CREATE TABLE notes (id)")
 
-    def run(source, destination=ledger) -> None:
-        monkeypatch.setattr("sys.argv", ["restore", str(source), "--destination", str(destination)])
-        restore.main()
+    def run(source) -> None:
+        monkeypatch.setattr("sys.argv", ["spectra", "--restore-db", str(source)])
+        pipeline.main()
 
+    # Another program may use the default port on the computer that runs the tests.
+    monkeypatch.setattr(pipeline, "_assert_stopped", lambda: None)
     sidecar = tmp_path / "live" / "spectra.db-wal"
     sidecar.parent.mkdir()
     sidecar.touch()
-    for source, destination, reason in (
-        (backup, tmp_path / "elsewhere.db", "must match"),
-        (tmp_path / "missing.db", ledger, "does not exist"),
-        (backup, ledger, "sidecar"),
-    ):
+    for source, reason in ((tmp_path / "missing.db", "does not exist"), (backup, "sidecar")):
         with pytest.raises(SystemExit):
-            run(source, destination)
+            run(source)
         assert reason in capsys.readouterr().err
     sidecar.unlink()
     with pytest.raises(SystemExit):
@@ -85,5 +83,8 @@ def test_restore_command_only_fills_an_empty_ledger(tmp_path, monkeypatch, capsy
         assert db.get_app_setting("base_currency") == "CHF"
     with pytest.raises(SystemExit):
         run(backup)
-    with pytest.raises(ValueError, match="size limit"):
-        restore.restore(backup, tmp_path / "new.db", max_bytes=1)
+    capsys.readouterr()
+    monkeypatch.setenv("MAX_BACKUP_BYTES", "1")
+    with pytest.raises(SystemExit):
+        run(backup)
+    assert "size limit" in capsys.readouterr().err

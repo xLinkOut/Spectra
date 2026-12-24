@@ -17,7 +17,7 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 from spectra import ml_classifier  # noqa: E402
-from tests.service_stack import ServiceStack  # noqa: E402
+from tests.running_app import RunningApp  # noqa: E402
 
 
 def _train_once(folder: Path, train):
@@ -63,7 +63,6 @@ def isolate_spectra_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path) -> MagicM
     monkeypatch.setenv("DB_PATH", str(tmp_path / "runtime" / "spectra.db"))
     monkeypatch.setenv("IMPORT_DB_PATH", str(tmp_path / "runtime" / "imports.sqlite"))
     monkeypatch.setenv("FX_DB_PATH", str(tmp_path / "runtime" / "fx-rates.sqlite"))
-    monkeypatch.setenv("SPECTRA_SERVICE_ROLE", "gateway")
     # Starlette's TestClient sends "Host: testserver".
     monkeypatch.setenv("SPECTRA_ALLOWED_HOSTS", "testserver")
     monkeypatch.setenv("AI_PROVIDER", "local")
@@ -82,8 +81,8 @@ def isolate_spectra_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path) -> MagicM
 
 
 @pytest.fixture
-def service_stack(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[ServiceStack]:
-    stack = ServiceStack(tmp_path / "services", monkeypatch)
+def running_app(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RunningApp]:
+    stack = RunningApp(tmp_path / "services", monkeypatch)
     try:
         stack.start()
         yield stack
@@ -95,7 +94,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Spread the tests that start services, so that no worker gets them all."""
     slow = [
         item for item in items
-        if "service_stack" in getattr(item, "fixturenames", ()) or item.path.name == "test_services_integration.py"
+        if "running_app" in getattr(item, "fixturenames", ()) or item.path.name == "test_process.py"
     ]
     quick = [item for item in items if item not in slow]
     if not slow or not quick:

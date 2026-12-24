@@ -55,7 +55,11 @@ from spectra.services.importer.store import ImportJobStore
 from spectra.services.ledger.service import Ledger
 from spectra.logos import (
     ENABLED_SETTING, IMAGE_TYPES, KEY_SETTING, LogoServiceError, active_key, fetch_logo, find_logo, first_logo,
-    list_logos, save_logo, search_logos, valid_key,
+    list_logos, png_bytes, save_logo, search_logos, valid_key,
+)
+from spectra.merchant_logos import (
+    COPIES_SETTING, COPY_CHOICES, CREDITS_PER_COPY, MERCHANTS_SETTING, MerchantLogoFinder, merchant_terms, merchants_key,
+    monthly_copies, valid_preview,
 )
 from spectra.ml_classifier import build_seed_data
 from spectra.money import as_decimal, decimal_text, quantize_money
@@ -109,6 +113,7 @@ def _cycle_label(start: date, end_exclusive: date) -> str:
 
 
 auto_backup = AutoBackup()
+merchant_logo_finder = MerchantLogoFinder(lambda: _get_db())
 
 
 def _prepare_start() -> None:
@@ -482,8 +487,10 @@ def _template_context(request: Request) -> dict[str, Any]:
     with _get_db() as db:
         has_transactions = int(db.read_model("setup_summary")["transaction_count"]) > 0
         preferences = _load_app_preferences(db)
+        logo_search, show_merchant_logos = bool(active_key(db)), bool(merchants_key(db))
     return {
-        "request": request, "login_enabled": login.enabled(), "has_transactions": has_transactions, **preferences,
+        "request": request, "login_enabled": login.enabled(), "has_transactions": has_transactions,
+        "logo_search": logo_search, "show_merchant_logos": show_merchant_logos, **preferences,
     }
 
 
@@ -945,9 +952,14 @@ def page_settings(request: Request):
     if (redirect := _setup_redirect_if_needed(request)):
         return redirect
     with _get_db() as db:
-        logo_dev = {"enabled": bool(active_key(db)), "has_key": bool(db.get_app_setting(KEY_SETTING, ""))}
+        logo_dev = {
+            "enabled": bool(active_key(db)), "has_key": bool(db.get_app_setting(KEY_SETTING, "")),
+            "merchants": bool(merchants_key(db)), "copies": monthly_copies(db),
+            "copied": db.copies_in_month(date.today()),
+        }
     return templates.TemplateResponse(request, "settings.html", {
         **_template_context(request), **_setup_choices(), "default_labels": default_label_lists(), "logo_dev": logo_dev,
+        "copy_choices": [(count, count * CREDITS_PER_COPY) for count in COPY_CHOICES],
     })
 
 
@@ -978,8 +990,6 @@ def page_accounts(request: Request):
     context = _template_context(request)
     with _get_db() as db:
         used = [_resolve_base_currency(load_settings(), db), *(item["currency"] for item in db.list_accounts())]
-        logo_key = active_key(db)
-    context["logo_search"] = bool(logo_key)
     context["currencies"] = list(dict.fromkeys((*_CURRENCIES, *used)))
     return templates.TemplateResponse(request, "accounts.html", context)
 
@@ -1850,6 +1860,8 @@ def _ask_logo_dev(ask: Any) -> dict[str, Any] | JSONResponse:
 def api_search_logos(body: dict[str, Any]):
     """Look for companies by name on Logo.dev."""
     name = str(body.get("name") or "")[:60]
+    if body.get("merchant") is True:
+        name = merchant_terms(name) or name
     return _ask_logo_dev(lambda key: {"results": search_logos(key, name)})
 
 
@@ -1881,7 +1893,67 @@ def api_set_logo_dev(body: dict[str, Any]):
     with _get_db() as db:
         db.set_app_setting(KEY_SETTING, key)
         db.set_app_setting(ENABLED_SETTING, "1" if enabled else "")
+    merchant_logo_finder.forget_failure()
     return {"ok": True, "enabled": enabled, "has_key": bool(key)}
+
+
+# ── API: Merchant logos ──────────────────────────────────────────
+
+
+@app.put("/api/settings/merchant-logos")
+def api_set_merchant_logos(body: dict[str, Any]):
+    """Turn merchant logos on or off, and limit the pictures downloaded each month."""
+    copies = body.get("copies")
+    if "copies" in body and (isinstance(copies, bool) or copies not in COPY_CHOICES):
+        return JSONResponse({"error": "Choose one of the listed values."}, status_code=400)
+    with _get_db() as db:
+        if body.get("enabled") is True and not active_key(db):
+            return JSONResponse({"error": "Turn on Logo.dev in Settings first."}, status_code=409)
+        if "enabled" in body:
+            db.set_app_setting(MERCHANTS_SETTING, "1" if body["enabled"] is True else "")
+        if "copies" in body:
+            db.set_app_setting(COPIES_SETTING, str(copies))
+        return {"ok": True, "enabled": bool(merchants_key(db)), "copies": monthly_copies(db)}
+
+
+@app.get("/api/merchant-logos")
+def api_merchant_logos():
+    """The picture of each known merchant; missing ones are searched in the background."""
+    with _get_db() as db:
+        if not merchants_key(db):
+            return {"logos": {}, "pending": False}
+        pending = merchant_logo_finder.start_if_needed(db)
+        return {"logos": db.merchant_logos(), "pending": pending}
+
+
+@app.get("/api/merchant-logos/picture")
+def api_merchant_picture(name: str = Query("")):
+    with _get_db() as db:
+        picture = db.merchant_picture(name)
+    if not picture:
+        return JSONResponse({"error": "Logo not found"}, status_code=404)
+    # The address changes with the picture.
+    return Response(png_bytes(picture), media_type="image/png", headers={
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=604800",
+    })
+
+
+@app.put("/api/merchant-logos")
+def api_choose_merchant_logo(body: dict[str, Any]):
+    """Keep the logo chosen for a merchant: a company, an own picture, or neither for the initials."""
+    name, domain = str(body.get("name") or ""), str(body.get("domain") or "").lower()
+    preview = str(body.get("preview") or "")
+    if not name or len(name) > 300 or (domain and not valid_preview(domain, preview)):
+        return JSONResponse({"error": "This logo is not available. Try another one."}, status_code=400)
+    try:
+        with _get_db() as db:
+            db.save_merchant_logo(
+                name, domain=domain, preview=preview if domain else "",
+                logo="" if domain else body.get("logo") or "", chosen=True,
+            )
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"ok": True}
 
 
 @app.patch("/api/accounts/{account_id}")

@@ -896,3 +896,10 @@ html { scrollbar-gutter: stable; }
 .logo-delete { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-muted); font-size: 11px; cursor: pointer; }
 .logo-delete:hover { background: var(--bg-hover); color: var(--negative); }
 .confirm-dialog .logo-note { margin: 14px 0; }
+
+/* Merchants: a smaller circle before the name. */
+.merchant-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.merchant-cell > div { min-width: 0; }
+.merchant-logo { display: inline-grid; flex: 0 0 auto; }
+.merchant-logo .account-avatar { width: 32px; height: 32px; font-size: 11px; }
+.table-container tbody td:first-child .merchant-cell { justify-content: flex-start; }

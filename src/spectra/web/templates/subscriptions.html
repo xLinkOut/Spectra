@@ -49,6 +49,7 @@
 
 {% block scripts %}
 {% from "_icons.html" import empty_state %}
+{% include "_avatars.html" %}
 <script>
     let subscriptionsData = [];
     let sortState = { key: 'monthly_estimate', direction: 'desc' };
@@ -112,7 +113,7 @@
 
         const rows = sortedItems.map(item => `
             <tr>
-                <td>${escapeHtml(item.merchant)}</td>
+                <td><div class="merchant-cell">${merchantLogoSlot(item.merchant)}<span>${escapeHtml(item.merchant)}</span></div></td>
                 <td>
                     <span class="cadence-badge ${cadenceClass(item.cadence_days)}">${cadenceLabel(item.cadence_days)}</span>
                     <span class="cadence-days">{{ _("{n}d", n="${item.cadence_days}") }}</span>
@@ -188,5 +189,6 @@
     }
 
     initAccountFilter('pageAccount', loadSubscriptions).then(loadSubscriptions);
+    loadMerchantLogos();
 </script>
 {% endblock %}

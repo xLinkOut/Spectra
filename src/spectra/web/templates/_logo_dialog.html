@@ -1,0 +1,15 @@
+<dialog class="confirm-dialog logo-dialog" id="logoDialog" aria-labelledby="logoTitle">
+    <div class="logo-dialog-head">
+        <h3 id="logoTitle">{{ _("Choose a logo") }}</h3>
+        <button class="icon-action" type="button" title="{{ _("Close") }}" aria-label="{{ _("Close") }}" onclick="logoDialog.close()">✕</button>
+    </div>
+    {% if logo_search %}<form class="logo-search" onsubmit="event.preventDefault(); searchLogos(this.elements.name.value)">
+        <input class="settings-input" name="name" type="search" maxlength="60" autocomplete="off" aria-label="{{ _("Bank name") }}" placeholder="{{ _("Bank name") }}">
+        <button class="btn btn-secondary btn-sm" type="submit">{{ _("Search") }}</button>
+    </form>{% endif %}
+    <div class="logo-grid" id="logoGrid"></div>
+    <p class="logo-note" id="logoNote" role="status" hidden></p>
+    {% if logo_search %}<div class="logo-grid" id="logoResults"></div>
+    <small class="table-cell-muted"><a href="https://logo.dev" target="_blank" rel="noopener noreferrer">{{ _("Logos provided by Logo.dev") }}</a></small>{% endif %}
+    <input type="file" id="logoFile" accept="image/*" hidden onchange="uploadLogo(this)">
+</dialog>

@@ -368,6 +368,13 @@ names, without generic words such as "account", to Logo.dev. A new account takes
 when the company name matches; the same name, `.it` sites, and sharp pictures are preferred. It is off
 by default.
 
+With Logo.dev on, **Merchant logos** adds a circle to the merchants in Transactions, Subscriptions, and the
+dashboard. Spectra searches each merchant once and remembers the answer; Logo.dev receives the names of the
+merchants you paid, not amounts or dates. Transfers, withdrawals, salaries, and rent are left out when the
+statement says so, and so are small local shops such as bars and pharmacies. The browser loads the logos from
+Logo.dev without using credits. Those of merchants with at least 3 transactions are downloaded and kept in the
+database, for 2 credits each, up to the monthly limit you choose (50 by default).
+
 For folder imports, use one subfolder per account, named after it: `inbox/credit-generic/`.
 Folders that match no account are left untouched. An import saved under the wrong account can be
 undone from **Import → Recent imports**.

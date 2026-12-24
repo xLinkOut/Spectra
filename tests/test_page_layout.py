@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
+from spectra.column_labels import default_label_lists
 from spectra.db import BookmarkDB
 from tests.test_web_server import client, seed_tx, web_settings  # noqa: F401
 
@@ -90,3 +92,10 @@ def test_settings_save_on_change_and_languages_show_a_flag(client: TestClient, w
         assert re.search(rf'<select[^>]*id="{control}"[^>]*onchange="save', settings)
     for page in (settings, client.get("/welcome").text):
         assert "🇬🇧 English" in page and "🇮🇹 Italiano" in page
+
+
+def test_settings_know_the_original_column_names(client: TestClient, web_settings) -> None:  # noqa: F811
+    client.patch("/api/settings/preferences", json={"base_currency": "EUR"})
+    page = client.get("/settings").text
+    found = re.search(r"const DEFAULT_LABELS = (\{.*\});", page)
+    assert found and json.loads(found[1]) == default_label_lists()

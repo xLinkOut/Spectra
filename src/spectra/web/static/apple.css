@@ -331,7 +331,6 @@ a.btn, a.btn:hover, a.btn:focus-visible, button, button:hover, button:focus-visi
 .budget-status-label.status-green .budget-status-dot { background: var(--positive); }
 .budget-status-label.status-yellow .budget-status-dot { background: var(--warning); }
 .budget-status-label.status-red .budget-status-dot { background: var(--negative); }
-.learning-table-scroll { margin-top: 12px; }
 
 .toast-icon { flex: 0 0 16px; width: 16px; height: 16px; display: inline-grid; place-items: center; }
 .toast-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -759,20 +758,63 @@ tr:has(.row-menu[open]) { position: relative; z-index: 5; }
 /* Read by screen readers only. */
 .sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Column names: a list of removable labels per field. */
-.column-labels { align-items: flex-start; }
-.column-labels .settings-label { flex: 0 0 230px; }
-.label-editor { display: grid; flex: 1; gap: 10px; min-width: 0; }
+/* Column names: one closed row per value, with removable names inside. */
+.column-group { margin: 22px 0 4px; font-size: 14px; font-weight: 600; }
+.column-labels { border-bottom: 1px solid var(--border-light); }
+.column-labels summary { display: flex; align-items: center; gap: 12px; padding: 12px 0; font-size: 14px; list-style: none; cursor: pointer; }
+.column-labels summary::-webkit-details-marker { display: none; }
+.column-labels summary::after { content: "›"; color: var(--text-muted); font-size: 18px; line-height: 1; transition: transform 160ms ease; }
+.column-labels[open] summary::after { transform: rotate(90deg); }
+.column-labels summary:hover .column-title { color: var(--accent); }
+.column-title { flex: 0 0 170px; }
+.column-names { flex: 1; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.column-names strong { color: var(--accent); font-weight: 600; }
+.column-labels[open] .column-names { visibility: hidden; }
+.label-editor { display: grid; gap: 12px; padding: 0 0 18px; }
+.label-editor p { color: var(--text-muted); font-size: 12px; }
 .label-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.label-chips:empty { display: none; }
 .label-chip { display: inline-flex; align-items: center; padding-left: 10px; border-radius: 14px; background: var(--bg-hover); color: var(--text); font-size: 12px; overflow-wrap: anywhere; }
+.label-chip.is-own { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
 .label-chip button { width: 28px; height: 28px; flex-shrink: 0; border: 0; border-radius: 50%; background: none; color: var(--text-muted); font-size: 16px; line-height: 1; cursor: pointer; }
 .label-chip button:hover { color: var(--negative); }
 .label-form { display: flex; gap: 8px; }
 .label-form input { width: 200px; min-width: 0; }
+.column-reset { margin-top: 16px; padding: 6px 0; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 12px; cursor: pointer; }
+.column-reset:hover { color: var(--accent); text-decoration: underline; }
+
+/* Rules and corrections: one sentence per row. */
+.settings-group-head { position: relative; }
+.settings-group-head h3 { min-height: 40px; padding-right: 130px; }
+.settings-group-head .btn { position: absolute; top: -8px; right: 0; }
+.settings-empty { padding: 12px 0; color: var(--text-muted); font-size: 13px; }
+.settings-hint { padding-top: 12px; color: var(--text-muted); font-size: 12px; }
+.rule-form { display: grid; gap: 14px; margin-bottom: 12px; padding: 16px; border-radius: 12px; background: var(--bg-subtle); }
+.rule-form[hidden] { display: none; }
+.rule-sentence { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
+.rule-sentence .settings-input { flex: 1 1 150px; width: auto; min-width: 0; }
+.rule-sentence .settings-select { width: auto; min-width: 0; max-width: 100%; }
+.rule-preview { color: var(--text-muted); font-size: 12px; line-height: 1.7; }
+.rule-preview:empty { display: none; }
+.rule-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.rules, .corrections { margin: 0; padding: 0; list-style: none; }
+.corrections { max-height: 330px; overflow-y: auto; }
+.rules li, .corrections li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-light); font-size: 14px; }
+.rules li:last-child, .corrections li:last-child { border-bottom: 0; }
+.rules li.is-off .rule-text { opacity: .55; }
+.rule-text, .correction-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rule-text strong, .correction-text strong { font-weight: 600; }
+.corrections time { flex-shrink: 0; color: var(--text-muted); font-size: 12px; }
+.rule-actions { display: flex; flex-shrink: 0; }
+.rule-actions button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--text-muted); font-size: 16px; cursor: pointer; }
+.rule-actions button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
+.rule-actions button:disabled { opacity: .3; cursor: default; }
+input.switch { position: relative; flex-shrink: 0; width: 36px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 11px; background: var(--border); appearance: none; cursor: pointer; transition: background 160ms ease; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform 160ms ease; }
+input.switch:checked { background: var(--accent); }
+.switch:checked::after { transform: translateX(14px); }
 
 @media (max-width: 768px) {
-    .column-labels { flex-direction: column; }
-    .column-labels .settings-label { flex: none; }
-    .label-editor { width: 100%; }
+    .column-title { flex-basis: 130px; }
     .label-form input { flex: 1; }
 }

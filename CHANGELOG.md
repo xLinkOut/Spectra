@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Give each account a logo in **Accounts**, or keep its colored initials; the picture stays in the database. **Import** on an account opens the import page with that account already chosen
 - In **Transactions**, a name or category can be changed for **Only this transaction**, without teaching it to Spectra
 - Restore a backup from **Settings → Data and security**; the current data is backed up first and the login password does not change
 - A short first-run setup for language, theme, currency, time zone, and financial month, which can be opened again from **Settings → General**; the time zone decides when a new day starts, also in Docker, where it was always UTC
@@ -53,6 +54,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Statement columns such as `Data valuta` or `Value date` are no longer read as the currency or the amount when another date column comes first
 - A running balance column (`Saldo`, `Balance`) is no longer imported as the transaction amount
 ### Changed
+- Currency lists show symbols and include every currency with daily rates; the actions in **Accounts** are icons
 - Pages and lists without data all show the same box, with one button to go on; before the first import, only that box is shown
 - Settings explain the more complex options behind an (i) instead of long descriptions
 - Options that are on or off use switches: login, automatic backups, reminders, joint accounts, and learning from corrections; settings have icons

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import date
 
 import pytest
@@ -56,3 +57,32 @@ def test_views_filter_by_account(client: TestClient, ids: dict[str, str]) -> Non
     assert view("Bank") == (30, 1000, 0, 30, 30, 0, 0)
     assert view("Hype") == (21, 0, 2, 21, 12, 1, 2)
     assert get("/api/summary", "unknown")["has_data"] is False
+
+
+def test_accounts_keep_a_small_png_logo_only(client: TestClient, ids: dict[str, str]) -> None:  # noqa: F811
+    url = f"/api/accounts/{next(iter(ids.values()))}"
+
+    def saved() -> str:
+        accounts = client.get("/api/accounts").json()["accounts"]
+        return next(item["logo"] for item in accounts if url.endswith(item["account_id"]))
+
+    def data_url(content: bytes, kind: str = "png") -> str:
+        return f"data:image/{kind};base64,{base64.b64encode(content).decode()}"
+
+    png = b"\x89PNG\r\n\x1a\n"
+    assert saved() == ""
+    assert client.patch(url, json={"logo": data_url(png + b"x")}).status_code == 200
+    for wrong in ("https://example.com/a.png", data_url(b"<svg/>", "svg+xml"), data_url(b"<svg/>"),
+                  data_url(png) + '"', data_url(png + b"x" * 100_000)):
+        assert client.patch(url, json={"logo": wrong}).status_code == 400
+    # Other changes leave the logo alone; an empty one removes it.
+    client.patch(url, json={"is_joint": True})
+    assert saved() == data_url(png + b"x")
+    client.patch(url, json={"logo": ""})
+    assert saved() == ""
+
+
+def test_currency_lists_show_symbols(client: TestClient, ids: dict[str, str]) -> None:  # noqa: F811
+    for path in ("/accounts", "/settings"):
+        page = client.get(path).text
+        assert "EUR (€)</option>" in page and "CHF</option>" in page

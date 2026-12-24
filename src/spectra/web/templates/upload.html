@@ -40,6 +40,7 @@
     </article>
 </section>
 
+<p class="import-target" id="importTarget" hidden></p>
 <div class="upload-zone" id="uploadZone" role="button" tabindex="0" aria-label="{{ _("Choose a bank export file") }}"
     onclick="document.getElementById('fileInput').click()">
     <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
@@ -528,20 +529,32 @@
         }
     }
 
+    // A link from Accounts, or from a reminder, names the account to import into.
+    const requestedAccount = new URLSearchParams(location.search).get('account_id');
+    if (requestedAccount) {
+        fetch('/api/accounts').then(res => res.json()).then(data => {
+            const account = data.accounts.find(item => item.account_id === requestedAccount && !item.is_archived);
+            if (!account) return;
+            const target = document.getElementById('importTarget');
+            target.textContent = {{ _js("Importing into {account}", account="account.name") }};
+            target.hidden = false;
+        }).catch(() => {});
+    }
+
     function showAccountChoice() {
+        const requested = accounts.some(item => item.account_id === requestedAccount) ? requestedAccount : '';
+        // A file that names several accounts cannot all go into the requested one.
+        const forNew = pendingInspection.identities.length === 1 ? requested : '';
         const fallback = accounts.length ? '' : '__new__';
         const choices = pendingInspection.identities.map(item => accountChoiceHtml(
             item.key, {{ _js("{account} ({n} transactions)", account="item.label", n="item.transactions") }},
             item.known ? {{ _js("Recognized from earlier imports.") }} : item.account_id ? {{ _js("Suggested from the last digits.") }} : {{ _js("New to Spectra.") }},
-            item.account_id || fallback,
+            item.account_id || forNew || fallback,
         ));
         if (pendingInspection.unidentified) {
-            // A reminder link names the account it is about.
-            const requested = new URLSearchParams(location.search).get('account_id');
-            const isRequested = accounts.some(item => item.account_id === requested);
-            const suggested = isRequested ? requested : pendingInspection.suggested_account_id;
+            const suggested = requested || pendingInspection.suggested_account_id;
             choices.push(accountChoiceHtml('', {{ _js("Account") }},
-                suggested && !isRequested ? {{ _js("Last account used with this file layout. Check it if you have several accounts at the same bank.") }} : '',
+                suggested && !requested ? {{ _js("Last account used with this file layout. Check it if you have several accounts at the same bank.") }} : '',
                 suggested || fallback));
         }
         document.getElementById('accountPanelInfo').textContent =

@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import tempfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -78,13 +77,9 @@ class SheetsClient:
     def _load_credentials(b64: str, filepath: str) -> Credentials:
         """Load service-account credentials from base64 string or file."""
         if b64:
-            raw = base64.b64decode(b64)
-            info = json.loads(raw)
-            tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False)
-            json.dump(info, tmp)
-            tmp.flush()
-            filepath = tmp.name
-            logger.debug("Credentials decoded from base64")
+            # Never written to disk: the key gives access to the user's sheets.
+            info = json.loads(base64.b64decode(b64))
+            return Credentials.from_service_account_info(info, scopes=_SCOPES)
 
         if not Path(filepath).exists():
             raise FileNotFoundError(

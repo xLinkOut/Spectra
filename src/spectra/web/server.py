@@ -1687,6 +1687,21 @@ def _days_since_update(account: dict[str, Any]) -> int | None:
     return max((today - date.fromisoformat(max(known))).days, 0)
 
 
+@app.get("/api/status")
+def api_status():
+    """The few facts shown in the sidebar of every page."""
+    with _get_db() as db:
+        limit = _load_app_preferences(db)["account_reminder_days"]
+        ages = [_days_since_update(item) for item in db.list_accounts() if not item["is_archived"]]
+        review_count = db.count_review_queue()
+    known = [days for days in ages if days is not None]
+    return {
+        "review_count": review_count,
+        "updated_days_ago": min(known, default=None),
+        "stale_accounts": sum(days >= limit for days in known) if limit else 0,
+    }
+
+
 @app.get("/api/reminders")
 def api_reminders():
     """List the accounts whose statement has not been imported for a while."""

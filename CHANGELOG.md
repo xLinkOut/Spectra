@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Search transactions from every page (also with the `/` key); the sidebar shows how many transactions to review and when the accounts were last updated, and switches between light and dark
 - After an upload, the page shows how each column is read, with a few of its values; changing one teaches Spectra that name for later files, and columns can be marked as not used
 - Statements with several dates use the transaction date whatever the column order, or the date chosen in **Settings → Import**; a row without it uses the next date available instead of being skipped
 - Column names recognized in statements are stored in the database and edited in **Settings → Import**; when a required column is missing, the page lists the columns of the file

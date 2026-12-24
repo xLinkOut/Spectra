@@ -536,6 +536,8 @@
         });
     }
 
+    document.getElementById('searchInput').value = new URLSearchParams(location.search).get('search') || '';
+
     // Debounced search
     let searchTimeout;
     document.getElementById('searchInput').addEventListener('input', () => {
